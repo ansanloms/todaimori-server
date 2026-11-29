@@ -2,8 +2,7 @@
   "name": "todaimori",
   "private": true,
   "workspaces": [
-    "packages/server",
-    "packages/client/*"
+    "packages/server"
   ],
   "type": "module",
   "scripts": {
