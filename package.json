@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "lint": "oxlint && oxfmt --check && textlint .",
-    "fix": "oxlint --fix && textlint . --fix && oxfmt",
+    "lint": "oxlint --disable-nested-config && oxfmt --check --disable-nested-config",
+    "fix": "oxlint --disable-nested-config --fix && oxfmt --disable-nested-config",
     "test": "node --test \"src/**/*.test.ts\"",
     "generate": "npm --prefix docs/api run build:bundle && KUBB_DISABLE_TELEMETRY=1 kubb generate",
     "start": "node src/main.ts"
@@ -17,21 +17,14 @@
     "valibot": "1.5.0"
   },
   "devDependencies": {
-    "@ansanloms/textlint-plugin-yaml-keys": "github:ansanloms/textlint-plugin-yaml-keys#0.3.0",
     "@kubb/adapter-oas": "5.23.1",
     "@kubb/parser-ts": "5.23.1",
     "@kubb/plugin-ts": "5.6.0",
     "@kubb/plugin-valibot": "0.2.0",
-    "@proofdict/textlint-rule-proofdict": "3.1.2",
-    "@textlint-ja/textlint-rule-preset-ai-writing": "1.7.0",
     "@types/node": "26.6.6",
     "kubb": "5.23.1",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
-    "textlint": "16.1.1",
-    "textlint-rule-preset-ja-spacing": "3.1.0",
-    "textlint-rule-preset-ja-technical-writing": "12.0.2",
-    "textlint-rule-preset-jtf-style": "3.1.0",
     "typescript": "7.0.2"
   }
 }

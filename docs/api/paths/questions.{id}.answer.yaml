@@ -43,7 +43,7 @@ post:
               value:
                 $ref: ../examples/ResponseFailure/questionInvalidAnswer.yaml
     404:
-      description: 質問が存在しない場合。答えが出た質問、期限が過ぎた質問、打ち切られた質問も含む。
+      description: 質問が存在しない場合。答えが出た質問、期限が過ぎた質問、打ち切られた質問も含む。body の形が不正な場合は、質問が存在しなくても 400 を返す。
       content:
         application/problem+json:
           schema:

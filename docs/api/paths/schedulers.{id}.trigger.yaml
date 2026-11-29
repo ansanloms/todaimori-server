@@ -1,12 +1,12 @@
 parameters:
   - $ref: ../components/parameters/SchedulerId.yaml
 post:
-  operationId: postSchedulersIdRun
+  operationId: postSchedulersIdTrigger
   summary: 定期実行の手での発火。
   tags:
     - schedulers
   description:
-    $ref: ./descriptions/postSchedulersIdRun.md
+    $ref: ./descriptions/postSchedulersIdTrigger.md
   responses:
     202:
       description: 知らせを流した場合。
@@ -21,7 +21,7 @@ post:
               value:
                 $ref: ../examples/ResponseFailure/invalidId.yaml
     404:
-      description: 定期実行が存在しない場合。
+      description: 定期実行が存在しない場合。ID の形が不正な場合は、定期実行の有無を調べずに 400 を返す。
       content:
         application/problem+json:
           schema:

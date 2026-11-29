@@ -34,7 +34,7 @@ post:
               value:
                 $ref: ../examples/ResponseFailure/invalidId.yaml
     404:
-      description: 会話が存在しない場合。
+      description: 会話が存在しない場合。ID または body の形が不正な場合は、会話が存在しなくても 400 を返す。
       content:
         application/problem+json:
           schema:
