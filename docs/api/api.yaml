@@ -55,6 +55,10 @@ components:
       $ref: ./components/schemas/Question.yaml
     QuestionAnswer:
       $ref: ./components/schemas/QuestionAnswer.yaml
+    QuestionItem:
+      $ref: ./components/schemas/QuestionItem.yaml
+    QuestionOption:
+      $ref: ./components/schemas/QuestionOption.yaml
     Scheduler:
       $ref: ./components/schemas/Scheduler.yaml
     ServerEvent:
