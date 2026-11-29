@@ -8,11 +8,11 @@
 // keepSiblings・convFirst・runningPerAnswer は対照で、決めの 1 つを外すと不変条件が破れることを確かめる。
 //
 // 検査の方法:
-//   npm run spec は乱択のシミュレーションで、proposed の違反なしと、対照 3 つの違反を確かめる。
-//   全探索は quint verify spec/conversation.qnt --main proposed --invariant inv --backend tlc で行う。
+//   npm test は乱択のシミュレーションで、proposed の違反なしと、対照 3 つの違反を確かめる。
+//   全探索は quint verify conversation.qnt --main proposed --invariant inv --backend tlc で行う。
 //   JDK が要る。nixpkgs の quint は同梱する。
 //   proposed は乱択で、seed を固定しない。対照 3 つは、違反が出ることを毎回同じ並びで確かめるために、
-//   固定の seed (package.json の scripts.spec を参照) を使う。
+//   固定の seed (package.json の scripts.test を参照) を使う。
 //   quint の版や模型を変えて対照が違反を出さなくなったら、まず TLC の全探索 (quint verify ... --backend tlc) で
 //   違反が残っていることを確かめ、残っていれば seed を選び直す。
 //

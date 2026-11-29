@@ -11,9 +11,9 @@ module.exports = {
   plugins: {
     "@ansanloms/textlint-plugin-yaml-keys": {
       // パスごとに抽出対象の yaml キーを決める。どの要素にも当たらない yaml は抽出しない。
-      // glob は textlint を実行した cwd (リポジトリ直下) からの相対パスと照合する。
+      // glob は textlint を実行した cwd (docs/api 直下) からの相対パスと照合する。
       // キーは `*` / `[]` / 階層パス対応。詳細は ansanloms/textlint-plugin-yaml-keys を参照。
-      files: [{ include: ["docs/api/**"], keys: ["description", "summary"] }],
+      files: [{ include: ["**"], keys: ["description", "summary"] }],
     },
   },
   rules: {
