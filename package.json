@@ -1,16 +1,12 @@
 {
-  "name": "todaimori",
+  "name": "@ansanloms/todaimori-server",
   "private": true,
-  "workspaces": [
-    "packages/server",
-    "packages/client/*"
-  ],
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
     "lint": "oxlint && oxfmt --check && textlint .",
     "fix": "oxlint --fix && textlint . --fix && oxfmt",
-    "test": "node --test \"packages/**/*.test.ts\""
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "devDependencies": {
     "@ansanloms/textlint-plugin-yaml-keys": "github:ansanloms/textlint-plugin-yaml-keys#0.3.0",
