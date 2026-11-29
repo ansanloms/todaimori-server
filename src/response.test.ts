@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import type { Context } from "hono";
-import type { GetSchedulersResponses } from "./generated/types/index.ts";
+import type {
+  DeleteSchedulersIdResponses,
+  GetSchedulersResponses,
+} from "./generated/types/index.ts";
 import type { OperationResponse } from "./response.ts";
 
 type Handler = (
@@ -18,4 +21,21 @@ test("定義にある status と body の組だけが型を通る", () => {
   const invalidBody: Handler = async (c) => c.json({ foo: 1 }, 200);
 
   void [valid, failure, invalidStatus, invalidBody];
+});
+
+type DeleteHandler = (
+  c: Context,
+) => Promise<OperationResponse<DeleteSchedulersIdResponses>>;
+
+// body を持たない status は "body" の応答で受ける。
+test("body を持たない status は c.body(null, 204) だけが型を通る", () => {
+  const valid: DeleteHandler = async (c) => c.body(null, 204);
+  const failure: DeleteHandler = async (c) =>
+    c.json({ type: "about:blank", title: "x", status: 404 }, 404);
+  // @ts-expect-error 204 は c.json では返せない
+  const jsonNoContent: DeleteHandler = async (c) => c.json(null, 204);
+  // @ts-expect-error 定義に無い status
+  const invalidStatus: DeleteHandler = async (c) => c.body(null, 202);
+
+  void [valid, failure, jsonNoContent, invalidStatus];
 });

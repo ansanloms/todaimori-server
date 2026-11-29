@@ -1,8 +1,19 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
+import { schedulerSchema } from "./generated/valibot/index.ts";
+import { createCollection } from "./store/collection.ts";
+import { openDatabase } from "./store/database.ts";
 
-// 空の store は、JSON ファイルの保存の実装が入るまでの仮。
-const app = createApp({ schedulers: { list: async () => [] } });
+// データの置き場。空文字も既定に落とす。無ければ作る。
+const dataDir = process.env.TODAIMORI_DATA_DIR || "./data";
+mkdirSync(dataDir, { recursive: true });
+
+const db = openDatabase(join(dataDir, "todaimori.sqlite"));
+const app = createApp({
+  schedulers: createCollection(db, "schedulers", schedulerSchema),
+});
 
 // API に認証を定義しないため、既定は loopback だけで待ち受ける (HOST が空文字でも既定に落とす)。
 serve({

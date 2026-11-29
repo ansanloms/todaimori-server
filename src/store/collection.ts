@@ -1,0 +1,56 @@
+import type { DatabaseSync } from "node:sqlite";
+import * as v from "valibot";
+
+// client が決めた ID をキーにした記録の保存。
+export interface Collection<T> {
+  get(id: string): Promise<T | undefined>;
+  list(): Promise<T[]>;
+  put(id: string, value: T): Promise<{ created: boolean }>;
+  delete(id: string): Promise<boolean>;
+}
+
+// SQL に埋める table の名前は、この union の定数だけにする。
+export type TableName = "schedulers";
+
+// `body` は JSON の文字列で持つ。読んだ `body` は schema に当て、合わなければ例外を投げる。
+// put は存在の確認と upsert の間に await を挟まない。1 つの process だけがファイルを使う前提で、
+// 同期の SQLite なので 2 つの文の間に割り込まれない (複数の process が同じファイルを使うと割り込まれうる)。
+export function createCollection<T>(
+  db: DatabaseSync,
+  table: TableName,
+  schema: v.GenericSchema<unknown, T>,
+): Collection<T> {
+  const selectOne = db.prepare(`select body from ${table} where id = ?`);
+  const selectAll = db.prepare(`select body from ${table} order by id`);
+  const exists = db.prepare(`select 1 from ${table} where id = ?`);
+  const upsert = db.prepare(
+    `insert into ${table} (id, body) values (?, ?) on conflict (id) do update set body = excluded.body`,
+  );
+  const remove = db.prepare(`delete from ${table} where id = ?`);
+
+  const parse = (row: Record<string, unknown>): T => {
+    const body = row.body;
+    if (typeof body !== "string") {
+      throw new Error(`${table} の body が文字列でない。`);
+    }
+    return v.parse(schema, JSON.parse(body));
+  };
+
+  return {
+    async get(id) {
+      const row = selectOne.get(id);
+      return row === undefined ? undefined : parse(row);
+    },
+    async list() {
+      return selectAll.all().map(parse);
+    },
+    async put(id, value) {
+      const created = exists.get(id) === undefined;
+      upsert.run(id, JSON.stringify(value));
+      return { created };
+    },
+    async delete(id) {
+      return Number(remove.run(id).changes) > 0;
+    },
+  };
+}
