@@ -93,6 +93,8 @@ components:
       $ref: ./components/schemas/EnumQuestionAnswer.yaml
     EnumQuestionRejectReason:
       $ref: ./components/schemas/EnumQuestionRejectReason.yaml
+    EnumSchedulerTrigger:
+      $ref: ./components/schemas/EnumSchedulerTrigger.yaml
     RequestPostApprovalsIdAnswer:
       $ref: ./components/schemas/RequestPostApprovalsIdAnswer.yaml
     RequestPostConversationsIdInputs:

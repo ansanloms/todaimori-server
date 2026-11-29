@@ -89,7 +89,7 @@ get:
               dataValue:
                 $ref: ../examples/ResponseGetEvents/schedulerTriggered.yaml
               serializedValue: |+
-                data: {"type":"scheduler.triggered","scheduler":{"id":"discord:morning-brief","input":"今日の予定を教えてほしい。","schedule":"0 8 * * *","once":false}}
+                data: {"type":"scheduler.triggered","scheduler":{"id":"discord:morning-brief","input":"今日の予定を教えてほしい。","schedule":"0 8 * * *","once":false},"trigger":"schedule"}
 
     500:
       description: 処理失敗時。
