@@ -4,7 +4,7 @@
 
 答えはどの client からでも送れる。先に届いた答えで確定する。確定すると承認は消え、許可なら `approval.resolved`、`deny` なら理由 `declined` の `approval.rejected` が流れる。`comment` を付けていれば `approval.rejected` にも載る。後から届いた答えには、承認が既に無いので 404 を返す。期限が過ぎた承認と打ち切られた承認も消えているので、404 を返す。
 
-期限が過ぎた承認は、理由の無い拒否と同じく実行を終える。理由 `expired` の `approval.rejected` が流れる。同じ会話でほかに待っている承認と質問は、理由 `cancelled` で打ち切る。
+期限が過ぎた承認は、`comment` の無い拒否と同じく実行を終える。理由 `expired` の `approval.rejected` が流れる。同じ会話でほかに待っている承認と質問は、理由 `cancelled` で打ち切る。
 
 `allowAlways` で覚える規則は、server 全体で 1 つの許可として残る。会話ごとや作業ディレクトリごとの単位ではない。覚えた規則を取り消す操作は API に無い。
 
