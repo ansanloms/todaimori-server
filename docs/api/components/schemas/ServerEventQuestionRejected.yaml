@@ -17,4 +17,5 @@ properties:
   comment:
     type: string
     minLength: 1
+    pattern: \S
     description: 断るときに付けられた理由。`reason` が `declined` で、答えに `comment` が付いていたときだけ持つ。

@@ -8,7 +8,7 @@
 
 AI の応答は、まとまり 1 件ごとに `message.created` で届く。断片では届かない。
 
-実行が失敗すると `failure` が流れる。失敗の後も会話は続き、`conversation.idle` が流れる。承認を待っている間に失敗した場合、待っている承認は理由 `cancelled` の `approval.rejected` で、待っている質問は理由 `cancelled` の `question.rejected` で消える。
+実行が失敗すると `failure` が流れる。失敗の後も会話は続き、`conversation.idle` が流れる。承認または質問を待っている間に失敗した場合、待っている承認は理由 `cancelled` の `approval.rejected` で、待っている質問は理由 `cancelled` の `question.rejected` で消える。
 
 切断中のイベントは再送しない。接続した直後に、その時点の状態を流す。実行中の会話には `conversation.running`、承認や質問を待つ会話には `conversation.waiting`、待っている承認には `approval.requested`、待っている質問には `question.requested` を流す。流れなかった会話は idle とみなす。`scheduler.triggered` はこの再現に含まれない。
 
