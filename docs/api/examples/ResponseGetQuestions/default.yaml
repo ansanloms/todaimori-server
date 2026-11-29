@@ -1,7 +1,7 @@
 - id: q-0001
   conversation:
     id: c-0001
-    settings:
+    config:
       model: opus
       effort: high
   questions:

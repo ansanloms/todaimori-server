@@ -1,7 +1,7 @@
 - id: a-0001
   conversation:
     id: c-0001
-    settings:
+    config:
       model: opus
       effort: high
   toolName: Bash
@@ -15,7 +15,7 @@
 - id: a-0002
   conversation:
     id: c-0001
-    settings:
+    config:
       model: opus
       effort: high
   toolName: Bash

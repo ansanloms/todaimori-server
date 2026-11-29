@@ -1,6 +1,6 @@
 type: object
 description:
-  $ref: "./descriptions/ExecutionSettings.md"
+  $ref: "./descriptions/ConversationConfig.md"
 required:
   - model
   - effort

@@ -1,39 +1,39 @@
 parameters:
   - $ref: ../components/parameters/ConversationId.yaml
 put:
-  operationId: putConversationsIdSettings
+  operationId: putConversationsIdConfig
   summary: 会話の設定の置き換え。
   tags:
     - conversations
   description:
-    $ref: ./descriptions/putConversationsIdSettings.md
+    $ref: ./descriptions/putConversationsIdConfig.md
   requestBody:
     required: true
     content:
       application/json:
         schema:
-          $ref: ../components/schemas/RequestPutConversationsIdSettings.yaml
+          $ref: ../components/schemas/RequestPutConversationsIdConfig.yaml
         examples:
           default:
             value:
-              $ref: ../examples/RequestPutConversationsIdSettings/default.yaml
+              $ref: ../examples/RequestPutConversationsIdConfig/default.yaml
           systemPrompt:
             value:
-              $ref: ../examples/RequestPutConversationsIdSettings/systemPrompt.yaml
+              $ref: ../examples/RequestPutConversationsIdConfig/systemPrompt.yaml
   responses:
     200:
       description: 設定を置き換えた場合。
       content:
         application/json:
           schema:
-            $ref: ../components/schemas/ResponsePutConversationsIdSettings.yaml
+            $ref: ../components/schemas/ResponsePutConversationsIdConfig.yaml
           examples:
             replaced:
               value:
-                $ref: ../examples/ResponsePutConversationsIdSettings/default.yaml
+                $ref: ../examples/ResponsePutConversationsIdConfig/default.yaml
             replacedWithSystemPrompt:
               value:
-                $ref: ../examples/ResponsePutConversationsIdSettings/systemPrompt.yaml
+                $ref: ../examples/ResponsePutConversationsIdConfig/systemPrompt.yaml
     400:
       description: ID または設定が不正な場合。
       content:
@@ -44,9 +44,9 @@ put:
             invalidId:
               value:
                 $ref: ../examples/ResponseFailure/invalidId.yaml
-            conversationInvalidSettings:
+            conversationInvalidConfig:
               value:
-                $ref: ../examples/ResponseFailure/conversationInvalidSettings.yaml
+                $ref: ../examples/ResponseFailure/conversationInvalidConfig.yaml
     404:
       description: 会話が存在しない場合。
       content:
