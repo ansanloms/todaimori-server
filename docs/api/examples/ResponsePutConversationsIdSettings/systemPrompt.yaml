@@ -1,0 +1,5 @@
+id: c-0001
+settings:
+  model: opus
+  effort: high
+  systemPrompt: 回答は日本語で、結論から先に書く。

@@ -7,3 +7,5 @@
 設定が変わると `conversation.updated` が流れる。今と同じ内容で置き換えた場合は流れない。
 
 server が受け付けない値や未知の項目は 400 で弾く。
+
+`systemPrompt` は任意だが、置き換えは丸ごとである。`systemPrompt` を省いて置き換えると、設定済みの `systemPrompt` は消える。
