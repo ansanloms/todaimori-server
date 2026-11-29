@@ -85,8 +85,8 @@ components:
       $ref: ./components/schemas/ServerEventQuestionRequested.yaml
     ServerEventQuestionResolved:
       $ref: ./components/schemas/ServerEventQuestionResolved.yaml
-    ServerEventSchedulerFired:
-      $ref: ./components/schemas/ServerEventSchedulerFired.yaml
+    ServerEventSchedulerTriggered:
+      $ref: ./components/schemas/ServerEventSchedulerTriggered.yaml
     EnumApprovalAnswer:
       $ref: ./components/schemas/EnumApprovalAnswer.yaml
     EnumApprovalRejectReason:

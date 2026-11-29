@@ -1,6 +1,6 @@
 定期実行の定義を登録する。ID は client が決める。既にある ID を指した場合は、body の内容で置き換える。`PUT /conversations/{id}` と違い、既存の内容を変える。置き換えた内容は、次の発火から効く。
 
-時刻が来たら、`scheduler.fired` を `GET /events` に繋がっている全 client に流す。server は `input` を解釈せず、入力の送信も処理の実行もしない。それらは知らせを受けた client が行う。誰も繋がっていないときに来た時刻の知らせは捨て、後から流さない。
+時刻が来たら、`scheduler.triggered` を `GET /events` に繋がっている全 client に流す。server は `input` を解釈せず、入力の送信も処理の実行もしない。それらは知らせを受けた client が行う。誰も繋がっていないときに来た時刻の知らせは捨て、後から流さない。
 
 ID がどの client のものかを server は解釈しない。複数の client が同じ server を使うときは、自分が登録した定期実行を見分けられるよう、client の側で ID に接頭辞を付ける。server は接頭辞を検査しない。
 
