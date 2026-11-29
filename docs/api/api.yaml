@@ -28,8 +28,8 @@ paths:
     $ref: ./paths/schedulers.yaml
   /schedulers/{id}:
     $ref: ./paths/schedulers.{id}.yaml
-  /schedulers/{id}/run:
-    $ref: ./paths/schedulers.{id}.run.yaml
+  /schedulers/{id}/trigger:
+    $ref: ./paths/schedulers.{id}.trigger.yaml
 components:
   parameters:
     ApprovalId:
