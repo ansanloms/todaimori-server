@@ -46,7 +46,7 @@ post:
               value:
                 $ref: ../examples/ResponseFailure/approvalCommentNotAllowed.yaml
     404:
-      description: 承認が存在しない場合。答えが出た承認、期限が過ぎた承認、打ち切られた承認も含む。
+      description: 承認が存在しない場合。答えが出た承認、期限が過ぎた承認、打ち切られた承認も含む。body の形が不正な場合は、承認が存在しなくても 400 を返す。
       content:
         application/problem+json:
           schema:

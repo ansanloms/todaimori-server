@@ -9,3 +9,11 @@
 期限が過ぎるまで答えが無いと、実行を終える。理由 `expired` の `question.rejected` が流れる。
 
 質問を待つ間に `POST /conversations/{id}/inputs` で送った入力は、待たせておき、質問が片付いた後に動かす。`decline` と期限切れでも片付いたものとして扱う。停止 (`POST /conversations/{id}/stop`) と削除では、質問と一緒に破棄する。
+
+検査は次の順で進める。
+
+1. body の形を検査する。不正なら 400 を返す。body の形は schema で決まる範囲を指し、`answer` の値と `answers`・`comment` の組み合わせを含む。
+2. 質問を引く。無ければ 404 を返す。
+3. 質問の中身に依る検査をする。不正なら 400 を返す。`answers` の個数、`options` に無い `label`、`multiSelect` と `labels`・`text` の組み合わせがこれに当たる。
+
+存在しない質問に形の不正な body を送ると、404 ではなく 400 を返す。
