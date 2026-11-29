@@ -17,6 +17,9 @@ put:
           default:
             value:
               $ref: ../examples/RequestPutConversationsIdSettings/default.yaml
+          systemPrompt:
+            value:
+              $ref: ../examples/RequestPutConversationsIdSettings/systemPrompt.yaml
   responses:
     200:
       description: 設定を置き換えた場合。
@@ -28,6 +31,9 @@ put:
             replaced:
               value:
                 $ref: ../examples/ResponsePutConversationsIdSettings/default.yaml
+            replacedWithSystemPrompt:
+              value:
+                $ref: ../examples/ResponsePutConversationsIdSettings/systemPrompt.yaml
     400:
       description: ID または設定が不正な場合。
       content:
