@@ -62,15 +62,9 @@ put:
         schema:
           $ref: ../components/schemas/RequestPutSchedulersId.yaml
         examples:
-          command:
+          default:
             value:
-              $ref: ../examples/RequestPutSchedulersId/command.yaml
-          prompt:
-            value:
-              $ref: ../examples/RequestPutSchedulersId/prompt.yaml
-          conversationInput:
-            value:
-              $ref: ../examples/RequestPutSchedulersId/conversationInput.yaml
+              $ref: ../examples/RequestPutSchedulersId/default.yaml
   responses:
     200:
       description: 既にある定義を置き換えた場合。
@@ -102,9 +96,6 @@ put:
             schedulerInvalid:
               value:
                 $ref: ../examples/ResponseFailure/schedulerInvalid.yaml
-            schedulerInvalidSettings:
-              value:
-                $ref: ../examples/ResponseFailure/schedulerInvalidSettings.yaml
             invalidId:
               value:
                 $ref: ../examples/ResponseFailure/invalidId.yaml

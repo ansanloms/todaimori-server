@@ -1,4 +1,0 @@
-type: about:blank
-title: Bad Request
-status: 400
-detail: settings は type が prompt のときだけ指定できる。
