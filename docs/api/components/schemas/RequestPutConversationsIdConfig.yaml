@@ -1,5 +1,0 @@
-description:
-  $ref: "./descriptions/RequestPutConversationsIdConfig.md"
-unevaluatedProperties: false
-allOf:
-  - $ref: ./ConversationConfig.yaml

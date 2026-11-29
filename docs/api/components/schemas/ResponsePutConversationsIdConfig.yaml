@@ -1,4 +1,0 @@
-description:
-  $ref: "./descriptions/ResponsePutConversationsIdConfig.md"
-allOf:
-  - $ref: ./Conversation.yaml
