@@ -1,12 +1,12 @@
 parameters:
   - $ref: ../components/parameters/SchedulerId.yaml
 post:
-  operationId: postSchedulersIdRun
+  operationId: postSchedulersIdTrigger
   summary: 定期実行の手での発火。
   tags:
     - schedulers
   description:
-    $ref: ./descriptions/postSchedulersIdRun.md
+    $ref: ./descriptions/postSchedulersIdTrigger.md
   responses:
     202:
       description: 知らせを流した場合。
