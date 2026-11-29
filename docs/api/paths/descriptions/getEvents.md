@@ -12,4 +12,6 @@ AI の応答は、まとまり 1 件ごとに `message.created` で届く。断�
 
 切断中のイベントは再送しない。接続した直後に、その時点の状態を流す。実行中の会話には `conversation.running`、承認や質問を待つ会話には `conversation.waiting`、待っている承認には `approval.requested`、待っている質問には `question.requested` を流す。流れなかった会話は idle とみなす。`scheduler.triggered` はこの再現に含まれない。
 
+この再現は、接続した時点の状態である。その時点より後に起きたイベントは、再現の後に流れる。再現の終わりを示す印は無く、再現の中の順序に意味は無い。client は、接続した時点で手元の状態を捨てる。全会話を idle、待っている承認と質問を無しとしてから、届いたイベントを順に当てる。再現の `approval.requested`・`question.requested` は、新しい要求と区別できない。同じ承認や質問を二重に扱わないよう、client は ID で見分ける。
+
 イベントは追加のみで増える。client は未知の `type` を無視する。
