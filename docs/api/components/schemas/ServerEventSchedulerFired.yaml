@@ -1,0 +1,13 @@
+type: object
+description:
+  $ref: "./descriptions/ServerEventSchedulerFired.md"
+required:
+  - type
+  - scheduler
+properties:
+  type:
+    type: string
+    const: scheduler.fired
+    description: イベントの種別。
+  scheduler:
+    $ref: ./Scheduler.yaml

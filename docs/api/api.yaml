@@ -85,6 +85,8 @@ components:
       $ref: ./components/schemas/ServerEventQuestionRequested.yaml
     ServerEventQuestionResolved:
       $ref: ./components/schemas/ServerEventQuestionResolved.yaml
+    ServerEventSchedulerFired:
+      $ref: ./components/schemas/ServerEventSchedulerFired.yaml
     EnumApprovalAnswer:
       $ref: ./components/schemas/EnumApprovalAnswer.yaml
     EnumApprovalRejectReason:
@@ -93,8 +95,6 @@ components:
       $ref: ./components/schemas/EnumQuestionAnswer.yaml
     EnumQuestionRejectReason:
       $ref: ./components/schemas/EnumQuestionRejectReason.yaml
-    EnumSchedulerType:
-      $ref: ./components/schemas/EnumSchedulerType.yaml
     RequestPostApprovalsIdAnswer:
       $ref: ./components/schemas/RequestPostApprovalsIdAnswer.yaml
     RequestPostConversationsIdInputs:
@@ -130,8 +130,8 @@ tags:
   - name: conversations
     description: 会話の入力・設定・停止・削除。
   - name: events
-    description: 全会話のイベントの購読。
+    description: 会話と定期実行のイベントの購読。
   - name: questions
     description: 質問の取得と答えの送信。
   - name: schedulers
-    description: 定期実行の登録・取得・実行・削除。
+    description: 定期実行の登録・取得・発火・削除。

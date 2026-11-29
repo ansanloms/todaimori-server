@@ -13,3 +13,4 @@ oneOf:
   - $ref: ./ServerEventQuestionRequested.yaml
   - $ref: ./ServerEventQuestionResolved.yaml
   - $ref: ./ServerEventQuestionRejected.yaml
+  - $ref: ./ServerEventSchedulerFired.yaml
