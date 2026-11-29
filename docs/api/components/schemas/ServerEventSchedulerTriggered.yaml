@@ -4,6 +4,7 @@ description:
 required:
   - type
   - scheduler
+  - trigger
 properties:
   type:
     type: string
@@ -11,3 +12,5 @@ properties:
     description: イベントの種別。
   scheduler:
     $ref: ./Scheduler.yaml
+  trigger:
+    $ref: ./EnumSchedulerTrigger.yaml

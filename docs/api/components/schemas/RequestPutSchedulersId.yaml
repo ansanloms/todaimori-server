@@ -18,4 +18,4 @@ properties:
   once:
     type: boolean
     default: false
-    description: true なら、知らせを 1 回流した時点で定義を消す。省くと false である。
+    description: true なら、時刻が来た時点で定義を消す。受け取る client が居なくても消える。手で発火しても消えない。省くと false である。

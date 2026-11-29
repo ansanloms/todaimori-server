@@ -24,4 +24,4 @@ properties:
     description: 知らせを流す時刻。cron の書式 (分・時・日・月・曜日の 5 欄) で書く。時刻は server の時間帯で解釈する。
   once:
     type: boolean
-    description: true なら、時刻が来た時点 (または手で発火した時点) で定義を消す。受け取る client が居なくても消える。
+    description: true なら、時刻が来た時点で定義を消す。受け取る client が居なくても消える。手で発火しても消えない。
