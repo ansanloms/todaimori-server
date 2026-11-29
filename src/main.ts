@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
-import { schedulerSchema } from "./generated/zod/index.ts";
+import { schedulerSchema } from "./generated/valibot/index.ts";
 import { createCollection } from "./store/collection.ts";
 import { openDatabase } from "./store/database.ts";
 

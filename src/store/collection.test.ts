@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Scheduler } from "../generated/types/index.ts";
-import { schedulerSchema } from "../generated/zod/index.ts";
+import { schedulerSchema } from "../generated/valibot/index.ts";
 import { createCollection } from "./collection.ts";
 import { openDatabase } from "./database.ts";
 

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { ZodType } from "zod";
+import * as v from "valibot";
 
 // client が決めた ID をキーにした記録の保存。
 export interface Collection<T> {
@@ -18,7 +18,7 @@ export type TableName = "schedulers";
 export function createCollection<T>(
   db: DatabaseSync,
   table: TableName,
-  schema: ZodType<T>,
+  schema: v.GenericSchema<unknown, T>,
 ): Collection<T> {
   const selectOne = db.prepare(`select body from ${table} where id = ?`);
   const selectAll = db.prepare(`select body from ${table} order by id`);
@@ -33,7 +33,7 @@ export function createCollection<T>(
     if (typeof body !== "string") {
       throw new Error(`${table} の body が文字列でない。`);
     }
-    return schema.parse(JSON.parse(body));
+    return v.parse(schema, JSON.parse(body));
   };
 
   return {

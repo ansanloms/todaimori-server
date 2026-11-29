@@ -14,14 +14,14 @@
     "@hono/node-server": "2.1.11",
     "croner": "11.0.1",
     "hono": "4.13.20",
-    "zod": "4.6.7"
+    "valibot": "1.5.0"
   },
   "devDependencies": {
     "@ansanloms/textlint-plugin-yaml-keys": "github:ansanloms/textlint-plugin-yaml-keys#0.3.0",
     "@kubb/adapter-oas": "5.23.1",
     "@kubb/parser-ts": "5.23.1",
     "@kubb/plugin-ts": "5.6.0",
-    "@kubb/plugin-zod": "5.11.0",
+    "@kubb/plugin-valibot": "0.2.0",
     "@proofdict/textlint-rule-proofdict": "3.1.2",
     "@textlint-ja/textlint-rule-preset-ai-writing": "1.7.0",
     "@types/node": "26.6.6",

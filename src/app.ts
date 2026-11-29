@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
+import * as v from "valibot";
 import type {
   DeleteSchedulersIdResponses,
   Failure,
@@ -15,7 +16,7 @@ import type {
 import {
   putSchedulersIdBodySchema,
   putSchedulersIdPathSchema,
-} from "./generated/zod/index.ts";
+} from "./generated/valibot/index.ts";
 import type { OperationResponse } from "./response.ts";
 import type { Collection } from "./store/collection.ts";
 
@@ -58,22 +59,22 @@ function isValidSchedule(pattern: string): boolean {
 }
 
 const validateId = validator("param", (value, c) => {
-  const parsed = putSchedulersIdPathSchema.safeParse(value);
+  const parsed = v.safeParse(putSchedulersIdPathSchema, value);
   if (!parsed.success) {
     return problem(c, 400, DETAIL_INVALID_ID);
   }
-  return parsed.data;
+  return parsed.output;
 });
 
 const validateBody = validator("json", (value, c) => {
-  const parsed = putSchedulersIdBodySchema.safeParse(value);
+  const parsed = v.safeParse(putSchedulersIdBodySchema, value);
   if (!parsed.success) {
     return problem(c, 400, DETAIL_INVALID_BODY);
   }
-  if (!isValidSchedule(parsed.data.schedule)) {
+  if (!isValidSchedule(parsed.output.schedule)) {
     return problem(c, 400, DETAIL_INVALID_SCHEDULE);
   }
-  return parsed.data;
+  return parsed.output;
 });
 
 export function createApp(deps: { schedulers: Collection<Scheduler> }): Hono {

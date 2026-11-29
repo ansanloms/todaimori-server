@@ -3,7 +3,7 @@ import { mock, test } from "node:test";
 import { HTTPException } from "hono/http-exception";
 import { createApp } from "./app.ts";
 import type { Scheduler } from "./generated/types/index.ts";
-import { schedulerSchema } from "./generated/zod/index.ts";
+import { schedulerSchema } from "./generated/valibot/index.ts";
 import { createCollection } from "./store/collection.ts";
 import type { Collection } from "./store/collection.ts";
 import { openDatabase } from "./store/database.ts";
