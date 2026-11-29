@@ -8,7 +8,8 @@
     "fix": "oxlint --fix && textlint . --fix && oxfmt",
     "test": "node --test \"src/**/*.test.ts\"",
     "generate": "npm --prefix docs/api run build:bundle && KUBB_DISABLE_TELEMETRY=1 kubb generate",
-    "start": "node src/main.ts"
+    "start": "node src/main.ts",
+    "spec": "quint typecheck spec/conversation.qnt && quint run spec/conversation.qnt --backend typescript --invariant inv --max-steps 25 --max-samples 10000 --main proposed && (quint run spec/conversation.qnt --backend typescript --invariant inv --max-steps 25 --max-samples 2000 --seed 0x1 --main keepSiblings 2>&1 | grep -q 'Invariant violated' || (echo 'spec: keepSiblings did not violate inv' >&2; exit 1)) && (quint run spec/conversation.qnt --backend typescript --invariant inv --max-steps 25 --max-samples 2000 --seed 0x1 --main convFirst 2>&1 | grep -q 'Invariant violated' || (echo 'spec: convFirst did not violate inv' >&2; exit 1)) && (quint run spec/conversation.qnt --backend typescript --invariant inv --max-steps 25 --max-samples 2000 --seed 0x1 --main runningPerAnswer 2>&1 | grep -q 'Invariant violated' || (echo 'spec: runningPerAnswer did not violate inv' >&2; exit 1))"
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
@@ -16,6 +17,7 @@
   },
   "devDependencies": {
     "@ansanloms/textlint-plugin-yaml-keys": "github:ansanloms/textlint-plugin-yaml-keys#0.3.0",
+    "@informalsystems/quint": "0.33.1",
     "@kubb/adapter-oas": "5.23.1",
     "@kubb/parser-ts": "5.23.1",
     "@kubb/plugin-ts": "5.6.0",
