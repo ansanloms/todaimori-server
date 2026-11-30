@@ -5,7 +5,6 @@ oneOf:
   - $ref: ./ServerEventConversationWaiting.yaml
   - $ref: ./ServerEventConversationIdle.yaml
   - $ref: ./ServerEventConversationUpdated.yaml
-  - $ref: ./ServerEventConversationDeleted.yaml
   - $ref: ./ServerEventMessageCreated.yaml
   - $ref: ./ServerEventFailure.yaml
   - $ref: ./ServerEventApprovalRequested.yaml

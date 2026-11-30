@@ -72,7 +72,7 @@ async function assertProblem(
 const INVALID_ID =
   "id は英数字で始まり、英数字と . _ : - だけを含む 128 文字以内の文字列で指定する。";
 const INVALID_SCHEDULE =
-  "schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。";
+  "schedule は cron の書式 (分・時・日・月・曜日の 5 欄。数値・*・範囲・列挙・ステップだけ) で、発火する時刻のある式を指定する。";
 const INVALID_BODY = "body が定義に合わない。";
 const NOT_FOUND = "指定した定期実行が存在しない。";
 
@@ -84,6 +84,30 @@ test("GET /schedulers は store の中身を返す", async () => {
 
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), [scheduler]);
+});
+
+test("GET は今の書式より前に保存された schedule をそのまま返す", async () => {
+  const { app, schedulers } = setup();
+  const legacy = [
+    { id: "a", input: "a", schedule: "0 8 * * MON", once: false },
+    { id: "b", input: "b", schedule: " 0 8 * * * ", once: false },
+    { id: "c", input: "c", schedule: "0\t8 * * *\t*", once: true },
+    { id: "d", input: "d", schedule: "*/60 * * * *", once: false },
+    { id: "e", input: "e", schedule: "0 0 31 2 *", once: false },
+  ];
+  for (const item of legacy) {
+    await schedulers.put(item.id, item);
+  }
+
+  const list = await app.request("/schedulers");
+  assert.equal(list.status, 200);
+  assert.deepEqual(await list.json(), legacy);
+
+  for (const item of legacy) {
+    const one = await app.request(`/schedulers/${item.id}`);
+    assert.equal(one.status, 200);
+    assert.deepEqual(await one.json(), item);
+  }
 });
 
 test("GET /schedulers/{id} は在れば 200、無ければ 404 を返す", async () => {
@@ -165,19 +189,85 @@ test("PUT /schedulers/{id} は 5 欄でない schedule に 400 を返す", async
   }
 });
 
+test("PUT /schedulers/{id} は決めた書式に合わない schedule に 400 を返す", async () => {
+  const { app } = setup();
+
+  for (const schedule of [
+    "0 0 L * *",
+    "0 8 * * 5#2",
+    "0 8 15W * *",
+    "0 8 * * MON",
+    "0 8 * JAN *",
+    "0 8 * * 7",
+    "60 * * * *",
+  ]) {
+    await assertProblem(
+      await put(app, "a", { input: "a", schedule }),
+      400,
+      "Bad Request",
+      INVALID_SCHEDULE,
+    );
+  }
+});
+
+test("PUT /schedulers/{id} は欄の最大値を超えるステップと前後の空白に 400 を返す", async () => {
+  const { app } = setup();
+
+  for (const schedule of [
+    "*/100 * * * *",
+    "0 */25 * * *",
+    "0 0 * * */8",
+    " 0 8 * * *",
+    "0 8 * * * ",
+    "0\t8 * * *\t*",
+    "0 8 * *\n*",
+    "0\u30008 * * *\u3000*",
+  ]) {
+    await assertProblem(
+      await put(app, "a", { input: "a", schedule }),
+      400,
+      "Bad Request",
+      INVALID_SCHEDULE,
+    );
+  }
+});
+
+test("PUT /schedulers/{id} は schedule が無い・文字列でない・空文字の body に body の detail を返す", async () => {
+  const { app } = setup();
+
+  for (const body of [
+    { input: "a" },
+    { input: "a", schedule: 1 },
+    { input: "a", schedule: "" },
+  ]) {
+    await assertProblem(
+      await put(app, "a", body),
+      400,
+      "Bad Request",
+      INVALID_BODY,
+    );
+  }
+});
+
+test("PUT /schedulers/{id} は決して来ない式に 400 を返す", async () => {
+  const { app } = setup();
+
+  for (const schedule of ["0 0 31 2 *", "0 0 30 2 *", "0 0 31 4 *"]) {
+    await assertProblem(
+      await put(app, "a", { input: "a", schedule }),
+      400,
+      "Bad Request",
+      INVALID_SCHEDULE,
+    );
+  }
+});
+
 test("PUT /schedulers/{id} は定義に合わない body に 400 を返す", async () => {
   const { app } = setup();
 
   // 未知の項目
   await assertProblem(
     await put(app, "a", { input: "a", schedule: "0 8 * * *", extra: 1 }),
-    400,
-    "Bad Request",
-    INVALID_BODY,
-  );
-  // Content-Type が JSON でない
-  await assertProblem(
-    await app.request("/schedulers/a", { method: "PUT", body: "x" }),
     400,
     "Bad Request",
     INVALID_BODY,
@@ -197,6 +287,91 @@ test("PUT /schedulers/{id} は壊れた JSON に detail 無しの 400 を返す"
 
   assert.equal(logged.mock.callCount(), 0);
   await assertProblem(res, 400, "Bad Request");
+});
+
+test("PUT /schedulers/{id} は Content-Type が application/json でない要求に detail 無しの 400 を返す", async () => {
+  const { app } = setup();
+  const body = JSON.stringify({
+    input: scheduler.input,
+    schedule: scheduler.schedule,
+    once: scheduler.once,
+  });
+
+  for (const contentType of [
+    "text/plain",
+    "application/merge-patch+json",
+    undefined,
+  ]) {
+    // 文字列の body は Content-Type を補われるので、バイト列で渡す。
+    const req = new Request("http://localhost/schedulers/a", {
+      method: "PUT",
+      headers: contentType === undefined ? {} : { "Content-Type": contentType },
+      body: new TextEncoder().encode(body),
+    });
+    if (contentType === undefined) {
+      assert.equal(req.headers.has("content-type"), false);
+    }
+    const res = await app.request(req);
+    await assertProblem(res, 400, "Bad Request");
+  }
+  assert.equal((await app.request("/schedulers/a")).status, 404);
+});
+
+test("PUT /schedulers/{id} はパラメータ付きや大文字の application/json を受ける", async () => {
+  const { app } = setup();
+  const body = JSON.stringify({
+    input: scheduler.input,
+    schedule: scheduler.schedule,
+    once: scheduler.once,
+  });
+
+  for (const [i, contentType] of [
+    "application/json; charset=utf-8",
+    "Application/JSON",
+  ].entries()) {
+    const res = await app.request(`/schedulers/a${i}`, {
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body,
+    });
+    assert.equal(res.status, 201);
+  }
+});
+
+test("定義に無い path は 404 の Failure を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(await app.request("/unknown"), 404, "Not Found");
+  await assertProblem(
+    await app.request("/schedulers/a/unknown"),
+    404,
+    "Not Found",
+  );
+});
+
+test("path は在るがメソッドが違う要求は 404 の Failure を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await app.request("/schedulers", { method: "DELETE" }),
+    404,
+    "Not Found",
+  );
+  await assertProblem(
+    await app.request("/schedulers/a", { method: "POST" }),
+    404,
+    "Not Found",
+  );
+  await assertProblem(
+    await app.request("/events", { method: "POST" }),
+    404,
+    "Not Found",
+  );
+  await assertProblem(
+    await app.request("/schedulers/a/trigger"),
+    404,
+    "Not Found",
+  );
 });
 
 test("DELETE /schedulers/{id} は消したら 204、無ければ 404 を返す", async () => {

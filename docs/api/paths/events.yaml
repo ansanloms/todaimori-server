@@ -31,12 +31,6 @@ get:
               serializedValue: |+
                 data: {"type":"conversation.idle","conversation":{"id":"c-0001","config":{"model":"opus","effort":"high"}}}
 
-            conversationDeleted:
-              dataValue:
-                $ref: ../examples/ResponseGetEvents/conversationDeleted.yaml
-              serializedValue: |+
-                data: {"type":"conversation.deleted","conversation":{"id":"c-0001","config":{"model":"opus","effort":"high"}}}
-
             failure:
               dataValue:
                 $ref: ../examples/ResponseGetEvents/failure.yaml

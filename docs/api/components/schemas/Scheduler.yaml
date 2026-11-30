@@ -21,7 +21,7 @@ properties:
   schedule:
     type: string
     minLength: 1
-    description: 知らせを流す時刻。cron の書式 (分・時・日・月・曜日の 5 欄) で書く。時刻は server の時間帯で解釈する。
+    description: 知らせを流す時刻。cron の書式 (分・時・日・月・曜日の 5 欄) で書く。時刻は server の時間帯で解釈する。書式と時間帯の詳細は schema の説明に従う。要求の書式より前に保存された schedule はそのまま返すので、応答の schedule は要求の書式に合うとは限らない。
   once:
     type: boolean
     description: true なら、時刻が来た時点で定義を消す。受け取る client が居なくても消える。手で発火しても消えない。
