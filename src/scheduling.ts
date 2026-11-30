@@ -1,0 +1,111 @@
+import { Cron } from "croner";
+import type { EventHub } from "./events.ts";
+import type { Scheduler } from "./generated/types/index.ts";
+import type { Collection } from "./store/collection.ts";
+
+// 保存されている定期実行の定義を、時刻が来たら発火させる。HTTP を知らない。
+export interface Scheduling {
+  // その ID の job を、この定義で作り直す。今と同じ内容なら何もしない。
+  set(scheduler: Scheduler): void;
+  // その ID の job を止めて外す。無ければ何もしない。
+  remove(id: string): void;
+}
+
+// 定義 1 つにつき croner の job を 1 つ持つ。時間帯は渡さず、process のものに任せる。
+export function createScheduling(deps: {
+  schedulers: Collection<Scheduler>;
+  events: EventHub;
+}): Scheduling & { start(): Promise<void>; stop(): void } {
+  // job と、その job を作ったときの定義を組で持つ。
+  const jobs = new Map<string, { job: Cron; scheduler: Scheduler }>();
+
+  // 時刻が来たときの処理。例外は記録して process を落とさない。
+  async function fire(scheduler: Scheduler, job: Cron): Promise<void> {
+    try {
+      if (scheduler.once) {
+        // 消してから流す。消せなければ流さず、job を残して次に一致した時刻でやり直す。
+        // 今の store は削除を呼んだ時点で同期に終えるので、この await の間に同じ ID の set は割り込まない。
+        // store が本当に非同期になると、待つ間に set された定義の job を、下の stop と delete が外してしまう。
+        try {
+          await deps.schedulers.delete(scheduler.id);
+        } catch (err) {
+          console.error(err);
+          return;
+        }
+        job.stop();
+        if (jobs.get(scheduler.id)?.job === job) {
+          jobs.delete(scheduler.id);
+        }
+      }
+      deps.events.publish({
+        type: "scheduler.triggered",
+        scheduler,
+        trigger: "schedule",
+      });
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  function remove(id: string): void {
+    jobs.get(id)?.job.stop();
+    jobs.delete(id);
+  }
+
+  function set(scheduler: Scheduler): void {
+    const current = jobs.get(scheduler.id)?.scheduler;
+    if (
+      current !== undefined &&
+      current.schedule === scheduler.schedule &&
+      current.input === scheduler.input &&
+      current.once === scheduler.once
+    ) {
+      // 同じ内容。作り直すと、発火の直前なら次の時刻が先に送られて、その回が失われる。
+      return;
+    }
+    remove(scheduler.id);
+    let job: Cron;
+    try {
+      job = new Cron(
+        scheduler.schedule,
+        { mode: "5-part", catch: (err) => console.error(err) },
+        (self) => fire(scheduler, self),
+      );
+    } catch (err) {
+      // croner が解釈できない式。定義は消さない。
+      console.error(`${scheduler.id}: schedule を解釈できない。`, err);
+      return;
+    }
+    if (job.nextRun() === null) {
+      // 決して来ない式。定義は消さない。
+      job.stop();
+      console.error(`${scheduler.id}: schedule に発火する時刻が無い。`);
+      return;
+    }
+    jobs.set(scheduler.id, { job, scheduler });
+  }
+
+  return {
+    set,
+    remove,
+    async start() {
+      let stored: Scheduler[];
+      try {
+        stored = await deps.schedulers.list();
+      } catch (err) {
+        // 読めない行が 1 つでもあると list 全体が失敗する。server は止めず、job は立てない。
+        console.error("保存済みの定義を読めない。job を立てずに続ける。", err);
+        return;
+      }
+      for (const scheduler of stored) {
+        set(scheduler);
+      }
+    },
+    stop() {
+      for (const { job } of jobs.values()) {
+        job.stop();
+      }
+      jobs.clear();
+    },
+  };
+}

@@ -22,6 +22,7 @@ import {
 import type { EventHub } from "./events.ts";
 import type { OperationResponse } from "./response.ts";
 import { isValidSchedule } from "./schedule.ts";
+import type { Scheduling } from "./scheduling.ts";
 import type { Collection } from "./store/collection.ts";
 
 const PROBLEM_JSON = { "Content-Type": "application/problem+json" };
@@ -95,6 +96,7 @@ const validateBody = validator("json", (value, c) => {
 export function createApp(deps: {
   schedulers: Collection<Scheduler>;
   events: EventHub;
+  scheduling: Scheduling;
 }): Hono {
   const app = new Hono();
 
@@ -128,6 +130,7 @@ export function createApp(deps: {
       const body = c.req.valid("json");
       const scheduler: Scheduler = { id, ...body };
       const { created } = await deps.schedulers.put(id, scheduler);
+      deps.scheduling.set(scheduler);
       return created ? c.json(scheduler, 201) : c.json(scheduler, 200);
     },
   );
@@ -140,6 +143,7 @@ export function createApp(deps: {
       if (!(await deps.schedulers.delete(id))) {
         return problem(c, 404, DETAIL_NOT_FOUND);
       }
+      deps.scheduling.remove(id);
       return c.body(null, 204);
     },
   );
