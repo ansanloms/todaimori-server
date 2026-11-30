@@ -13,4 +13,4 @@ properties:
   approval:
     $ref: ./Approval.yaml
   answer:
-    $ref: ./EnumApprovalAllowAnswer.yaml
+    $ref: ./EnumApprovalAnswer.yaml

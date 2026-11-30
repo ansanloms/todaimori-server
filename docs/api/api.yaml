@@ -91,8 +91,6 @@ components:
       $ref: ./components/schemas/ServerEventSchedulerTriggered.yaml
     EnumApprovalAnswer:
       $ref: ./components/schemas/EnumApprovalAnswer.yaml
-    EnumApprovalAllowAnswer:
-      $ref: ./components/schemas/EnumApprovalAllowAnswer.yaml
     EnumApprovalRejectReason:
       $ref: ./components/schemas/EnumApprovalRejectReason.yaml
     EnumQuestionAnswer:

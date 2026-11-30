@@ -1,1 +1,1 @@
-承認が許可されて消えた。「今後は聞かない」で答えた場合も含む。`approval` は消える直前の承認である。`answer` は許可の種類で、`allow` は今回だけの許可、`allowAlways` は規則を覚える許可を表す。`allowAlways` のイベントは、他の client が規則ができたことを知る手段になる。同じ規則に当たる承認が既に待っていても、それは消えない。
+承認が許可されて消えた。「今後は聞かない」で答えた場合も含む。`approval` は消える直前の承認である。`answer` は `POST /approvals/{id}/answer` の `answer` と同じ値の集合で持つが、`approval.resolved` に載るのは `allow` (今回だけの許可) と `allowAlways` (規則を覚える許可) だけで、`deny` は来ない。拒否は `approval.rejected` に流れる。`allowAlways` のイベントは、他の client が規則ができたことを知る手段になる。同じ規則に当たる承認が既に待っていても、それは消えない。

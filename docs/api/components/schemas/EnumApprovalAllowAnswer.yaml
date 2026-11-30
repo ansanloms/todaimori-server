@@ -1,6 +1,0 @@
-type: string
-description:
-  $ref: "./descriptions/EnumApprovalAllowAnswer.md"
-enum:
-  - allow
-  - allowAlways
