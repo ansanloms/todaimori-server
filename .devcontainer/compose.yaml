@@ -1,0 +1,45 @@
+# 開発と実機確認のための箱。本番の実行環境ではない。
+# 開く道具は devcontainer CLI だけを対象にする。
+# CLI は host の ssh agent を転送しない。git の commit と push は host で行う。
+# そのため VS Code 向けの customizations は書かない。
+services:
+  dev:
+    # .node-version の 26 に揃え、patch まで固定する。
+    # slim でない image を使う。git・curl・ca-certificates が最初から入っているので Dockerfile が要らない。
+    # git は docs/api の github: 指定の依存を npm ci が取るのに使う。curl は container の中から API を確かめるのに使う。
+    # glibc の image なので、SDK が platform ごとに持つ binary のうち glibc 向けのものが入る。
+    image: docker.io/node:26.13.1-bookworm
+    # 非 root で動かす。
+    user: node
+    # 中断された子 process を回収する。
+    init: true
+    # devcontainer は compose の command を上書きしない。container を生かしておく。
+    command: sleep infinity
+    # capability を持たせない。
+    cap_drop:
+      - ALL
+    # setuid 等による権限の昇格を禁じる。
+    security_opt:
+      - no-new-privileges:true
+    # API に認証が無いので、host の loopback にだけ出す。0.0.0.0 には出さない。
+    ports:
+      - "127.0.0.1:3000:3000"
+    # host の home・~/.ssh・docker socket は mount しない。
+    # 相対 path の基準はこの compose.yaml の directory。
+    volumes:
+      # repo は書き込み可で mount する。container の中で動く code は、host が後で実行するもの
+      # (この directory の設定、package.json の script、node_modules、git の hook) を書き換えられる。
+      # この mount は隔離の境界ではない。AI の実行を repo から切り離すのは #37 で扱う。
+      - ..:/workspace
+      # 状態 (資格情報を含む) は container の作り直しをまたいで host に残す。
+      # ただし状態は checkout (worktree) ごとに別で、その checkout を消すと一緒に消える。
+      - ./data:/data
+    environment:
+      TODAIMORI_DATA_DIR: /data
+      # PR #93 で、server は SDK に <TODAIMORI_DATA_DIR>/claude を config の置き場として渡す。
+      # shell からのログインの書き込み先をそこに合わせる。
+      CLAUDE_CONFIG_DIR: /data/claude
+      # container の外から届くようにする。公開は上の ports で host の loopback に限る。
+      HOST: 0.0.0.0
+    working_dir: /workspace
+    # npm の防御 (min-release-age・ignore-scripts) は repo の .npmrc に既にある。
