@@ -101,12 +101,12 @@ test("body が schema に合わない行を読むと例外になる", async () =
   await assert.rejects(schedulers.list());
 });
 
-test("user_version が 1 より大きいファイルを開くと例外になる", () => {
+test("user_version が 2 より大きいファイルを開くと例外になる", () => {
   const dir = mkdtempSync(join(tmpdir(), "todaimori-"));
   try {
     const path = join(dir, "todaimori.sqlite");
     const raw = new DatabaseSync(path);
-    raw.exec("pragma user_version = 2");
+    raw.exec("pragma user_version = 3");
     raw.close();
 
     assert.throws(() => openDatabase(path));
@@ -133,6 +133,61 @@ test("table の作成に失敗したら user_version を 0 のまま残す", () 
       );
     } finally {
       check.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("負の版のファイルを開くと schedulers と conversations の両方が出来る", () => {
+  const dir = mkdtempSync(join(tmpdir(), "todaimori-"));
+  try {
+    const path = join(dir, "todaimori.sqlite");
+    const raw = new DatabaseSync(path);
+    raw.exec("pragma user_version = -1");
+    raw.close();
+
+    const db = openDatabase(path);
+    try {
+      assert.deepEqual(db.prepare("select * from schedulers").all(), []);
+      assert.deepEqual(db.prepare("select * from conversations").all(), []);
+      assert.equal(
+        Number(db.prepare("pragma user_version").get()?.user_version),
+        2,
+      );
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("版 1 のファイルを開くと conversations が出来て、schedulers の中身が残る", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "todaimori-"));
+  try {
+    const path = join(dir, "todaimori.sqlite");
+    const raw = new DatabaseSync(path);
+    raw.exec(`
+      create table schedulers (id text primary key, body text not null);
+      pragma user_version = 1;
+    `);
+    raw
+      .prepare("insert into schedulers (id, body) values (?, ?)")
+      .run(morning.id, JSON.stringify(morning));
+    raw.close();
+
+    const db = openDatabase(path);
+    try {
+      const schedulers = createCollection(db, "schedulers", schedulerSchema);
+      assert.deepEqual(await schedulers.list(), [morning]);
+      assert.deepEqual(db.prepare("select * from conversations").all(), []);
+      assert.equal(
+        Number(db.prepare("pragma user_version").get()?.user_version),
+        2,
+      );
+    } finally {
+      db.close();
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
