@@ -30,7 +30,7 @@ const PROBLEM_JSON = { "Content-Type": "application/problem+json" };
 const DETAIL_INVALID_ID =
   "id は英数字で始まり、英数字と . _ : - だけを含む 128 文字以内の文字列で指定する。";
 const DETAIL_INVALID_SCHEDULE =
-  "schedule は cron の書式 (分・時・日・月・曜日の 5 欄。数値・*・範囲・列挙・ステップだけ) で、発火する時刻のある式を指定する。";
+  "schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。";
 const DETAIL_INVALID_BODY = "body が定義に合わない。";
 const DETAIL_NOT_FOUND = "指定した定期実行が存在しない。";
 // イベントを流さない間も、この間隔でコメント行を流す。
@@ -73,19 +73,7 @@ const requireJson = createMiddleware(async (c, next) => {
 const validateBody = validator("json", (value, c) => {
   const parsed = v.safeParse(putSchedulersIdBodySchema, value);
   if (!parsed.success) {
-    // schedule が文字列で、pattern だけが合わないときに限り、専用の detail を返す。
-    // schedule が無い・文字列でない・空文字の body は、他の body と同じ detail にする。
-    const onlySchedule = parsed.issues.every(
-      (issue) =>
-        issue.path?.[0]?.key === "schedule" &&
-        issue.kind === "validation" &&
-        issue.type === "regex",
-    );
-    return problem(
-      c,
-      400,
-      onlySchedule ? DETAIL_INVALID_SCHEDULE : DETAIL_INVALID_BODY,
-    );
+    return problem(c, 400, DETAIL_INVALID_BODY);
   }
   if (!isValidSchedule(parsed.output.schedule)) {
     return problem(c, 400, DETAIL_INVALID_SCHEDULE);
