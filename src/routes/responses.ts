@@ -1,6 +1,7 @@
 import { resolver } from "hono-openapi";
 import type { OpenAPIV3_1 } from "openapi-types";
 import type * as v from "valibot";
+import type { Declared } from "../response.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
@@ -14,7 +15,7 @@ import {
 } from "../examples/ResponseFailure.ts";
 
 // route の describeRoute に書く定義の部品。
-// json()・problem()・empty() の戻り値は responses の宣言になる。
+// json()・problem()・empty() の戻り値は responses の宣言になり、handler の戻り値の型も導く (ResponsesOf)。
 export type Examples = Record<string, OpenAPIV3_1.ExampleObject>;
 
 export const ex = (value: unknown): OpenAPIV3_1.ExampleObject => ({ value });
@@ -25,7 +26,7 @@ export const json = <S extends Schema & v.GenericSchema>(
   description: string,
   schema: S,
   examples: Examples,
-): {
+): Declared<v.InferOutput<S>> & {
   description: string;
   content: {
     "application/json": {
@@ -41,7 +42,7 @@ export const json = <S extends Schema & v.GenericSchema>(
 export const problem = (
   description: string,
   examples: Examples,
-): {
+): Declared<v.InferOutput<typeof responseFailureSchema>> & {
   description: string;
   content: {
     "application/problem+json": {
@@ -60,7 +61,9 @@ export const problem = (
 });
 
 // body を持たない応答。
-export const empty = (description: string): { description: string } => ({
+export const empty = (
+  description: string,
+): Declared<unknown> & { description: string } => ({
   description,
 });
 
