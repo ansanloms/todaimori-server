@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { createEventHub } from "./events.ts";
-import type { ServerEvent } from "./generated/types/index.ts";
+import type { ServerEvent } from "./schemas/ServerEvent.ts";
 
 const event: ServerEvent = {
   type: "scheduler.triggered",

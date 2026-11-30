@@ -6,10 +6,8 @@ import {
 } from "./conversations.ts";
 import type { Engine, EngineEvent } from "./engine.ts";
 import { createEventHub } from "./events.ts";
-import type {
-  ConversationConfig,
-  ServerEvent,
-} from "./generated/types/index.ts";
+import type { ConversationConfig } from "./schemas/ConversationConfig.ts";
+import type { ServerEvent } from "./schemas/ServerEvent.ts";
 import { createCollection } from "./store/collection.ts";
 import { openDatabase } from "./store/database.ts";
 
