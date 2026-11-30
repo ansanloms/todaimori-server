@@ -8,7 +8,7 @@ post:
   description:
     $ref: ./descriptions/postSchedulersIdTrigger.md
   responses:
-    202:
+    204:
       description: 知らせを流した場合。
     400:
       description: ID が不正な場合。

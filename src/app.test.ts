@@ -500,7 +500,7 @@ test("手での発火は繋がっている client に data だけの行で届く
 
   const received = readEvent(reader);
   const res = await trigger(app, scheduler.id);
-  assert.equal(res.status, 202);
+  assert.equal(res.status, 204);
   const text = await received;
 
   assert.equal(text, TRIGGERED);
@@ -517,7 +517,7 @@ test("手での発火は繋がっている全 client に届く", async () => {
 
   const receivedA = readEvent(a.reader);
   const receivedB = readEvent(b.reader);
-  assert.equal((await trigger(app, scheduler.id)).status, 202);
+  assert.equal((await trigger(app, scheduler.id)).status, 204);
 
   assert.equal(await receivedA, TRIGGERED);
   assert.equal(await receivedB, TRIGGERED);
@@ -526,13 +526,13 @@ test("手での発火は繋がっている全 client に届く", async () => {
   await b.reader.cancel();
 });
 
-test("誰も繋がっていなくても手での発火は 202 を返す", async () => {
+test("誰も繋がっていなくても手での発火は 204 を返す", async () => {
   const { app, schedulers } = setup();
   await schedulers.put(scheduler.id, scheduler);
 
   const res = await trigger(app, scheduler.id);
 
-  assert.equal(res.status, 202);
+  assert.equal(res.status, 204);
   assert.equal(await res.text(), "");
 });
 
@@ -541,7 +541,7 @@ test("once が true の定義は手での発火の後も残る", async () => {
   const once: Scheduler = { ...scheduler, once: true };
   await schedulers.put(once.id, once);
 
-  assert.equal((await trigger(app, once.id)).status, 202);
+  assert.equal((await trigger(app, once.id)).status, 204);
 
   assert.deepEqual(await schedulers.get(once.id), once);
 });
@@ -616,7 +616,7 @@ test("切断すると購読が外れ、残った接続には発火が届く", as
   assert.equal(subscriptions(), 1);
 
   const receivedB = readEvent(b.reader);
-  assert.equal((await trigger(app, scheduler.id)).status, 202);
+  assert.equal((await trigger(app, scheduler.id)).status, 204);
   assert.equal(await receivedB, TRIGGERED);
   // 切断した側の reader は閉じている。
   assert.deepEqual(await a.reader.read(), { done: true, value: undefined });

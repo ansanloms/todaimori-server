@@ -1,4 +1,4 @@
-全会話のイベントと、定期実行の知らせが 1 本に流れる。会話のイベント (`conversation.running`・`conversation.waiting`・`conversation.idle`・`conversation.updated`・`message.created`・`failure`) は `conversation` を持つ。承認のイベント (`approval.requested`・`approval.resolved`・`approval.rejected`) は `approval` を持ち、質問のイベント (`question.requested`・`question.resolved`・`question.rejected`) は `question` を持つ。どの会話のものかは `approval.conversation`・`question.conversation` で分かる。`conversation` はどのイベントでも、そのイベントを流した時点の会話の内容で、`config` も流した時点の現行の設定である。実行中に設定を置き換えても、その実行は元の設定のまま続く。このため、置き換えの後に流れるイベントには新しい設定が載り、その実行が使っている設定とは食い違うことがある。会話の最新の設定は `conversation.updated` で追う。client は `type` を確かめてから中身を読む。承認の要求と解決はここに流れる。`approval.requested` は `approval` を持つ。`approval.resolved` は許可されて、`approval.rejected` は許可されずに承認が消えたことを表し、どちらも消える直前の `approval` を持つ。`approval.rejected` は理由 `reason` と、拒否に付けた `comment` も持つ。答えは `POST /approvals/{id}/answer` で送り、取り直しは `GET /approvals` で行う。質問の要求と解決もここに流れる。`question.requested` は `question` を持つ。`question.resolved` は答えが出て、`question.rejected` は答えが出ずに質問が消えたことを表し、どちらも消える直前の `question` を持つ。`question.resolved` は確定した答え `answers` も持つ。`question.rejected` は理由 `reason` と、断るときに付けた `comment` も持つ。答えは `POST /questions/{id}/answer` で送り、取り直しは `GET /questions` で行う。定期実行の知らせ `scheduler.triggered` は `scheduler` を持ち、繋がっている全 client に、時刻が来たとき、または `POST /schedulers/{id}/trigger` が呼ばれたときに流れる。自分が登録した定期実行かどうかは、`scheduler.id` で見分ける。どちらの経路かは `trigger` で分かる。
+全会話のイベントと、定期実行の知らせが 1 本に流れる。会話のイベント (`conversation.running`・`conversation.waiting`・`conversation.idle`・`conversation.updated`・`message.created`・`failure`) は `conversation` を持つ。承認のイベント (`approval.requested`・`approval.resolved`・`approval.rejected`) は `approval` を持ち、質問のイベント (`question.requested`・`question.resolved`・`question.rejected`) は `question` を持つ。どの会話のものかは `approval.conversation`・`question.conversation` で分かる。`conversation` はどのイベントでも、そのイベントを流した時点の会話の内容で、`config` も流した時点の現行の設定である。実行中に設定を置き換えても、その実行は元の設定のまま続く。このため、置き換えの後に流れるイベントには新しい設定が載り、その実行が使っている設定とは食い違うことがある。会話の最新の設定は `conversation.updated` で追う。会話の作成はイベントを流さないので、client が知らない ID のイベントが届くことがある。ほかの client が作った会話や、削除の後に作り直された会話がそれに当たる。その会話の設定は、イベントの `conversation` に載っている。client は `type` を確かめてから中身を読む。承認の要求と解決はここに流れる。`approval.requested` は `approval` を持つ。`approval.resolved` は許可されて、`approval.rejected` は許可されずに承認が消えたことを表し、どちらも消える直前の `approval` を持つ。`approval.rejected` は理由 `reason` と、拒否に付けた `comment` も持つ。答えは `POST /approvals/{id}/answer` で送り、取り直しは `GET /approvals` で行う。質問の要求と解決もここに流れる。`question.requested` は `question` を持つ。`question.resolved` は答えが出て、`question.rejected` は答えが出ずに質問が消えたことを表し、どちらも消える直前の `question` を持つ。`question.resolved` は確定した答え `answers` も持つ。`question.rejected` は理由 `reason` と、断るときに付けた `comment` も持つ。答えは `POST /questions/{id}/answer` で送り、取り直しは `GET /questions` で行う。定期実行の知らせ `scheduler.triggered` は `scheduler` を持ち、繋がっている全 client に、時刻が来たとき、または `POST /schedulers/{id}/trigger` が呼ばれたときに流れる。自分が登録した定期実行かどうかは、`scheduler.id` で見分ける。どちらの経路かは `trigger` で分かる。
 
 イベントの種別は data の `type` で表す。SSE の `event` フィールドは使わない。`id` フィールドと `retry` フィールドも使わない。再接続のときに `Last-Event-ID` が届いても、server は無視する。
 
@@ -6,7 +6,9 @@ server は、イベントを流さない間も、15 秒ごとにコメント行 
 
 stream を開始した後の失敗は、切断だけで伝える。client は繋ぎ直す。500 の response は、stream を開始する前の失敗に限る。
 
-会話の実行の状態は、専用のイベントで伝える。実行を始めた、または再開すると `conversation.running`、利用者の答えを待つと `conversation.waiting`、実行を終えると `conversation.idle` が流れる。待っている入力があるかどうかは含まない。`conversation.updated` は会話の設定が変わったときだけ流れ、状態が変わっても流れない。
+会話の実行の状態は、専用のイベントで伝える。実行を始めた、または再開すると `conversation.running`、利用者の答えを待つと `conversation.waiting`、実行を終えたとき、停止したとき、削除したときに `conversation.idle` が流れる。ただし停止と削除では、会話が既に idle なら流れない。待っている入力があるかどうかは含まない。`conversation.updated` は会話の設定が変わったときだけ流れ、状態が変わっても流れない。
+
+定期実行の登録・置き換え・削除はイベントで流れない。削除を表す別のイベントは無い。繋がっている client は、`trigger` が `schedule` の `scheduler.triggered` から `once` の定義が消えたことが分かる。切断中の分は `GET /schedulers` を取り直して分かる。ほかの client が操作した変更は、`GET /schedulers` を取り直して知る。
 
 承認または質問を待つ間、会話は答えを待つ状態にある。`conversation.waiting` は、待っている承認と質問が 0 件から 1 件以上になったときに 1 回だけ流れる。待っている間に承認や質問が増えても、重ねては流れない。増えた分は `approval.requested` と `question.requested` で分かる。承認と質問は区別せず、合わせて数える。
 
@@ -14,7 +16,7 @@ stream を開始した後の失敗は、切断だけで伝える。client は繋
 
 承認への `comment` の無い拒否と、承認または質問の期限切れでは、その実行を終える。同じ会話でほかに待っている承認と質問は、理由 `cancelled` の `approval.rejected` と `question.rejected` で打ち切る。その後に `conversation.idle` が流れる。
 
-打ち切りでも実行は続かない。停止 (`POST /conversations/{id}/stop`) と実行の失敗では `conversation.idle` が流れる。削除では流れない。消した後に、その会話のイベントは流れない。
+打ち切りでも実行は続かない。停止 (`POST /conversations/{id}/stop`) と実行の失敗では `conversation.idle` が流れる。ただし、何も実行していない (idle の) 会話への停止では流れない。`conversation.idle` は、状態が idle に変わったときだけ流れる。削除 (`DELETE /conversations/{id}`) でも、待っている承認と質問を理由 `cancelled` で打ち切るイベントの後に `conversation.idle` が流れる。削除では、会話が実行中か答えを待っていたときだけ流れ、idle だった会話では流れない。削除を表すイベントは無く、`conversation.idle` が伝えるのは、その ID ではもう何も動いていないことだけである。消した後は、同じ ID で作り直されるまで、その会話のイベントは流れない。作り直しはイベントを流さない。
 
 1 つの出来事で承認や質問のイベントと会話の状態のイベントの両方が流れるときは、承認や質問のイベントが先に流れる。`approval.requested` と `question.requested` の後に `conversation.waiting` が流れる。`approval.resolved`・`approval.rejected`・`question.resolved`・`question.rejected` の後に `conversation.running` または `conversation.idle` が流れる。このため、`conversation.idle` が届いた時点で、その会話に待っている承認と質問は無い。接続した直後の再現には、この順序は当てはまらない。
 

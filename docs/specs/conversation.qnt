@@ -4,6 +4,8 @@
 // 模型は質問に当たる要求が Declined で実行を終える並びも検査する。不変条件は、この広い挙動の全部で成り立つ。
 //
 // 範囲: 承認・質問は 3 件まで、待たせる入力は 2 件まで。
+// 同じ ID での作り直しは、この模型の対象外である。Deleted の後は stutter だけで、作り直しの遷移は持たない。
+// 削除を表すイベントは無い。client は削除を知らず、会話が running か waiting だったときの conversation.idle で idle になる。
 // proposed が docs/api に書いた決めのとおりの模型で、不変条件を守る。
 // keepSiblings・convFirst・runningPerAnswer は対照で、決めの 1 つを外すと不変条件が破れることを確かめる。
 //
@@ -178,13 +180,19 @@ module conversation {
     commit(Idle, Set(), 0, nextId, emit(cancels(pending), List(EvIdle))),
   }
 
-  // DELETE /conversations/{id}。conversation.idle は流れない。
+  // DELETE /conversations/{id}。待っている要求を cancelled で打ち切った後、running か waiting だった場合だけ
+  // conversation.idle を流す。idle だった場合は何も流さない (状態が変わったときだけ流す。stop と同じ)。
+  // 削除そのもののイベントは無いので、client の st は idle になる (または idle のまま)。
+  // 削除の順序 (打ち切り → idle) は RESOURCE_FIRST に依らず固定で、RESOURCE_FIRST の対照は削除の順序を試さない。
   action delete = all {
     conv != Deleted,
-    commit(Deleted, Set(), 0, nextId, cancels(pending)),
+    commit(
+      Deleted, Set(), 0, nextId,
+      cancels(pending).concat(if (conv == Idle) List() else List(EvIdle))
+    ),
   }
 
-  // 何も起きない。消した後と、idle での停止が当たる。
+  // 何も起きない。消した後と、idle での停止が当たる。idle での停止は conversation.idle を流さない。
   action stutter = all {
     or { conv == Deleted, conv == Idle },
     commit(conv, pending, queue, nextId, List()),
@@ -203,8 +211,14 @@ module conversation {
     conv == Deleted implies pending == Set(),
   }
 
+  // client から見た server の状態。削除は伝わらないので、Deleted は Idle と区別できない。
+  pure def seenByClient(s: St): St = match s {
+    | Deleted => Idle
+    | _ => s
+  }
+
   // I1: waiting と「待っている要求がある」が同値。
-  val i1 = conv != Deleted implies ((conv == Waiting) iff (pending != Set()))
+  val i1 = (conv == Waiting) iff (pending != Set())
   // I2: idle なら待っている要求は無い。
   val i2 = conv == Idle implies pending == Set()
   // I3: 要求はちょうど 1 回だけ消える。
@@ -216,8 +230,11 @@ module conversation {
   // I5・I6: client がイベントを 1 つ受けるたびに成り立つ。
   val i56 = client.ok
   // I7: 出来事の区切りで、client の状態は server の状態と一致する。
-  //     接続直後の再現は server の状態から作るので、再現で得る状態との一致と同じ。
-  val i7 = conv != Deleted implies (client.st == conv and client.pending == pending)
+  //     削除を表すイベントは無いので、client は会話が在るか無いかを知らず、Deleted を持てない。
+  //     client が知れるのは「その ID で今何かが動いているか」だけで、server の Deleted は client から見て Idle と同じである。
+  //     そこで比較の前に server の状態を Deleted から Idle へ写す。
+  //     このため、この模型は削除された会話と idle の会話を区別せず、削除や作り直しの後に client が持つ古い状態 (古い会話の履歴等) を検査しない。
+  val i7 = client.st == seenByClient(conv) and client.pending == pending
 
   val inv = and { typeOk, i1, i2, i3, i4, i56, i7 }
 }
