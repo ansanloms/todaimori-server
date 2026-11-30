@@ -6,11 +6,9 @@
 
 ### 答えの確定
 
-答えはどの client からでも送れる。先に届いた答えで確定する。確定すると承認は消え、許可なら `approval.resolved`、`deny` なら理由 `declined` の `approval.rejected` が流れる。`comment` を付けていれば `approval.rejected` にも載る。後から届いた答えには、承認が既に無いので 404 を返す。期限が過ぎた承認と打ち切られた承認も消えているので、404 を返す。
+答えはどの client からでも送れる。先に届いた答えで確定する。確定すると承認は消え、許可なら `approval.resolved`、`deny` なら理由 `declined` の `approval.rejected` が流れる。`comment` を付けていれば `approval.rejected` にも載る。後から届いた答えには、承認が既に無いので 404 を返す。期限が過ぎた承認と打ち切られた承認も消えているので、404 を返す。期限切れと打ち切りの扱いは [EnumApprovalRejectReason](#/schemas/enumapprovalrejectreason) の説明に従う。
 
-### 期限切れ
-
-期限が過ぎた承認は `comment` の無い拒否と同じく実行を終える。理由 `expired` の `approval.rejected` が流れる。同じ会話でほかに待っている承認と質問は、理由 `cancelled` で打ち切る。
+実行が続く答えの後に [`conversation.running`](#/schemas/servereventconversationrunning) が流れるかどうかは、ほかに待っている承認や質問が残っているかで決まる。
 
 ### 覚える規則
 
@@ -20,13 +18,9 @@
 
 `rules` を持たない承認に `allowAlways` で答えると、400 を返す。
 
-### 複数の承認や質問を待つ会話
-
-1 つの会話が複数の承認や質問を同時に待つことがある。許可と `comment` 付きの拒否では、ほかに待っているものが残っていれば会話は答えを待つ状態のままで、`conversation.running` は流れない。残りも実行が続く答えで片付いた時点で、`conversation.running` が流れる。
-
 ### 待たせた入力
 
-承認を待つ間に `POST /conversations/{id}/inputs` で送った入力は、待たせておき、実行が終わった後に動かす。許可や `comment` 付きの拒否の直後には動かさない。停止 (`POST /conversations/{id}/stop`) と削除では、承認と一緒に破棄する。
+承認を待つ間に [`POST /conversations/{id}/inputs`](#/conversations/postconversationsidinputs) で送った入力は、待たせておき、実行が終わった後に動かす。許可や `comment` 付きの拒否の直後には動かさない。待たせた入力の扱いはその操作の説明に従う。
 
 ### 検査の順序
 

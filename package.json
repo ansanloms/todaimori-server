@@ -8,7 +8,8 @@
     "fix": "oxlint --disable-nested-config --fix && oxfmt --disable-nested-config",
     "test": "node --test \"src/**/*.test.ts\"",
     "generate": "npm --prefix docs/api run build:bundle && KUBB_DISABLE_TELEMETRY=1 kubb generate",
-    "start": "node src/main.ts"
+    "dev": "node --watch --env-file-if-exists=.env src/main.ts",
+    "start": "node --env-file-if-exists=.env src/main.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.332",
