@@ -143,13 +143,13 @@ export function createApp(deps: {
         return problem(c, 404, DETAIL_NOT_FOUND);
       }
       // 定義は変えない。once が true でも消さない。
-      // 繋がっている接続へ書き込みを渡した時点で 202 を返す。届いたかは確かめない。
+      // 繋がっている接続へ書き込みを渡した時点で 204 を返す。届いたかは確かめない。
       deps.events.publish({
         type: "scheduler.triggered",
         scheduler: found,
         trigger: "manual",
       });
-      return c.body(null, 202);
+      return c.body(null, 204);
     },
   );
 
