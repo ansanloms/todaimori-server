@@ -1,7 +1,5 @@
 import { Hono } from "hono";
 import { describeRoute, validator } from "hono-openapi";
-import type { Conversations } from "../conversations.ts";
-import type { ResponsesOf } from "../response.ts";
 import {
   conversationIdSchema,
   requestPostConversationsIdInputsSchema,
@@ -20,28 +18,7 @@ import {
   problem as problemResponse,
   r500,
 } from "./responses.ts";
-import { problem } from "./problem.ts";
-import {
-  notImplemented,
-  requireJson,
-  validateBody,
-  validateId,
-} from "./validate.ts";
-
-const DETAIL_INVALID_CONFIG = "config に受け付けられない値または項目がある。";
-const DETAIL_INVALID_INPUT_TEXT =
-  "text は 1 文字以上の空白以外の文字を含む文字列で指定する。";
-const DETAIL_CONVERSATION_NOT_FOUND = "指定した会話が存在しない。";
-
-const validateConversationId = validateId(conversationIdSchema);
-const validateConversationBody = validateBody(
-  requestPutConversationsIdSchema,
-  DETAIL_INVALID_CONFIG,
-);
-const validateInputBody = validateBody(
-  requestPostConversationsIdInputsSchema,
-  DETAIL_INVALID_INPUT_TEXT,
-);
+import { notImplemented } from "./problem.ts";
 
 const conversationNotFound = ex(E.ResponseFailure_conversationNotFound);
 
@@ -89,16 +66,15 @@ const postConversationsIdInputsResponses = {
   500: r500,
 };
 
-export function createConversationsRoutes(deps: {
-  conversations: Conversations;
-}): Hono {
+// 未実装。定義に parameter・requestBody・応答を出すためだけに、検査と describeRoute を置く。
+export function createConversationsRoutes(): Hono {
   const app = new Hono();
 
   app.put(
     "/conversations/:id",
-    validateConversationId,
-    requireJson,
-    validateConversationBody,
+    notImplemented,
+    validator("param", conversationIdSchema),
+    validator("json", requestPutConversationsIdSchema),
     describeRoute({
       operationId: "putConversationsId",
       summary: "会話の作成または設定の置き換え。",
@@ -110,22 +86,13 @@ export function createConversationsRoutes(deps: {
       }),
       responses: putConversationsIdResponses,
     }),
-    async (c): Promise<ResponsesOf<typeof putConversationsIdResponses>> => {
-      const { id } = c.req.valid("param");
-      const { config } = c.req.valid("json");
-      const { conversation, created } = await deps.conversations.put(
-        id,
-        config,
-      );
-      return created ? c.json(conversation, 201) : c.json(conversation, 200);
-    },
   );
 
   app.post(
     "/conversations/:id/inputs",
-    validateConversationId,
-    requireJson,
-    validateInputBody,
+    notImplemented,
+    validator("param", conversationIdSchema),
+    validator("json", requestPostConversationsIdInputsSchema),
     describeRoute({
       operationId: "postConversationsIdInputs",
       summary: "入力の送信。",
@@ -136,19 +103,8 @@ export function createConversationsRoutes(deps: {
       }),
       responses: postConversationsIdInputsResponses,
     }),
-    async (
-      c,
-    ): Promise<ResponsesOf<typeof postConversationsIdInputsResponses>> => {
-      const { id } = c.req.valid("param");
-      const { text } = c.req.valid("json");
-      if (!(await deps.conversations.input(id, text))) {
-        return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
-      }
-      return c.body(null, 202);
-    },
   );
 
-  // 未実装。定義に parameter・応答を出すためだけに、検査と describeRoute を置く。
   app.delete(
     "/conversations/:id",
     notImplemented,

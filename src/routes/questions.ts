@@ -6,6 +6,7 @@ import {
   responseGetQuestionsSchema,
 } from "../schemas.ts";
 import * as E from "./examples.ts";
+import { notImplemented } from "./problem.ts";
 import {
   body,
   empty,
@@ -16,7 +17,6 @@ import {
   problem,
   r500,
 } from "./responses.ts";
-import { notImplemented } from "./validate.ts";
 
 // 未実装。定義に parameter・requestBody・応答を出すためだけに、検査と describeRoute を置く。
 export function createQuestionsRoutes(): Hono {

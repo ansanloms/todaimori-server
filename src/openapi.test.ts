@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
 import * as yaml from "yaml";
-import { setup } from "./routes/testing.ts";
+import { createApp } from "./app.ts";
 import { generateDefinition } from "./openapi.ts";
 
 // 実装から生成した定義を、docs/api の手書きの定義 (npm run generate が束ねる) と突き合わせる。
@@ -160,7 +160,7 @@ test("生成した定義は、現行の定義との差が既知の差だけで�
     ),
   ) as Obj;
   const generated = JSON.parse(
-    JSON.stringify(await generateDefinition(setup().app)),
+    JSON.stringify(await generateDefinition(createApp())),
   ) as Obj;
 
   const hoisted = hoistParameters(structuredClone(current));
@@ -191,7 +191,7 @@ test("生成した定義は、現行の定義との差が既知の差だけで�
 // 登録済みの route は、すべて生成した定義にある。describeRoute も validator も付け忘れた route を落とす。
 // app.routes は Hono の公式ドキュメントに記述が無い (型定義では公開されている)。
 test("登録済みの route は、すべて生成した定義にある", async () => {
-  const { app } = setup();
+  const app = createApp();
   const generated = JSON.parse(JSON.stringify(await generateDefinition(app)));
   const defined = new Set(
     Object.entries<Obj>(generated.paths).flatMap(([route, item]) =>

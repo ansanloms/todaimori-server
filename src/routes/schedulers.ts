@@ -1,9 +1,5 @@
 import { Hono } from "hono";
-import { describeRoute } from "hono-openapi";
-import type { EventHub } from "../events.ts";
-import type { ResponsesOf } from "../response.ts";
-import { isValidSchedule } from "../schedule.ts";
-import type { Scheduling } from "../scheduling.ts";
+import { describeRoute, validator } from "hono-openapi";
 import {
   requestPutSchedulersIdSchema,
   responseGetSchedulersIdSchema,
@@ -11,8 +7,6 @@ import {
   responsePutSchedulersIdSchema,
   schedulerIdSchema,
 } from "../schemas.ts";
-import type { Scheduler } from "../schemas.ts";
-import type { Collection } from "../store/collection.ts";
 import * as E from "./examples.ts";
 import {
   body,
@@ -25,21 +19,7 @@ import {
   problem as problemResponse,
   r500,
 } from "./responses.ts";
-import { problem } from "./problem.ts";
-import { requireJson, validateBody, validateId } from "./validate.ts";
-
-const DETAIL_INVALID_SCHEDULE =
-  "schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。";
-const DETAIL_INVALID_BODY = "body が定義に合わない。";
-const DETAIL_NOT_FOUND = "指定した定期実行が存在しない。";
-
-const validateSchedulerId = validateId(schedulerIdSchema);
-const validateSchedulerBody = validateBody(
-  requestPutSchedulersIdSchema,
-  DETAIL_INVALID_BODY,
-  (body) =>
-    isValidSchedule(body.schedule) ? undefined : DETAIL_INVALID_SCHEDULE,
-);
+import { notImplemented } from "./problem.ts";
 
 const notFound = problemResponse(
   "定期実行が存在しない場合。ID の形が不正な場合は、定期実行の有無を調べずに 400 を返す。",
@@ -95,15 +75,13 @@ const postSchedulersIdTriggerResponses = {
   500: r500,
 };
 
-export function createSchedulersRoutes(deps: {
-  schedulers: Collection<Scheduler>;
-  scheduling: Scheduling;
-  events: EventHub;
-}): Hono {
+// 未実装。定義に parameter・requestBody・応答を出すためだけに、検査と describeRoute を置く。
+export function createSchedulersRoutes(): Hono {
   const app = new Hono();
 
   app.get(
     "/schedulers",
+    notImplemented,
     describeRoute({
       operationId: "getSchedulers",
       summary: "定期実行の一覧。",
@@ -111,14 +89,12 @@ export function createSchedulersRoutes(deps: {
       description: operationDescription("getSchedulers"),
       responses: getSchedulersResponses,
     }),
-    async (c): Promise<ResponsesOf<typeof getSchedulersResponses>> => {
-      return c.json(await deps.schedulers.list(), 200);
-    },
   );
 
   app.get(
     "/schedulers/:id",
-    validateSchedulerId,
+    notImplemented,
+    validator("param", schedulerIdSchema),
     describeRoute({
       operationId: "getSchedulersId",
       summary: "定期実行の取得。",
@@ -126,21 +102,13 @@ export function createSchedulersRoutes(deps: {
       description: operationDescription("getSchedulersId"),
       responses: getSchedulersIdResponses,
     }),
-    async (c): Promise<ResponsesOf<typeof getSchedulersIdResponses>> => {
-      const { id } = c.req.valid("param");
-      const found = await deps.schedulers.get(id);
-      if (found === undefined) {
-        return problem(c, 404, DETAIL_NOT_FOUND);
-      }
-      return c.json(found, 200);
-    },
   );
 
   app.put(
     "/schedulers/:id",
-    validateSchedulerId,
-    requireJson,
-    validateSchedulerBody,
+    notImplemented,
+    validator("param", schedulerIdSchema),
+    validator("json", requestPutSchedulersIdSchema),
     describeRoute({
       operationId: "putSchedulersId",
       summary: "定期実行の登録と置き換え。",
@@ -151,19 +119,12 @@ export function createSchedulersRoutes(deps: {
       }),
       responses: putSchedulersIdResponses,
     }),
-    async (c): Promise<ResponsesOf<typeof putSchedulersIdResponses>> => {
-      const { id } = c.req.valid("param");
-      const body = c.req.valid("json");
-      const scheduler: Scheduler = { id, ...body };
-      const { created } = await deps.schedulers.put(id, scheduler);
-      deps.scheduling.set(scheduler);
-      return created ? c.json(scheduler, 201) : c.json(scheduler, 200);
-    },
   );
 
   app.delete(
     "/schedulers/:id",
-    validateSchedulerId,
+    notImplemented,
+    validator("param", schedulerIdSchema),
     describeRoute({
       operationId: "deleteSchedulersId",
       summary: "定期実行の削除。",
@@ -171,19 +132,12 @@ export function createSchedulersRoutes(deps: {
       description: operationDescription("deleteSchedulersId"),
       responses: deleteSchedulersIdResponses,
     }),
-    async (c): Promise<ResponsesOf<typeof deleteSchedulersIdResponses>> => {
-      const { id } = c.req.valid("param");
-      if (!(await deps.schedulers.delete(id))) {
-        return problem(c, 404, DETAIL_NOT_FOUND);
-      }
-      deps.scheduling.remove(id);
-      return c.body(null, 204);
-    },
   );
 
   app.post(
     "/schedulers/:id/trigger",
-    validateSchedulerId,
+    notImplemented,
+    validator("param", schedulerIdSchema),
     describeRoute({
       operationId: "postSchedulersIdTrigger",
       summary: "定期実行の手での発火。",
@@ -191,23 +145,6 @@ export function createSchedulersRoutes(deps: {
       description: operationDescription("postSchedulersIdTrigger"),
       responses: postSchedulersIdTriggerResponses,
     }),
-    async (
-      c,
-    ): Promise<ResponsesOf<typeof postSchedulersIdTriggerResponses>> => {
-      const { id } = c.req.valid("param");
-      const found = await deps.schedulers.get(id);
-      if (found === undefined) {
-        return problem(c, 404, DETAIL_NOT_FOUND);
-      }
-      // 定義は変えない。once が true でも消さない。
-      // 繋がっている接続へ書き込みを渡した時点で 204 を返す。届いたかは確かめない。
-      deps.events.publish({
-        type: "scheduler.triggered",
-        scheduler: found,
-        trigger: "manual",
-      });
-      return c.body(null, 204);
-    },
   );
 
   return app;

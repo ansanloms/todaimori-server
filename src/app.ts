@@ -1,29 +1,20 @@
 import { STATUS_CODES } from "node:http";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { Failure, Scheduler } from "./schemas.ts";
-import type { Conversations } from "./conversations.ts";
-import type { EventHub } from "./events.ts";
+import type { Failure } from "./schemas.ts";
 import { createApprovalsRoutes } from "./routes/approvals.ts";
 import { createConversationsRoutes } from "./routes/conversations.ts";
 import { createEventsRoutes } from "./routes/events.ts";
 import { PROBLEM_JSON, problem } from "./routes/problem.ts";
 import { createQuestionsRoutes } from "./routes/questions.ts";
 import { createSchedulersRoutes } from "./routes/schedulers.ts";
-import type { Scheduling } from "./scheduling.ts";
-import type { Collection } from "./store/collection.ts";
 
-export function createApp(deps: {
-  schedulers: Collection<Scheduler>;
-  events: EventHub;
-  scheduling: Scheduling;
-  conversations: Conversations;
-}): Hono {
+export function createApp(): Hono {
   const app = new Hono();
 
-  app.route("/", createSchedulersRoutes(deps));
-  app.route("/", createConversationsRoutes(deps));
-  app.route("/", createEventsRoutes(deps));
+  app.route("/", createSchedulersRoutes());
+  app.route("/", createConversationsRoutes());
+  app.route("/", createEventsRoutes());
   app.route("/", createApprovalsRoutes());
   app.route("/", createQuestionsRoutes());
 
