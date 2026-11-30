@@ -1,0 +1,41 @@
+// 開発と実機確認のための箱。開く道具は devcontainer CLI だけを対象にする。
+// CLI は host の ssh agent を転送しない。git の commit と push は host で行う。
+// そのため VS Code 向けの customizations は書かない。
+{
+  "name": "todaimori-server",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  // 非 root で動かす。
+  "remoteUser": "node",
+  // 中断された子 process を回収する。
+  "init": true,
+  // bind の元を host 側で先に作る。無いと docker が root の directory を作る。
+  "initializeCommand": "mkdir -p \"${localWorkspaceFolder}/.devcontainer/data\"",
+  // 状態 (資格情報を含む) は container の作り直しをまたいで host に残す。
+  // ただし状態は checkout (worktree) ごとに別で、その checkout を消すと一緒に消える。
+  // host の home・~/.ssh・docker socket は mount しない。
+  "mounts": [
+    "source=${localWorkspaceFolder}/.devcontainer/data,target=/data,type=bind"
+  ],
+  "containerEnv": {
+    "TODAIMORI_DATA_DIR": "/data",
+    // PR #93 で、server は SDK に <TODAIMORI_DATA_DIR>/claude を config の置き場として渡す。
+    // shell からのログインの書き込み先をそこに合わせる。
+    "CLAUDE_CONFIG_DIR": "/data/claude",
+    // container の外から届くようにする。公開は下の -p で host の loopback に限る。
+    "HOST": "0.0.0.0"
+  },
+  "runArgs": [
+    // capability を持たせない。
+    "--cap-drop=ALL",
+    // setuid 等による権限の昇格を禁じる。
+    "--security-opt=no-new-privileges",
+    // API に認証が無いので、host の loopback にだけ出す。0.0.0.0 には出さない。
+    "-p",
+    "127.0.0.1:3000:3000"
+  ],
+  // npm の防御 (min-release-age・ignore-scripts) は repo の .npmrc に既にある。
+  // src/generated は gitignore 済みで、start・check・test が要るので generate まで流す。
+  "postCreateCommand": "npm ci && npm --prefix docs/api ci && npm run generate"
+}

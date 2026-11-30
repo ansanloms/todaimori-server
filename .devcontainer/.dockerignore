@@ -1,0 +1,2 @@
+# build context は .devcontainer で、その下に資格情報が置かれる。
+data/
