@@ -19,14 +19,13 @@ export function createApp(deps: {
   events: EventHub;
   scheduling: Scheduling;
   conversations: Conversations;
-}): Hono {
-  const app = new Hono();
-
-  app.route("/", createSchedulersRoutes(deps));
-  app.route("/", createConversationsRoutes(deps));
-  app.route("/", createEventsRoutes(deps));
-  app.route("/", createApprovalsRoutes());
-  app.route("/", createQuestionsRoutes());
+}) {
+  const app = new Hono()
+    .route("/", createSchedulersRoutes(deps))
+    .route("/", createConversationsRoutes(deps))
+    .route("/", createEventsRoutes(deps))
+    .route("/", createApprovalsRoutes())
+    .route("/", createQuestionsRoutes());
 
   // 定義に無い path と、path は在るがメソッドが違う要求は、どちらもここに落ちる。
   app.notFound((c) => problem(c, 404));
@@ -58,3 +57,5 @@ export function createApp(deps: {
 
   return app;
 }
+
+export type AppType = ReturnType<typeof createApp>;

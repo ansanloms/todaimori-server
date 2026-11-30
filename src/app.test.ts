@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
+import { hc } from "hono/client";
+import type { InferRequestType, InferResponseType } from "hono/client";
 import { HTTPException } from "hono/http-exception";
 import { createApp } from "./app.ts";
+import type { AppType } from "./app.ts";
 import type { Conversations } from "./conversations.ts";
 import { createEventHub } from "./events.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
@@ -134,4 +137,23 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
   assert.equal(logged.mock.callCount(), 1);
   assert.equal(logged.mock.calls[0].arguments[0], thrown);
   await assertProblem(res, 503, "Service Unavailable");
+});
+
+test("AppType から GET /schedulers/:id の 200 の body の型が引ける", () => {
+  // `: Hono` の注釈が戻ると route が型から消え、ここが tsc で落ちる。実行時は何もしない。
+  const client = hc<AppType>("http://localhost");
+  type Body = InferResponseType<(typeof client.schedulers)[":id"]["$get"], 200>;
+  const assign = (body: Body): Scheduler => body;
+  assert.equal(typeof assign, "function");
+});
+
+test("AppType から PUT /schedulers/:id の json の型が引ける", () => {
+  // validateBody が入力の型を捨てると json が unknown になり、ここが tsc で落ちる。実行時は何もしない。
+  const client = hc<AppType>("http://localhost");
+  type Json = InferRequestType<
+    (typeof client.schedulers)[":id"]["$put"]
+  >["json"];
+  type IsUnknown<T> = unknown extends T ? true : false;
+  const notUnknown: IsUnknown<Json> = false;
+  assert.equal(notUnknown, false);
 });

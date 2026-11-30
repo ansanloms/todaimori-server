@@ -20,5 +20,5 @@
   "env": {
     "builtin": true
   },
-  "ignorePatterns": ["coverage/", ".claude/", "docs/"]
+  "ignorePatterns": ["coverage/", ".claude/", "docs/", "types/"]
 }

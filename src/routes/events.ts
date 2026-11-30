@@ -26,91 +26,91 @@ const KEEP_ALIVE_INTERVAL_MS = 15_000;
 export function createEventsRoutes(deps: {
   events: EventHub;
   conversations: Conversations;
-}): Hono {
-  const app = new Hono();
+}) {
+  return (
+    new Hono()
 
-  // Last-Event-ID は読まない。event・id・retry は使わず、data だけを流す。
-  // 接続直後に、実行中の会話の conversation.running を流す (承認・質問の実装はまだ無い)。
-  // scheduler.triggered は再現に含めない。
-  // 再現と購読の間でイベントを取りこぼさないよう、先に購読して再現を書き終えるまで溜め、その後に溜めた分を流す。
-  // Hono は HEAD を GET の handler で処理して body を捨てる。stream は cancel されず
-  // onAbort も呼ばれないので、HEAD では購読も timer も作らず body 無しで返す。
-  app.get(
-    "/events",
-    describeRoute({
-      operationId: "getEvents",
-      summary: "イベントの購読。",
-      tags: ["events"],
-      description: operationDescription("getEvents"),
-      responses: {
-        200: sseResponse("処理に成功した場合。", {
-          conversationRunning: event_conversationRunning,
-          messageCreated: event_messageCreated,
-          conversationIdle: event_conversationIdle,
-          failure: event_failure,
-          conversationUpdated: event_conversationUpdated,
-          approvalRequested: event_approvalRequested,
-          approvalResolved: event_approvalResolved,
-          approvalRejected: event_approvalRejected,
-          questionRequested: event_questionRequested,
-          questionResolved: event_questionResolved,
-          questionRejected: event_questionRejected,
-          schedulerTriggered: event_schedulerTriggered,
+      // Last-Event-ID は読まない。event・id・retry は使わず、data だけを流す。
+      // 接続直後に、実行中の会話の conversation.running を流す (承認・質問の実装はまだ無い)。
+      // scheduler.triggered は再現に含めない。
+      // 再現と購読の間でイベントを取りこぼさないよう、先に購読して再現を書き終えるまで溜め、その後に溜めた分を流す。
+      // Hono は HEAD を GET の handler で処理して body を捨てる。stream は cancel されず
+      // onAbort も呼ばれないので、HEAD では購読も timer も作らず body 無しで返す。
+      .get(
+        "/events",
+        describeRoute({
+          operationId: "getEvents",
+          summary: "イベントの購読。",
+          tags: ["events"],
+          description: operationDescription("getEvents"),
+          responses: {
+            200: sseResponse("処理に成功した場合。", {
+              conversationRunning: event_conversationRunning,
+              messageCreated: event_messageCreated,
+              conversationIdle: event_conversationIdle,
+              failure: event_failure,
+              conversationUpdated: event_conversationUpdated,
+              approvalRequested: event_approvalRequested,
+              approvalResolved: event_approvalResolved,
+              approvalRejected: event_approvalRejected,
+              questionRequested: event_questionRequested,
+              questionResolved: event_questionResolved,
+              questionRejected: event_questionRejected,
+              schedulerTriggered: event_schedulerTriggered,
+            }),
+            500: r500,
+          },
         }),
-        500: r500,
-      },
-    }),
-    (c) => {
-      if (c.req.method === "HEAD") {
-        return c.body(null, 200, { "Content-Type": "text/event-stream" });
-      }
-      return streamSSE(c, async (stream) => {
-        // 書き込みは待たない。読まない client が 1 つあっても、他の client と発火の応答を止めない。
-        const write = (event: ServerEvent) => {
-          void stream.writeSSE({ data: JSON.stringify(event) });
-        };
-        let buffered: ServerEvent[] | undefined = [];
-        const unsubscribe = deps.events.subscribe((event) => {
-          if (buffered === undefined) {
-            write(event);
-          } else {
-            buffered.push(event);
+        (c) => {
+          if (c.req.method === "HEAD") {
+            return c.body(null, 200, { "Content-Type": "text/event-stream" });
           }
-        });
-        const timer = setInterval(() => {
-          void stream.write(": keep-alive\n\n");
-        }, KEEP_ALIVE_INTERVAL_MS);
-        const cleanup = () => {
-          unsubscribe();
-          clearInterval(timer);
-        };
+          return streamSSE(c, async (stream) => {
+            // 書き込みは待たない。読まない client が 1 つあっても、他の client と発火の応答を止めない。
+            const write = (event: ServerEvent) => {
+              void stream.writeSSE({ data: JSON.stringify(event) });
+            };
+            let buffered: ServerEvent[] | undefined = [];
+            const unsubscribe = deps.events.subscribe((event) => {
+              if (buffered === undefined) {
+                write(event);
+              } else {
+                buffered.push(event);
+              }
+            });
+            const timer = setInterval(() => {
+              void stream.write(": keep-alive\n\n");
+            }, KEEP_ALIVE_INTERVAL_MS);
+            const cleanup = () => {
+              unsubscribe();
+              clearInterval(timer);
+            };
 
-        // 切断まで callback を終えない。終えると stream が閉じる。
-        const aborted = new Promise<void>((resolve) => {
-          stream.onAbort(() => {
-            cleanup();
-            resolve();
+            // 切断まで callback を終えない。終えると stream が閉じる。
+            const aborted = new Promise<void>((resolve) => {
+              stream.onAbort(() => {
+                cleanup();
+                resolve();
+              });
+            });
+
+            try {
+              for (const conversation of await deps.conversations.running()) {
+                write({ type: "conversation.running", conversation });
+              }
+            } catch (err) {
+              // 再現できなければ、切断だけで伝える。
+              cleanup();
+              throw err;
+            }
+            const pending = buffered;
+            buffered = undefined;
+            for (const event of pending) {
+              write(event);
+            }
+            await aborted;
           });
-        });
-
-        try {
-          for (const conversation of await deps.conversations.running()) {
-            write({ type: "conversation.running", conversation });
-          }
-        } catch (err) {
-          // 再現できなければ、切断だけで伝える。
-          cleanup();
-          throw err;
-        }
-        const pending = buffered;
-        buffered = undefined;
-        for (const event of pending) {
-          write(event);
-        }
-        await aborted;
-      });
-    },
+        },
+      )
   );
-
-  return app;
 }

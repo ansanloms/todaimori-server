@@ -105,116 +105,114 @@ export function createSchedulersRoutes(deps: {
   schedulers: Collection<Scheduler>;
   scheduling: Scheduling;
   events: EventHub;
-}): Hono {
-  const app = new Hono();
+}) {
+  return new Hono()
 
-  app.get(
-    "/schedulers",
-    describeRoute({
-      operationId: "getSchedulers",
-      summary: "定期実行の一覧。",
-      tags: ["schedulers"],
-      description: operationDescription("getSchedulers"),
-      responses: getSchedulersResponses,
-    }),
-    async (c): Promise<ResponsesOf<typeof getSchedulersResponses>> => {
-      return c.json(await deps.schedulers.list(), 200);
-    },
-  );
-
-  app.get(
-    "/schedulers/:id",
-    validateSchedulerId,
-    describeRoute({
-      operationId: "getSchedulersId",
-      summary: "定期実行の取得。",
-      tags: ["schedulers"],
-      description: operationDescription("getSchedulersId"),
-      responses: getSchedulersIdResponses,
-    }),
-    async (c): Promise<ResponsesOf<typeof getSchedulersIdResponses>> => {
-      const { id } = c.req.valid("param");
-      const found = await deps.schedulers.get(id);
-      if (found === undefined) {
-        return problem(c, 404, DETAIL_NOT_FOUND);
-      }
-      return c.json(found, 200);
-    },
-  );
-
-  app.put(
-    "/schedulers/:id",
-    validateSchedulerId,
-    requireJson,
-    validateSchedulerBody,
-    describeRoute({
-      operationId: "putSchedulersId",
-      summary: "定期実行の登録と置き換え。",
-      tags: ["schedulers"],
-      description: operationDescription("putSchedulersId"),
-      requestBody: body(requestPutSchedulersIdSchema, {
-        default: ex(RequestPutSchedulersId_default),
+    .get(
+      "/schedulers",
+      describeRoute({
+        operationId: "getSchedulers",
+        summary: "定期実行の一覧。",
+        tags: ["schedulers"],
+        description: operationDescription("getSchedulers"),
+        responses: getSchedulersResponses,
       }),
-      responses: putSchedulersIdResponses,
-    }),
-    async (c): Promise<ResponsesOf<typeof putSchedulersIdResponses>> => {
-      const { id } = c.req.valid("param");
-      const body = c.req.valid("json");
-      const scheduler: Scheduler = { id, ...body };
-      const { created } = await deps.schedulers.put(id, scheduler);
-      deps.scheduling.set(scheduler);
-      return created ? c.json(scheduler, 201) : c.json(scheduler, 200);
-    },
-  );
+      async (c): Promise<ResponsesOf<typeof getSchedulersResponses>> => {
+        return c.json(await deps.schedulers.list(), 200);
+      },
+    )
 
-  app.delete(
-    "/schedulers/:id",
-    validateSchedulerId,
-    describeRoute({
-      operationId: "deleteSchedulersId",
-      summary: "定期実行の削除。",
-      tags: ["schedulers"],
-      description: operationDescription("deleteSchedulersId"),
-      responses: deleteSchedulersIdResponses,
-    }),
-    async (c): Promise<ResponsesOf<typeof deleteSchedulersIdResponses>> => {
-      const { id } = c.req.valid("param");
-      if (!(await deps.schedulers.delete(id))) {
-        return problem(c, 404, DETAIL_NOT_FOUND);
-      }
-      deps.scheduling.remove(id);
-      return c.body(null, 204);
-    },
-  );
+    .get(
+      "/schedulers/:id",
+      validateSchedulerId,
+      describeRoute({
+        operationId: "getSchedulersId",
+        summary: "定期実行の取得。",
+        tags: ["schedulers"],
+        description: operationDescription("getSchedulersId"),
+        responses: getSchedulersIdResponses,
+      }),
+      async (c): Promise<ResponsesOf<typeof getSchedulersIdResponses>> => {
+        const { id } = c.req.valid("param");
+        const found = await deps.schedulers.get(id);
+        if (found === undefined) {
+          return problem(c, 404, DETAIL_NOT_FOUND);
+        }
+        return c.json(found, 200);
+      },
+    )
 
-  app.post(
-    "/schedulers/:id/trigger",
-    validateSchedulerId,
-    describeRoute({
-      operationId: "postSchedulersIdTrigger",
-      summary: "定期実行の手での発火。",
-      tags: ["schedulers"],
-      description: operationDescription("postSchedulersIdTrigger"),
-      responses: postSchedulersIdTriggerResponses,
-    }),
-    async (
-      c,
-    ): Promise<ResponsesOf<typeof postSchedulersIdTriggerResponses>> => {
-      const { id } = c.req.valid("param");
-      const found = await deps.schedulers.get(id);
-      if (found === undefined) {
-        return problem(c, 404, DETAIL_NOT_FOUND);
-      }
-      // 定義は変えない。once が true でも消さない。
-      // 繋がっている接続へ書き込みを渡した時点で 204 を返す。届いたかは確かめない。
-      deps.events.publish({
-        type: "scheduler.triggered",
-        scheduler: found,
-        trigger: "manual",
-      });
-      return c.body(null, 204);
-    },
-  );
+    .put(
+      "/schedulers/:id",
+      validateSchedulerId,
+      requireJson,
+      validateSchedulerBody,
+      describeRoute({
+        operationId: "putSchedulersId",
+        summary: "定期実行の登録と置き換え。",
+        tags: ["schedulers"],
+        description: operationDescription("putSchedulersId"),
+        requestBody: body(requestPutSchedulersIdSchema, {
+          default: ex(RequestPutSchedulersId_default),
+        }),
+        responses: putSchedulersIdResponses,
+      }),
+      async (c): Promise<ResponsesOf<typeof putSchedulersIdResponses>> => {
+        const { id } = c.req.valid("param");
+        const body = c.req.valid("json");
+        const scheduler: Scheduler = { id, ...body };
+        const { created } = await deps.schedulers.put(id, scheduler);
+        deps.scheduling.set(scheduler);
+        return created ? c.json(scheduler, 201) : c.json(scheduler, 200);
+      },
+    )
 
-  return app;
+    .delete(
+      "/schedulers/:id",
+      validateSchedulerId,
+      describeRoute({
+        operationId: "deleteSchedulersId",
+        summary: "定期実行の削除。",
+        tags: ["schedulers"],
+        description: operationDescription("deleteSchedulersId"),
+        responses: deleteSchedulersIdResponses,
+      }),
+      async (c): Promise<ResponsesOf<typeof deleteSchedulersIdResponses>> => {
+        const { id } = c.req.valid("param");
+        if (!(await deps.schedulers.delete(id))) {
+          return problem(c, 404, DETAIL_NOT_FOUND);
+        }
+        deps.scheduling.remove(id);
+        return c.body(null, 204);
+      },
+    )
+
+    .post(
+      "/schedulers/:id/trigger",
+      validateSchedulerId,
+      describeRoute({
+        operationId: "postSchedulersIdTrigger",
+        summary: "定期実行の手での発火。",
+        tags: ["schedulers"],
+        description: operationDescription("postSchedulersIdTrigger"),
+        responses: postSchedulersIdTriggerResponses,
+      }),
+      async (
+        c,
+      ): Promise<ResponsesOf<typeof postSchedulersIdTriggerResponses>> => {
+        const { id } = c.req.valid("param");
+        const found = await deps.schedulers.get(id);
+        if (found === undefined) {
+          return problem(c, 404, DETAIL_NOT_FOUND);
+        }
+        // 定義は変えない。once が true でも消さない。
+        // 繋がっている接続へ書き込みを渡した時点で 204 を返す。届いたかは確かめない。
+        deps.events.publish({
+          type: "scheduler.triggered",
+          scheduler: found,
+          trigger: "manual",
+        });
+        return c.body(null, 204);
+      },
+    );
 }

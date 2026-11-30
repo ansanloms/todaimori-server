@@ -7,7 +7,7 @@ export const DETAIL_INVALID_ID =
   "id は英数字で始まり、英数字と . _ : - だけを含む 128 文字以内の文字列で指定する。";
 
 // path の id は、定期実行も会話も同じ形である。schema は route の operation のものを渡す。
-export function validateId(schema: v.GenericSchema<unknown, { id: string }>) {
+export function validateId<Schema extends v.GenericSchema>(schema: Schema) {
   return validator("param", schema, (result, c) => {
     if (!result.success) {
       return problem(c, 400, DETAIL_INVALID_ID);
@@ -29,10 +29,10 @@ export const requireJson = createMiddleware(async (c, next) => {
 // schema に合わなければ detail を付けて 400 を返す。check は schema の外の検査で、問題があれば detail を返す。
 // hook の result.data は成功のときも検査前の入力なので、check へは schema の出力を渡すために、もう一度 schema を通す。
 // validator を 1 つの middleware のまま返すのは、describeRoute が validator の持つ requestBody の定義を読むため。
-export function validateBody<Output>(
-  schema: v.GenericSchema<unknown, Output>,
+export function validateBody<Schema extends v.GenericSchema>(
+  schema: Schema,
   detail: string,
-  check?: (body: Output) => string | undefined,
+  check?: (body: v.InferOutput<Schema>) => string | undefined,
 ) {
   return validator("json", schema, (result, c) => {
     if (!result.success) {

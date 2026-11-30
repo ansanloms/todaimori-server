@@ -95,105 +95,107 @@ const postConversationsIdInputsResponses = {
 
 export function createConversationsRoutes(deps: {
   conversations: Conversations;
-}): Hono {
-  const app = new Hono();
+}) {
+  return (
+    new Hono()
 
-  app.put(
-    "/conversations/:id",
-    validateConversationId,
-    requireJson,
-    validateConversationBody,
-    describeRoute({
-      operationId: "putConversationsId",
-      summary: "会話の作成または設定の置き換え。",
-      tags: ["conversations"],
-      description: operationDescription("putConversationsId"),
-      requestBody: body(requestPutConversationsIdSchema, {
-        default: ex(RequestPutConversationsId_default),
-        systemPrompt: ex(RequestPutConversationsId_systemPrompt),
-      }),
-      responses: putConversationsIdResponses,
-    }),
-    async (c): Promise<ResponsesOf<typeof putConversationsIdResponses>> => {
-      const { id } = c.req.valid("param");
-      const { config } = c.req.valid("json");
-      const { conversation, created } = await deps.conversations.put(
-        id,
-        config,
-      );
-      return created ? c.json(conversation, 201) : c.json(conversation, 200);
-    },
+      .put(
+        "/conversations/:id",
+        validateConversationId,
+        requireJson,
+        validateConversationBody,
+        describeRoute({
+          operationId: "putConversationsId",
+          summary: "会話の作成または設定の置き換え。",
+          tags: ["conversations"],
+          description: operationDescription("putConversationsId"),
+          requestBody: body(requestPutConversationsIdSchema, {
+            default: ex(RequestPutConversationsId_default),
+            systemPrompt: ex(RequestPutConversationsId_systemPrompt),
+          }),
+          responses: putConversationsIdResponses,
+        }),
+        async (c): Promise<ResponsesOf<typeof putConversationsIdResponses>> => {
+          const { id } = c.req.valid("param");
+          const { config } = c.req.valid("json");
+          const { conversation, created } = await deps.conversations.put(
+            id,
+            config,
+          );
+          return created
+            ? c.json(conversation, 201)
+            : c.json(conversation, 200);
+        },
+      )
+
+      .post(
+        "/conversations/:id/inputs",
+        validateConversationId,
+        requireJson,
+        validateInputBody,
+        describeRoute({
+          operationId: "postConversationsIdInputs",
+          summary: "入力の送信。",
+          tags: ["conversations"],
+          description: operationDescription("postConversationsIdInputs"),
+          requestBody: body(requestPostConversationsIdInputsSchema, {
+            default: ex(RequestPostConversationsIdInputs_default),
+          }),
+          responses: postConversationsIdInputsResponses,
+        }),
+        async (
+          c,
+        ): Promise<ResponsesOf<typeof postConversationsIdInputsResponses>> => {
+          const { id } = c.req.valid("param");
+          const { text } = c.req.valid("json");
+          if (!(await deps.conversations.input(id, text))) {
+            return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
+          }
+          return c.body(null, 202);
+        },
+      )
+
+      // 未実装。定義に parameter・応答を出すためだけに、検査と describeRoute を置く。
+      .delete(
+        "/conversations/:id",
+        notImplemented,
+        validator("param", conversationIdSchema),
+        describeRoute({
+          operationId: "deleteConversationsId",
+          summary: "会話の削除。",
+          tags: ["conversations"],
+          description: operationDescription("deleteConversationsId"),
+          responses: {
+            204: empty("削除した場合。"),
+            400: problemResponse("ID が不正な場合。", { invalidId }),
+            404: problemResponse(
+              "会話が存在しない場合。ID の形が不正な場合は、会話の有無を調べずに 400 を返す。",
+              { conversationNotFound },
+            ),
+            500: r500,
+          },
+        }),
+      )
+
+      .post(
+        "/conversations/:id/stop",
+        notImplemented,
+        validator("param", conversationIdSchema),
+        describeRoute({
+          operationId: "postConversationsIdStop",
+          summary: "実行の停止。",
+          tags: ["conversations"],
+          description: operationDescription("postConversationsIdStop"),
+          responses: {
+            204: empty("停止した場合。何も動いていなくても返す。"),
+            400: problemResponse("ID が不正な場合。", { invalidId }),
+            404: problemResponse(
+              "会話が存在しない場合。ID の形が不正な場合は、会話の有無を調べずに 400 を返す。",
+              { conversationNotFound },
+            ),
+            500: r500,
+          },
+        }),
+      )
   );
-
-  app.post(
-    "/conversations/:id/inputs",
-    validateConversationId,
-    requireJson,
-    validateInputBody,
-    describeRoute({
-      operationId: "postConversationsIdInputs",
-      summary: "入力の送信。",
-      tags: ["conversations"],
-      description: operationDescription("postConversationsIdInputs"),
-      requestBody: body(requestPostConversationsIdInputsSchema, {
-        default: ex(RequestPostConversationsIdInputs_default),
-      }),
-      responses: postConversationsIdInputsResponses,
-    }),
-    async (
-      c,
-    ): Promise<ResponsesOf<typeof postConversationsIdInputsResponses>> => {
-      const { id } = c.req.valid("param");
-      const { text } = c.req.valid("json");
-      if (!(await deps.conversations.input(id, text))) {
-        return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
-      }
-      return c.body(null, 202);
-    },
-  );
-
-  // 未実装。定義に parameter・応答を出すためだけに、検査と describeRoute を置く。
-  app.delete(
-    "/conversations/:id",
-    notImplemented,
-    validator("param", conversationIdSchema),
-    describeRoute({
-      operationId: "deleteConversationsId",
-      summary: "会話の削除。",
-      tags: ["conversations"],
-      description: operationDescription("deleteConversationsId"),
-      responses: {
-        204: empty("削除した場合。"),
-        400: problemResponse("ID が不正な場合。", { invalidId }),
-        404: problemResponse(
-          "会話が存在しない場合。ID の形が不正な場合は、会話の有無を調べずに 400 を返す。",
-          { conversationNotFound },
-        ),
-        500: r500,
-      },
-    }),
-  );
-
-  app.post(
-    "/conversations/:id/stop",
-    notImplemented,
-    validator("param", conversationIdSchema),
-    describeRoute({
-      operationId: "postConversationsIdStop",
-      summary: "実行の停止。",
-      tags: ["conversations"],
-      description: operationDescription("postConversationsIdStop"),
-      responses: {
-        204: empty("停止した場合。何も動いていなくても返す。"),
-        400: problemResponse("ID が不正な場合。", { invalidId }),
-        404: problemResponse(
-          "会話が存在しない場合。ID の形が不正な場合は、会話の有無を調べずに 400 を返す。",
-          { conversationNotFound },
-        ),
-        500: r500,
-      },
-    }),
-  );
-
-  return app;
 }
