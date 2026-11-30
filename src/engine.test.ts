@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { buildQueryOptions, toEngineEvents } from "./engine.ts";
+import { buildQueryOptions, isValidEffort, toEngineEvents } from "./engine.ts";
 import type { EngineEvent } from "./engine.ts";
 import type { ConversationConfig } from "./generated/types/index.ts";
 
@@ -271,4 +271,13 @@ test("buildQueryOptions: cwd・model・effort・権限・env を渡し、canUseT
   )!;
   assert.equal(options.env?.[key], value);
   assert.equal("canUseTool" in options, false);
+});
+
+test("isValidEffort: SDK の受ける 5 つの値だけを受ける", () => {
+  for (const value of ["low", "medium", "high", "xhigh", "max"]) {
+    assert.equal(isValidEffort(value), true);
+  }
+  for (const value of ["turbo", "", "Low"]) {
+    assert.equal(isValidEffort(value), false);
+  }
 });

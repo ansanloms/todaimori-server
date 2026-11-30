@@ -26,6 +26,7 @@ import {
   putSchedulersIdPathSchema,
 } from "./generated/valibot/index.ts";
 import type { Conversations } from "./conversations.ts";
+import { isValidEffort } from "./engine.ts";
 import type { EventHub } from "./events.ts";
 import type { OperationResponse } from "./response.ts";
 import { isValidSchedule } from "./schedule.ts";
@@ -119,6 +120,8 @@ const putConversationBodySchema = v.strictObject({
 const validateConversationBody = validateBody(
   putConversationBodySchema,
   DETAIL_INVALID_CONFIG,
+  (body) =>
+    isValidEffort(body.config.effort) ? undefined : DETAIL_INVALID_CONFIG,
 );
 const validateInputBody = validateBody(
   postConversationsIdInputsBodySchema,
