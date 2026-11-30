@@ -732,21 +732,6 @@ test("PUT /conversations/{id} は不正な ID・config・未知の項目に 400 
   }
 });
 
-test("PUT /conversations/{id} は SDK が受けない effort に 400 を返し、会話を作らない", async () => {
-  const { app } = setup();
-
-  await assertProblem(
-    await putConversation(app, "chat:1", {
-      config: { ...config, effort: "turbo" },
-    }),
-    400,
-    "Bad Request",
-    INVALID_CONFIG,
-  );
-  const input = await postInput(app, "chat:1", { text: "hi" });
-  assert.equal(input.status, 404);
-});
-
 test("PUT /conversations/{id} は config の中の未知の項目に 400 を返す", async () => {
   const { app } = setup();
 

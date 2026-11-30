@@ -11,29 +11,6 @@ export type EngineEvent =
   | { type: "session"; sessionId: string }
   | { type: "text"; text: string };
 
-// SDK が受ける effort の値。SDK は実行時の値として export していないので、ここに 1 か所だけ持つ。
-// SDK の型 EffortLevel とずれたら型検査が落ちる。
-// - 余計な値: satisfies が落とす。
-// - 足りない値: 下の AssertNoMissingEffort が never にならず落ちる。
-const EFFORT_LEVELS = [
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-] as const satisfies readonly EffortLevel[];
-type AssertNoMissingEffort =
-  Exclude<EffortLevel, (typeof EFFORT_LEVELS)[number]> extends never
-    ? true
-    : never;
-const _assertNoMissingEffort: AssertNoMissingEffort = true;
-void _assertNoMissingEffort;
-
-// effort が SDK の受ける値か。大文字小文字は区別する。
-export function isValidEffort(value: string): value is EffortLevel {
-  return (EFFORT_LEVELS as readonly string[]).includes(value);
-}
-
 // AI の実行 1 回。失敗は throw で表す。
 export interface Engine {
   run(input: {
@@ -109,9 +86,8 @@ export function buildQueryOptions(
     cwd: deps.cwd,
     ...(sessionId === undefined ? {} : { resume: sessionId }),
     model: config.model,
-    // effort の値は PUT の時点で isValidEffort が検査済みで、ここでは検査し直さない。
-    // 保存済みの記録には検査をすり抜けた値がありうる。
-    // model は検査しない。存在しない model は実行時の失敗になる。
+    // effort の値は検査しない。SDK は effort を検証せずに渡し、受けない値 (例: turbo) でも失敗せずに実行される。
+    // model も検査しない。存在しない model は実行時の失敗になる。
     effort: config.effort as EffortLevel,
     // 土台は常に claude_code の preset にし、config.systemPrompt があれば後ろに足す。
     // snapshot を切り、設定の置き換えを次の実行から効かせる。
