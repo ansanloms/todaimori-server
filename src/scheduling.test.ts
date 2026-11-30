@@ -1,0 +1,298 @@
+import assert from "node:assert/strict";
+import { mock, test } from "node:test";
+import type { TestContext } from "node:test";
+import { createEventHub } from "./events.ts";
+import type { Scheduler, ServerEvent } from "./generated/types/index.ts";
+import { schedulerSchema } from "./generated/valibot/index.ts";
+import { createScheduling } from "./scheduling.ts";
+import { createCollection } from "./store/collection.ts";
+import type { Collection } from "./store/collection.ts";
+import { openDatabase } from "./store/database.ts";
+
+const daily: Scheduler = {
+  id: "daily",
+  input: "毎朝",
+  schedule: "0 8 * * *",
+  once: false,
+};
+
+// timer と Date を mock し、from の時刻から始める。
+function setup(t: TestContext, from: Date) {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: from.getTime() });
+  const db = openDatabase(":memory:");
+  const schedulers = createCollection(db, "schedulers", schedulerSchema);
+  const events = createEventHub();
+  const received: ServerEvent[] = [];
+  events.subscribe((event) => received.push(event));
+  const scheduling = createScheduling({ schedulers, events });
+  t.after(() => scheduling.stop());
+  return { schedulers, events, received, scheduling };
+}
+
+// 30 秒刻みで ms だけ進める。刻みごとに microtask を流して、callback の中の await の続きを走らせる。
+async function advance(t: TestContext, ms: number) {
+  for (let done = 0; done < ms; done += 30_000) {
+    t.mock.timers.tick(Math.min(30_000, ms - done));
+    for (let i = 0; i < 5; i++) {
+      await Promise.resolve();
+    }
+  }
+  // mock していない setImmediate で、残りの microtask を流し切る。
+  await new Promise((resolve) => setImmediate(resolve));
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+test("時刻が来ると schedule の scheduler.triggered が流れ、次の時刻でも流れる", async (t) => {
+  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  scheduling.set(daily);
+
+  await advance(t, 30_000);
+  assert.deepEqual(received, []);
+  await advance(t, 30_000);
+  assert.deepEqual(received, [
+    { type: "scheduler.triggered", scheduler: daily, trigger: "schedule" },
+  ]);
+
+  await advance(t, 24 * HOUR);
+  assert.equal(received.length, 2);
+});
+
+test("once が true の定義は、時刻が来ると消えてからイベントが流れ、次の時刻では流れない", async (t) => {
+  const { schedulers, events, received, scheduling } = setup(
+    t,
+    new Date(2026, 0, 1, 7, 59),
+  );
+  const once: Scheduler = { ...daily, once: true };
+  await schedulers.put(once.id, once);
+  scheduling.set(once);
+  // listener の中で store を引いた結果を控える。
+  const seen: Array<Scheduler | undefined> = [];
+  events.subscribe(() => {
+    void schedulers.get(once.id).then((found) => seen.push(found));
+  });
+
+  await advance(t, MINUTE);
+  assert.equal(received.length, 1);
+  assert.equal(await schedulers.get(once.id), undefined);
+  assert.deepEqual(seen, [undefined]);
+
+  await advance(t, 24 * HOUR);
+  assert.equal(received.length, 1);
+});
+
+test("once が false の定義は、発火の後も store に残る", async (t) => {
+  const { schedulers, received, scheduling } = setup(
+    t,
+    new Date(2026, 0, 1, 7, 59),
+  );
+  await schedulers.put(daily.id, daily);
+  scheduling.set(daily);
+
+  await advance(t, MINUTE);
+
+  assert.equal(received.length, 1);
+  assert.deepEqual(await schedulers.get(daily.id), daily);
+});
+
+test("置き換えると古い schedule の時刻は発火せず、新しい定義で流れる", async (t) => {
+  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  scheduling.set(daily);
+  const replaced: Scheduler = {
+    ...daily,
+    input: "新しい",
+    schedule: "0 9 * * *",
+  };
+  scheduling.set(replaced);
+
+  await advance(t, MINUTE);
+  assert.deepEqual(received, []);
+
+  await advance(t, HOUR);
+  assert.deepEqual(received, [
+    { type: "scheduler.triggered", scheduler: replaced, trigger: "schedule" },
+  ]);
+});
+
+test("remove の後は流れない", async (t) => {
+  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  scheduling.set(daily);
+  scheduling.remove(daily.id);
+  scheduling.remove("none");
+
+  await advance(t, 2 * MINUTE);
+
+  assert.deepEqual(received, []);
+});
+
+test("start は保存済みの定義を読んで発火させる", async (t) => {
+  const { schedulers, received, scheduling } = setup(
+    t,
+    new Date(2026, 0, 1, 7, 59),
+  );
+  await schedulers.put(daily.id, daily);
+
+  await scheduling.start();
+  await advance(t, MINUTE);
+
+  assert.equal(received.length, 1);
+});
+
+test("書式を絞る前の式 (0 8 * * MON) も start の後にその時刻で発火する", async (t) => {
+  // 2026-01-05 は月曜日。
+  const { schedulers, received, scheduling } = setup(
+    t,
+    new Date(2026, 0, 5, 7, 59),
+  );
+  const legacy: Scheduler = { ...daily, id: "legacy", schedule: "0 8 * * MON" };
+  await schedulers.put(legacy.id, legacy);
+
+  await scheduling.start();
+  await advance(t, MINUTE);
+
+  assert.deepEqual(received, [
+    { type: "scheduler.triggered", scheduler: legacy, trigger: "schedule" },
+  ]);
+});
+
+test("解釈できない式と決して来ない式は、記録して飛ばし、他の定義は発火する", async (t) => {
+  const { schedulers, received, scheduling } = setup(
+    t,
+    new Date(2026, 0, 1, 7, 59),
+  );
+  await schedulers.put("broken", { ...daily, id: "broken", schedule: "a b c" });
+  await schedulers.put("never", {
+    ...daily,
+    id: "never",
+    schedule: "0 0 31 2 *",
+  });
+  await schedulers.put(daily.id, daily);
+  const logged = mock.method(console, "error", () => {});
+
+  try {
+    await scheduling.start();
+    await advance(t, MINUTE);
+  } finally {
+    logged.mock.restore();
+  }
+
+  assert.equal(logged.mock.callCount(), 2);
+  assert.deepEqual(
+    received.map(
+      (event) => event.type === "scheduler.triggered" && event.scheduler.id,
+    ),
+    ["daily"],
+  );
+});
+
+test("once の削除が失敗すると、流れず、記録され、次の時刻でやり直す", async (t) => {
+  const { schedulers, events, received } = setup(
+    t,
+    new Date(2026, 0, 1, 7, 59),
+  );
+  let failing = true;
+  const flaky: Collection<Scheduler> = {
+    ...schedulers,
+    delete: async (id) => {
+      if (failing) {
+        throw new Error("delete failed");
+      }
+      return schedulers.delete(id);
+    },
+  };
+  const scheduling = createScheduling({ schedulers: flaky, events });
+  t.after(() => scheduling.stop());
+  const once: Scheduler = { ...daily, once: true };
+  await schedulers.put(once.id, once);
+  scheduling.set(once);
+  const logged = mock.method(console, "error", () => {});
+
+  try {
+    await advance(t, MINUTE);
+    assert.deepEqual(received, []);
+    assert.equal(logged.mock.callCount(), 1);
+    assert.deepEqual(await schedulers.get(once.id), once);
+
+    failing = false;
+    await advance(t, 24 * HOUR);
+  } finally {
+    logged.mock.restore();
+  }
+
+  assert.equal(received.length, 1);
+  assert.equal(await schedulers.get(once.id), undefined);
+});
+
+test("同じ内容で set し直しても job は作り直されず、発火の直前でもその回が流れる", async (t) => {
+  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  scheduling.set(daily);
+
+  // 目標の時刻 (8:00:00) を 2 ミリ秒過ぎたが、timer の callback はまだ動いていない状態にする。
+  t.mock.timers.setTime(new Date(2026, 0, 1, 8, 0, 0, 2).getTime());
+  scheduling.set({ ...daily });
+  await advance(t, MINUTE);
+
+  assert.deepEqual(received, [
+    { type: "scheduler.triggered", scheduler: daily, trigger: "schedule" },
+  ]);
+});
+
+test("input だけが違う set は作り直され、次の発火で新しい定義が流れる", async (t) => {
+  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  scheduling.set(daily);
+  const replaced: Scheduler = { ...daily, input: "新しい" };
+  scheduling.set(replaced);
+
+  await advance(t, MINUTE);
+
+  assert.deepEqual(received, [
+    { type: "scheduler.triggered", scheduler: replaced, trigger: "schedule" },
+  ]);
+});
+
+test("once だけが違う set も作り直され、新しい定義で一度だけ流れる", async (t) => {
+  const { schedulers, received, scheduling } = setup(
+    t,
+    new Date(2026, 0, 1, 7, 59),
+  );
+  const once: Scheduler = { ...daily, once: true };
+  await schedulers.put(once.id, once);
+  scheduling.set(daily);
+  scheduling.set(once);
+
+  await advance(t, MINUTE);
+  assert.deepEqual(received, [
+    { type: "scheduler.triggered", scheduler: once, trigger: "schedule" },
+  ]);
+  assert.equal(await schedulers.get(once.id), undefined);
+
+  await advance(t, 24 * HOUR);
+  assert.equal(received.length, 1);
+});
+
+test("start は list が失敗しても例外を投げず、記録して job を立てない", async (t) => {
+  const { schedulers, events, received } = setup(
+    t,
+    new Date(2026, 0, 1, 7, 59),
+  );
+  const broken: Collection<Scheduler> = {
+    ...schedulers,
+    list: async () => {
+      throw new Error("list failed");
+    },
+  };
+  const scheduling = createScheduling({ schedulers: broken, events });
+  t.after(() => scheduling.stop());
+  const logged = mock.method(console, "error", () => {});
+
+  try {
+    await scheduling.start();
+    await advance(t, MINUTE);
+  } finally {
+    logged.mock.restore();
+  }
+
+  assert.equal(logged.mock.callCount(), 1);
+  assert.deepEqual(received, []);
+});

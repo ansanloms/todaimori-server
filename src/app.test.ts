@@ -7,6 +7,7 @@ import type { EventHub } from "./events.ts";
 import type { Scheduler } from "./generated/types/index.ts";
 import { schedulerSchema } from "./generated/valibot/index.ts";
 import { createCollection } from "./store/collection.ts";
+import type { Scheduling } from "./scheduling.ts";
 import type { Collection } from "./store/collection.ts";
 import { openDatabase } from "./store/database.ts";
 
@@ -34,10 +35,17 @@ function setup() {
       };
     },
   };
+  // set と remove の呼び出しを記録する。
+  const calls: string[] = [];
+  const scheduling: Scheduling = {
+    set: (item) => calls.push(`set:${item.id}`),
+    remove: (id) => calls.push(`remove:${id}`),
+  };
   return {
-    app: createApp({ schedulers, events }),
+    app: createApp({ schedulers, events, scheduling }),
     schedulers,
     events,
+    calls,
     subscriptions: () => subscriptions,
   };
 }
@@ -413,7 +421,11 @@ test("GET /schedulers は store が例外を投げると 500 の Failure を返�
     put: async () => ({ created: true }),
     delete: async () => false,
   };
-  const app = createApp({ schedulers, events: createEventHub() });
+  const app = createApp({
+    schedulers,
+    events: createEventHub(),
+    scheduling: { set: () => {}, remove: () => {} },
+  });
 
   const logged = mock.method(console, "error", () => {});
   let res: Response;
@@ -438,7 +450,11 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
     put: async () => ({ created: true }),
     delete: async () => false,
   };
-  const app = createApp({ schedulers, events: createEventHub() });
+  const app = createApp({
+    schedulers,
+    events: createEventHub(),
+    scheduling: { set: () => {}, remove: () => {} },
+  });
 
   const logged = mock.method(console, "error", () => {});
   let res: Response;
@@ -451,6 +467,29 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
   assert.equal(logged.mock.callCount(), 1);
   assert.equal(logged.mock.calls[0].arguments[0], thrown);
   await assertProblem(res, 503, "Service Unavailable");
+});
+
+test("PUT の後に scheduling.set、DELETE の後に scheduling.remove が呼ばれる", async () => {
+  const { app, calls } = setup();
+
+  await put(app, scheduler.id, {
+    input: scheduler.input,
+    schedule: scheduler.schedule,
+  });
+  assert.deepEqual(calls, [`set:${scheduler.id}`]);
+
+  await app.request(`/schedulers/${scheduler.id}`, { method: "DELETE" });
+  assert.deepEqual(calls, [`set:${scheduler.id}`, `remove:${scheduler.id}`]);
+});
+
+test("PUT が 400、DELETE が 404 のときは scheduling を呼ばない", async () => {
+  const { app, calls } = setup();
+
+  await put(app, scheduler.id, { input: "a", schedule: "0 0 31 2 *" });
+  await put(app, "-bad", { input: "a", schedule: "0 8 * * *" });
+  await app.request(`/schedulers/${scheduler.id}`, { method: "DELETE" });
+
+  assert.deepEqual(calls, []);
 });
 
 // SSE の body から、空行 (\n\n) で終わる 1 件分のチャンクまで読む。
