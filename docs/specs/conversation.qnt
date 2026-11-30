@@ -97,9 +97,8 @@ module conversation {
   // 実行が終わる。待っている入力があれば、idle の直後に次の実行が始まる。
   action endRun(p: Set[int], res: List[Ev]): bool =
     if (queue > 0) {
-      // 待たせた入力を 1 件ずつ動かすか、まとめて動かすかは決めない。両方を許す。
-      nondet k = 1.to(queue).oneOf()
-      commit(Running, p, queue - k, nextId, emit(res, List(EvIdle, EvRunning)))
+      // 待たせた入力は 1 件ずつ動かす (docs/api の決め)。まとめて動かさない。
+      commit(Running, p, queue - 1, nextId, emit(res, List(EvIdle, EvRunning)))
     } else
       commit(Idle, p, 0, nextId, emit(res, List(EvIdle)))
 
