@@ -272,13 +272,6 @@ test("PUT /schedulers/{id} は定義に合わない body に 400 を返す", asy
     "Bad Request",
     INVALID_BODY,
   );
-  // Content-Type が JSON でない
-  await assertProblem(
-    await app.request("/schedulers/a", { method: "PUT", body: "x" }),
-    400,
-    "Bad Request",
-    INVALID_BODY,
-  );
 });
 
 test("PUT /schedulers/{id} は壊れた JSON に detail 無しの 400 を返す", async () => {
@@ -294,6 +287,91 @@ test("PUT /schedulers/{id} は壊れた JSON に detail 無しの 400 を返す"
 
   assert.equal(logged.mock.callCount(), 0);
   await assertProblem(res, 400, "Bad Request");
+});
+
+test("PUT /schedulers/{id} は Content-Type が application/json でない要求に detail 無しの 400 を返す", async () => {
+  const { app } = setup();
+  const body = JSON.stringify({
+    input: scheduler.input,
+    schedule: scheduler.schedule,
+    once: scheduler.once,
+  });
+
+  for (const contentType of [
+    "text/plain",
+    "application/merge-patch+json",
+    undefined,
+  ]) {
+    // 文字列の body は Content-Type を補われるので、バイト列で渡す。
+    const req = new Request("http://localhost/schedulers/a", {
+      method: "PUT",
+      headers: contentType === undefined ? {} : { "Content-Type": contentType },
+      body: new TextEncoder().encode(body),
+    });
+    if (contentType === undefined) {
+      assert.equal(req.headers.has("content-type"), false);
+    }
+    const res = await app.request(req);
+    await assertProblem(res, 400, "Bad Request");
+  }
+  assert.equal((await app.request("/schedulers/a")).status, 404);
+});
+
+test("PUT /schedulers/{id} はパラメータ付きや大文字の application/json を受ける", async () => {
+  const { app } = setup();
+  const body = JSON.stringify({
+    input: scheduler.input,
+    schedule: scheduler.schedule,
+    once: scheduler.once,
+  });
+
+  for (const [i, contentType] of [
+    "application/json; charset=utf-8",
+    "Application/JSON",
+  ].entries()) {
+    const res = await app.request(`/schedulers/a${i}`, {
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body,
+    });
+    assert.equal(res.status, 201);
+  }
+});
+
+test("定義に無い path は 404 の Failure を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(await app.request("/unknown"), 404, "Not Found");
+  await assertProblem(
+    await app.request("/schedulers/a/unknown"),
+    404,
+    "Not Found",
+  );
+});
+
+test("path は在るがメソッドが違う要求は 404 の Failure を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await app.request("/schedulers", { method: "DELETE" }),
+    404,
+    "Not Found",
+  );
+  await assertProblem(
+    await app.request("/schedulers/a", { method: "POST" }),
+    404,
+    "Not Found",
+  );
+  await assertProblem(
+    await app.request("/events", { method: "POST" }),
+    404,
+    "Not Found",
+  );
+  await assertProblem(
+    await app.request("/schedulers/a/trigger"),
+    404,
+    "Not Found",
+  );
 });
 
 test("DELETE /schedulers/{id} は消したら 204、無ければ 404 を返す", async () => {

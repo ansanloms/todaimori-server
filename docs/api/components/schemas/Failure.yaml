@@ -9,7 +9,7 @@ properties:
   type:
     type: string
     format: uri-reference
-    description: 問題種別を識別する URI reference。
+    description: 常に `about:blank` である。失敗の種別を識別する値は持たない。
   title:
     type: string
     description: 問題種別の人間可読な簡潔な要約。
@@ -17,7 +17,7 @@ properties:
     type: integer
     minimum: 100
     maximum: 599
-    description: HTTP ステータスコード。
+    description: HTTP ステータスコード。failure イベントの `failure` では 500 である。
   detail:
     type: string
     description: 当該インスタンス固有の問題の説明。

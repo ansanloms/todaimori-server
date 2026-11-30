@@ -1,6 +1,7 @@
 import { STATUS_CODES } from "node:http";
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
 import { validator } from "hono/validator";
@@ -57,6 +58,17 @@ const validateId = validator("param", (value, c) => {
   return parsed.output;
 });
 
+// body を取る route で、body の検査の前に Content-Type のメディアタイプを見る。
+// Hono の json の検証は application/*+json も JSON として受けるので、定義どおり application/json に絞る。
+// パラメータ (charset 等) は許し、メディアタイプの大文字小文字は区別しない。
+const requireJson = createMiddleware(async (c, next) => {
+  const mediaType = c.req.header("Content-Type")?.split(";")[0]?.trim();
+  if (mediaType?.toLowerCase() !== "application/json") {
+    return problem(c, 400);
+  }
+  await next();
+});
+
 const validateBody = validator("json", (value, c) => {
   const parsed = v.safeParse(putSchedulersIdBodySchema, value);
   if (!parsed.success) {
@@ -109,6 +121,7 @@ export function createApp(deps: {
   app.put(
     "/schedulers/:id",
     validateId,
+    requireJson,
     validateBody,
     async (c): Promise<OperationResponse<PutSchedulersIdResponses>> => {
       const { id } = c.req.valid("param");
@@ -179,6 +192,9 @@ export function createApp(deps: {
       });
     });
   });
+
+  // 定義に無い path と、path は在るがメソッドが違う要求は、どちらもここに落ちる。
+  app.notFound((c) => problem(c, 404));
 
   // 例外の中身は応答に出さない。原因は onError の差し替えで消える Hono 既定の出力に代えて残す。
   // Hono の validator が壊れた JSON に投げるような 4xx の HTTPException は、原因を残さず status のまま返す。

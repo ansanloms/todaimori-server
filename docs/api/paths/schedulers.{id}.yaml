@@ -87,18 +87,24 @@ put:
               value:
                 $ref: ../examples/ResponsePutSchedulersId/default.yaml
     400:
-      description: ID または body が不正な場合。
+      description: ID が不正な場合と、body が JSON として読めない場合と、Content-Type が `application/json` でない場合と、body が不正な場合。
       content:
         application/problem+json:
           schema:
             $ref: ../components/schemas/ResponseFailure.yaml
           examples:
-            schedulerInvalid:
+            schedulerInvalidSchedule:
               value:
-                $ref: ../examples/ResponseFailure/schedulerInvalid.yaml
+                $ref: ../examples/ResponseFailure/schedulerInvalidSchedule.yaml
+            schedulerInvalidBody:
+              value:
+                $ref: ../examples/ResponseFailure/schedulerInvalidBody.yaml
             invalidId:
               value:
                 $ref: ../examples/ResponseFailure/invalidId.yaml
+            invalidJson:
+              value:
+                $ref: ../examples/ResponseFailure/invalidJson.yaml
     500:
       description: 処理失敗時。
       content:
