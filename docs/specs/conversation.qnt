@@ -1,4 +1,4 @@
-// docs/api の会話の状態遷移とイベントの順序の模型 (issue #39・#40)。
+// API の定義の会話の状態遷移とイベントの順序の模型 (issue #39・#40)。
 // 会話 1 つを模型にする。承認と質問は区別せず「要求」として扱う。
 // 区別しないので、模型は定義より広い挙動を許す。たとえば定義では質問の decline は実行が続くが、
 // 模型は質問に当たる要求が Declined で実行を終える並びも検査する。不変条件は、この広い挙動の全部で成り立つ。
@@ -8,7 +8,7 @@
 // 削除を表すイベントは無く、削除では conversation.idle も流れない。client は削除を知らない。
 // 実行中の会話を消すと、client の状態は繋ぎ直すまで古い (running) ままになりうる。繋ぎ直し (接続直後の再現) はこの模型の範囲外である。
 // waiting を表すイベントは無い。client は「待っている要求が 1 件以上ある」ことから waiting を導く。
-// proposed が docs/api に書いた決めのとおりの模型で、不変条件を守る。
+// proposed が API の定義に書いた決めのとおりの模型で、不変条件を守る。
 // keepSiblings・convFirst・runningPerAnswer は対照で、決めの 1 つを外すと不変条件が破れることを確かめる。
 //
 // 検査の方法:
@@ -103,7 +103,7 @@ module conversation {
   // 実行が終わる。待っている入力があれば、idle の直後に次の実行が始まる。
   action endRun(p: Set[int], res: List[Ev]): bool =
     if (queue > 0) {
-      // 待たせた入力は 1 件ずつ動かす (docs/api の決め)。まとめて動かさない。
+      // 待たせた入力は 1 件ずつ動かす (API の定義の決め)。まとめて動かさない。
       commit(Running, p, queue - 1, nextId, emit(res, List(EvIdle, EvRunning)))
     } else
       commit(Idle, p, 0, nextId, emit(res, List(EvIdle)))

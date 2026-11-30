@@ -19,5 +19,5 @@
     "noImplicitOverride": true
   },
   "include": ["**/*.ts"],
-  "exclude": ["docs/api", "coverage", "node_modules", ".claude"]
+  "exclude": ["coverage", "node_modules", ".claude"]
 }

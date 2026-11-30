@@ -1,4 +1,4 @@
-// docs/api/examples の例を TypeScript に写したもの。型は schema から付く。
+// OpenAPI の定義に載せる例。型は schema から付く。
 import type * as v from "valibot";
 import type { responsePutSchedulersIdSchema } from "../schemas/ResponsePutSchedulersId.ts";
 

@@ -1,4 +1,0 @@
-type: about:blank
-title: Bad Request
-status: 400
-detail: multiSelect が false の質問には、labels を 1 つだけか text だけを指定する。

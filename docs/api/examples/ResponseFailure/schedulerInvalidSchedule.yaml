@@ -1,4 +1,0 @@
-type: about:blank
-title: Bad Request
-status: 400
-detail: schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。

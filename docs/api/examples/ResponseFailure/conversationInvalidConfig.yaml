@@ -1,4 +1,0 @@
-type: about:blank
-title: Bad Request
-status: 400
-detail: config に受け付けられない値または項目がある。
