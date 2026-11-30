@@ -37,12 +37,6 @@ get:
               serializedValue: |+
                 data: {"type":"failure","conversation":{"id":"c-0001","config":{"model":"opus","effort":"high"}},"failure":{"type":"about:blank","title":"Internal Server Error","status":500,"detail":"実行に失敗した。"}}
 
-            conversationWaiting:
-              dataValue:
-                $ref: ../examples/ResponseGetEvents/conversationWaiting.yaml
-              serializedValue: |+
-                data: {"type":"conversation.waiting","conversation":{"id":"c-0001","config":{"model":"opus","effort":"high"}}}
-
             conversationUpdated:
               dataValue:
                 $ref: ../examples/ResponseGetEvents/conversationUpdated.yaml
