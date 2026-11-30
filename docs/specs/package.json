@@ -6,6 +6,6 @@
     "test": "quint typecheck conversation.qnt && quint run conversation.qnt --backend typescript --invariant inv --max-steps 25 --max-samples 10000 --main proposed && (quint run conversation.qnt --backend typescript --invariant inv --max-steps 25 --max-samples 2000 --seed 0x1 --main keepSiblings 2>&1 | grep -q 'Invariant violated' || (echo 'spec: keepSiblings did not violate inv' >&2; exit 1)) && (quint run conversation.qnt --backend typescript --invariant inv --max-steps 25 --max-samples 2000 --seed 0x1 --main convFirst 2>&1 | grep -q 'Invariant violated' || (echo 'spec: convFirst did not violate inv' >&2; exit 1)) && (quint run conversation.qnt --backend typescript --invariant inv --max-steps 25 --max-samples 2000 --seed 0x1 --main runningPerAnswer 2>&1 | grep -q 'Invariant violated' || (echo 'spec: runningPerAnswer did not violate inv' >&2; exit 1))"
   },
   "devDependencies": {
-    "@informalsystems/quint": "0.33.1"
+    "@informalsystems/quint": "0.34.0"
   }
 }
