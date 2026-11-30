@@ -7,9 +7,6 @@ apis:
     root: ./dist/openapi.json
 openapi:
   schemaDefinitionsTagName: Schemas
-# @ansanloms/redocly-plugins は GitHub の tag を git 依存で参照している。
-# Dependabot は git 依存を更新しないので、版の更新は package.json の tag を
-# 手で書き換え、npm install で lockfile を更新する。
 plugins:
   - "@ansanloms/redocly-plugins"
 rules:
