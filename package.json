@@ -8,6 +8,7 @@
     "fix": "oxlint --disable-nested-config --fix && oxfmt --disable-nested-config",
     "test": "node --test \"src/**/*.test.ts\"",
     "generate": "npm --prefix docs/api run build:bundle && KUBB_DISABLE_TELEMETRY=1 kubb generate",
+    "dev": "node --watch src/main.ts",
     "start": "node src/main.ts"
   },
   "dependencies": {
