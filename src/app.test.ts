@@ -22,6 +22,18 @@ const unusedConversations: Conversations = {
     throw new Error("使わない。");
   },
   running: async () => [],
+  approvals: async () => {
+    throw new Error("使わない。");
+  },
+  questions: async () => {
+    throw new Error("使わない。");
+  },
+  answerApproval: async () => {
+    throw new Error("使わない。");
+  },
+  answerQuestion: async () => {
+    throw new Error("使わない。");
+  },
 };
 
 test("定義に無い path は 404 の Failure を返す", async () => {
@@ -58,24 +70,6 @@ test("path は在るがメソッドが違う要求は 404 の Failure を返す"
     404,
     "Not Found",
   );
-});
-
-test("未実装の 4 operation は 501 の Failure を返し、入力の検査は走らない", async () => {
-  const { app } = setup();
-  const json = { "Content-Type": "application/json" };
-
-  for (const [method, path, init] of [
-    ["GET", "/approvals", {}],
-    ["POST", "/approvals/a1/answer", { headers: json, body: "{" }],
-    ["GET", "/questions", {}],
-    ["POST", "/questions/q1/answer", { headers: json, body: "{" }],
-  ] as const) {
-    await assertProblem(
-      await app.request(path, { method, ...init }),
-      501,
-      "Not Implemented",
-    );
-  }
 });
 
 test("GET /schedulers は store が例外を投げると 500 の Failure を返す", async () => {

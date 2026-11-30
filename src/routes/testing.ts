@@ -4,7 +4,7 @@ import {
   createConversations,
   conversationRecordSchema,
 } from "../conversations.ts";
-import type { Engine } from "../engine.ts";
+import type { Engine, EngineEvent } from "../engine.ts";
 import { createEventHub } from "../events.ts";
 import type { EventHub } from "../events.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
@@ -20,7 +20,8 @@ export const scheduler: Scheduler = {
   once: false,
 };
 
-export function setup() {
+// answerTimeoutMs は承認と質問の期限。既定は、テストの間に切れない長さにする。
+export function setup(answerTimeoutMs = 60_000) {
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
   const hub = createEventHub();
@@ -44,21 +45,31 @@ export function setup() {
     remove: (id) => calls.push(`remove:${id}`),
   };
   // 実行は、入力の本文をそのまま 1 件の文として返す。gate があれば、開くまで実行を止める。
+  // script があれば、それが実行の中身になる。run の input から ask.approval・ask.question を呼べる。
   const gate: { wait?: Promise<void> } = {};
+  const script: {
+    run?: (input: Parameters<Engine["run"]>[0]) => AsyncIterable<EngineEvent>;
+  } = {};
   const engine: Engine = {
-    async *run({ text, signal }) {
-      // 中断されたら、gate を待たずに列を終える。
-      const aborted = new Promise((resolve) =>
-        signal.addEventListener("abort", resolve, { once: true }),
-      );
-      await Promise.race([gate.wait, aborted]);
-      if (signal.aborted) {
-        return;
-      }
-      yield { type: "text", text: `echo: ${text}` };
+    run(input) {
+      return script.run === undefined ? echo(input) : script.run(input);
     },
     forget: async () => {},
   };
+  async function* echo({
+    text,
+    signal,
+  }: Parameters<Engine["run"]>[0]): AsyncGenerator<EngineEvent> {
+    // 中断されたら、gate を待たずに列を終える。
+    const aborted = new Promise((resolve) =>
+      signal.addEventListener("abort", resolve, { once: true }),
+    );
+    await Promise.race([gate.wait, aborted]);
+    if (signal.aborted) {
+      return;
+    }
+    yield { type: "text", text: `echo: ${text}` };
+  }
   const conversationStore = createCollection(
     db,
     "conversations",
@@ -68,11 +79,14 @@ export function setup() {
     store: conversationStore,
     events,
     engine,
+    answerTimeoutMs,
   });
   return {
     app: createApp({ schedulers, events, scheduling, conversations }),
     schedulers,
     gate,
+    script,
+    conversations,
     events,
     calls,
     subscriptions: () => subscriptions,

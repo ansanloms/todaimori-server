@@ -30,7 +30,7 @@ export function createEventsRoutes(deps: {
   const app = new Hono();
 
   // Last-Event-ID は読まない。event・id・retry は使わず、data だけを流す。
-  // 接続直後に、実行中の会話の conversation.running を流す (承認・質問の実装はまだ無い)。
+  // 接続直後に、答えを待っていない実行中の会話の conversation.running と、待っている承認・質問の requested を流す。
   // scheduler.triggered は再現に含めない。
   // 再現と購読の間でイベントを取りこぼさないよう、先に購読して再現を書き終えるまで溜め、その後に溜めた分を流す。
   // Hono は HEAD を GET の handler で処理して body を捨てる。stream は cancel されず
@@ -96,6 +96,12 @@ export function createEventsRoutes(deps: {
         try {
           for (const conversation of await deps.conversations.running()) {
             write({ type: "conversation.running", conversation });
+          }
+          for (const approval of await deps.conversations.approvals()) {
+            write({ type: "approval.requested", approval });
+          }
+          for (const question of await deps.conversations.questions()) {
+            write({ type: "question.requested", question });
           }
         } catch (err) {
           // 再現できなければ、切断だけで伝える。
