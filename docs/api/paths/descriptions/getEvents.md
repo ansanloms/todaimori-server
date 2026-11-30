@@ -18,7 +18,7 @@ stream を開始した後の失敗は、切断だけで伝える。client は繋
 
 1 つの出来事で承認や質問のイベントと会話の状態のイベントの両方が流れるときは、承認や質問のイベントが先に流れる。`approval.requested` と `question.requested` の後に `conversation.waiting` が流れる。`approval.resolved`・`approval.rejected`・`question.resolved`・`question.rejected` の後に `conversation.running` または `conversation.idle` が流れる。このため、`conversation.idle` が届いた時点で、その会話に待っている承認と質問は無い。接続した直後の再現には、この順序は当てはまらない。
 
-実行中と、承認や質問を待つ間に届いた入力は、待たせておく。待たせた入力は、実行が終わった後に動かす。実行が続く答えの直後には動かさない。実行が終わるたびに `conversation.idle` が流れ、待っている入力があれば、続けて `conversation.running` が流れる。`conversation.idle` が流れた時点が応答の区切りである。
+実行中と、承認や質問を待つ間に届いた入力は、待たせておく。待たせた入力は、実行が終わった後に動かす。実行が続く答えの直後には動かさない。待たせた入力は、届いた順に 1 件ずつ次の実行に渡す。実行が終わるたびに `conversation.idle` が流れ、待っている入力があれば、その先頭 1 件で次の実行を始め、続けて `conversation.running` が流れる。待たせる件数の上限は定めない。`conversation.idle` が流れた時点が応答の区切りである。
 
 AI の応答は、まとまり 1 件ごとに `message.created` で届く。断片では届かない。
 

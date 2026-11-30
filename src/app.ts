@@ -1,5 +1,4 @@
 import { STATUS_CODES } from "node:http";
-import { Cron } from "croner";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -22,6 +21,7 @@ import {
 } from "./generated/valibot/index.ts";
 import type { EventHub } from "./events.ts";
 import type { OperationResponse } from "./response.ts";
+import { isValidSchedule } from "./schedule.ts";
 import type { Collection } from "./store/collection.ts";
 
 const PROBLEM_JSON = { "Content-Type": "application/problem+json" };
@@ -29,7 +29,7 @@ const PROBLEM_JSON = { "Content-Type": "application/problem+json" };
 const DETAIL_INVALID_ID =
   "id は英数字で始まり、英数字と . _ : - だけを含む 128 文字以内の文字列で指定する。";
 const DETAIL_INVALID_SCHEDULE =
-  "schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。";
+  "schedule は cron の書式 (分・時・日・月・曜日の 5 欄。数値・*・範囲・列挙・ステップだけ) で、発火する時刻のある式を指定する。";
 const DETAIL_INVALID_BODY = "body が定義に合わない。";
 const DETAIL_NOT_FOUND = "指定した定期実行が存在しない。";
 // イベントを流さない間も、この間隔でコメント行を流す。
@@ -48,20 +48,6 @@ function problem<Status extends 400 | 404>(
     ...(detail === undefined ? {} : { detail }),
   };
   return c.json(body, status, PROBLEM_JSON);
-}
-
-// 5 欄の cron の式として解釈できるかを見る。job は動かさない (paused)。
-// croner の "5-part" は ISO 8601 の日時や `@daily` で欄数の検査を飛ばすので、先に 5 欄であることを確かめる。
-function isValidSchedule(pattern: string): boolean {
-  if (pattern.trim().split(/\s+/).length !== 5) {
-    return false;
-  }
-  try {
-    new Cron(pattern, { paused: true, mode: "5-part" }).stop();
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 const validateId = validator("param", (value, c) => {
@@ -86,7 +72,19 @@ const requireJson = createMiddleware(async (c, next) => {
 const validateBody = validator("json", (value, c) => {
   const parsed = v.safeParse(putSchedulersIdBodySchema, value);
   if (!parsed.success) {
-    return problem(c, 400, DETAIL_INVALID_BODY);
+    // schedule が文字列で、pattern だけが合わないときに限り、専用の detail を返す。
+    // schedule が無い・文字列でない・空文字の body は、他の body と同じ detail にする。
+    const onlySchedule = parsed.issues.every(
+      (issue) =>
+        issue.path?.[0]?.key === "schedule" &&
+        issue.kind === "validation" &&
+        issue.type === "regex",
+    );
+    return problem(
+      c,
+      400,
+      onlySchedule ? DETAIL_INVALID_SCHEDULE : DETAIL_INVALID_BODY,
+    );
   }
   if (!isValidSchedule(parsed.output.schedule)) {
     return problem(c, 400, DETAIL_INVALID_SCHEDULE);
