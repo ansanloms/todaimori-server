@@ -31,7 +31,7 @@ post:
               value:
                 $ref: ../examples/ResponseFailure/schedulerNotFound.yaml
     500:
-      description: 処理失敗時。
+      description: 処理に失敗した場合。
       content:
         application/problem+json:
           schema:
