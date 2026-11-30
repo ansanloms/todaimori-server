@@ -1,12 +1,14 @@
 import { STATUS_CODES } from "node:http";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { Failure, Scheduler } from "./generated/types/index.ts";
+import type { Failure, Scheduler } from "./schemas.ts";
 import type { Conversations } from "./conversations.ts";
 import type { EventHub } from "./events.ts";
+import { createApprovalsRoutes } from "./http/approvals.ts";
 import { createConversationsRoutes } from "./http/conversations.ts";
 import { createEventsRoutes } from "./http/events.ts";
 import { PROBLEM_JSON, problem } from "./http/problem.ts";
+import { createQuestionsRoutes } from "./http/questions.ts";
 import { createSchedulersRoutes } from "./http/schedulers.ts";
 import type { Scheduling } from "./scheduling.ts";
 import type { Collection } from "./store/collection.ts";
@@ -22,6 +24,8 @@ export function createApp(deps: {
   app.route("/", createSchedulersRoutes(deps));
   app.route("/", createConversationsRoutes(deps));
   app.route("/", createEventsRoutes(deps));
+  app.route("/", createApprovalsRoutes());
+  app.route("/", createQuestionsRoutes());
 
   // 定義に無い path と、path は在るがメソッドが違う要求は、どちらもここに落ちる。
   app.notFound((c) => problem(c, 404));

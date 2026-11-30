@@ -4,7 +4,7 @@ import type {
   Options,
   SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { ConversationConfig } from "./generated/types/index.ts";
+import type { ConversationConfig } from "./schemas.ts";
 
 // エンジンが流す出来事。SDK の語彙はこの外に出さない。
 export type EngineEvent =

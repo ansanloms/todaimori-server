@@ -1,8 +1,11 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import type { ServerEvent } from "../generated/types/index.ts";
+import { describeRoute } from "hono-openapi";
 import type { Conversations } from "../conversations.ts";
 import type { EventHub } from "../events.ts";
+import type { ServerEvent } from "../schemas.ts";
+import * as E from "./examples.ts";
+import { operationDescription, r500, sseResponse } from "./openapi.ts";
 
 // イベントを流さない間も、この間隔でコメント行を流す。
 const KEEP_ALIVE_INTERVAL_MS = 15_000;
@@ -19,56 +22,82 @@ export function createEventsRoutes(deps: {
   // 再現と購読の間でイベントを取りこぼさないよう、先に購読して再現を書き終えるまで溜め、その後に溜めた分を流す。
   // Hono は HEAD を GET の handler で処理して body を捨てる。stream は cancel されず
   // onAbort も呼ばれないので、HEAD では購読も timer も作らず body 無しで返す。
-  app.get("/events", (c) => {
-    if (c.req.method === "HEAD") {
-      return c.body(null, 200, { "Content-Type": "text/event-stream" });
-    }
-    return streamSSE(c, async (stream) => {
-      // 書き込みは待たない。読まない client が 1 つあっても、他の client と発火の応答を止めない。
-      const write = (event: ServerEvent) => {
-        void stream.writeSSE({ data: JSON.stringify(event) });
-      };
-      let buffered: ServerEvent[] | undefined = [];
-      const unsubscribe = deps.events.subscribe((event) => {
-        if (buffered === undefined) {
-          write(event);
-        } else {
-          buffered.push(event);
-        }
-      });
-      const timer = setInterval(() => {
-        void stream.write(": keep-alive\n\n");
-      }, KEEP_ALIVE_INTERVAL_MS);
-      const cleanup = () => {
-        unsubscribe();
-        clearInterval(timer);
-      };
-
-      // 切断まで callback を終えない。終えると stream が閉じる。
-      const aborted = new Promise<void>((resolve) => {
-        stream.onAbort(() => {
-          cleanup();
-          resolve();
+  app.get(
+    "/events",
+    describeRoute({
+      operationId: "getEvents",
+      summary: "イベントの購読。",
+      tags: ["events"],
+      description: operationDescription("getEvents"),
+      responses: {
+        200: sseResponse("処理に成功した場合。", {
+          conversationRunning: E.event_conversationRunning,
+          messageCreated: E.event_messageCreated,
+          conversationIdle: E.event_conversationIdle,
+          failure: E.event_failure,
+          conversationUpdated: E.event_conversationUpdated,
+          approvalRequested: E.event_approvalRequested,
+          approvalResolved: E.event_approvalResolved,
+          approvalRejected: E.event_approvalRejected,
+          questionRequested: E.event_questionRequested,
+          questionResolved: E.event_questionResolved,
+          questionRejected: E.event_questionRejected,
+          schedulerTriggered: E.event_schedulerTriggered,
+        }),
+        500: r500,
+      },
+    }),
+    (c) => {
+      if (c.req.method === "HEAD") {
+        return c.body(null, 200, { "Content-Type": "text/event-stream" });
+      }
+      return streamSSE(c, async (stream) => {
+        // 書き込みは待たない。読まない client が 1 つあっても、他の client と発火の応答を止めない。
+        const write = (event: ServerEvent) => {
+          void stream.writeSSE({ data: JSON.stringify(event) });
+        };
+        let buffered: ServerEvent[] | undefined = [];
+        const unsubscribe = deps.events.subscribe((event) => {
+          if (buffered === undefined) {
+            write(event);
+          } else {
+            buffered.push(event);
+          }
         });
-      });
+        const timer = setInterval(() => {
+          void stream.write(": keep-alive\n\n");
+        }, KEEP_ALIVE_INTERVAL_MS);
+        const cleanup = () => {
+          unsubscribe();
+          clearInterval(timer);
+        };
 
-      try {
-        for (const conversation of await deps.conversations.running()) {
-          write({ type: "conversation.running", conversation });
+        // 切断まで callback を終えない。終えると stream が閉じる。
+        const aborted = new Promise<void>((resolve) => {
+          stream.onAbort(() => {
+            cleanup();
+            resolve();
+          });
+        });
+
+        try {
+          for (const conversation of await deps.conversations.running()) {
+            write({ type: "conversation.running", conversation });
+          }
+        } catch (err) {
+          // 再現できなければ、切断だけで伝える。
+          cleanup();
+          throw err;
         }
-      } catch (err) {
-        // 再現できなければ、切断だけで伝える。
-        cleanup();
-        throw err;
-      }
-      const pending = buffered;
-      buffered = undefined;
-      for (const event of pending) {
-        write(event);
-      }
-      await aborted;
-    });
-  });
+        const pending = buffered;
+        buffered = undefined;
+        for (const event of pending) {
+          write(event);
+        }
+        await aborted;
+      });
+    },
+  );
 
   return app;
 }

@@ -8,7 +8,7 @@ import {
 } from "./conversations.ts";
 import { createClaudeEngine } from "./engine.ts";
 import { createEventHub } from "./events.ts";
-import { schedulerSchema } from "./generated/valibot/index.ts";
+import { schedulerSchema } from "./schemas.ts";
 import { createScheduling } from "./scheduling.ts";
 import { createCollection } from "./store/collection.ts";
 import { openDatabase } from "./store/database.ts";

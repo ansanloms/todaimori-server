@@ -7,8 +7,8 @@ import {
 import type { Engine } from "../engine.ts";
 import { createEventHub } from "../events.ts";
 import type { EventHub } from "../events.ts";
-import type { Scheduler } from "../generated/types/index.ts";
-import { schedulerSchema } from "../generated/valibot/index.ts";
+import type { Scheduler } from "../schemas.ts";
+import { schedulerSchema } from "../schemas.ts";
 import { createCollection } from "../store/collection.ts";
 import type { Scheduling } from "../scheduling.ts";
 import { openDatabase } from "../store/database.ts";

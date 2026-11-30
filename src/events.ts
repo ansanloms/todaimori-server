@@ -1,4 +1,4 @@
-import type { ServerEvent } from "./generated/types/index.ts";
+import type { ServerEvent } from "./schemas.ts";
 
 // server からのイベントを、繋がっている全 listener へ流す。HTTP を知らない。
 // 流す側 (手での発火、時刻の発火、会話) は hub の publish だけを呼ぶ。

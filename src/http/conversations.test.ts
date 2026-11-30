@@ -71,6 +71,23 @@ test("PUT /conversations/{id} は config の中の未知の項目に 400 を返�
   );
 });
 
+test("PUT /conversations/{id} は config の中の constructor・prototype・__proto__ に 400 を返す", async () => {
+  const { app } = setup();
+
+  for (const key of ["constructor", "prototype", "__proto__"]) {
+    await assertProblem(
+      await putConversation(
+        app,
+        "chat:1",
+        `{"config":{"model":"haiku","effort":"low","${key}":1}}`,
+      ),
+      400,
+      "Bad Request",
+      INVALID_CONFIG,
+    );
+  }
+});
+
 test("PUT /conversations/{id} は壊れた JSON と Content-Type 違いに detail 無しの 400 を返す", async () => {
   const { app } = setup();
 

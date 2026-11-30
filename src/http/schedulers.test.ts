@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import type { createApp } from "../app.ts";
-import type { Scheduler } from "../generated/types/index.ts";
+import type { Scheduler } from "../schemas.ts";
 import {
   INVALID_ID,
   TRIGGERED,

@@ -1,6 +1,6 @@
 import { Cron } from "croner";
 import type { EventHub } from "./events.ts";
-import type { Scheduler } from "./generated/types/index.ts";
+import type { Scheduler } from "./schemas.ts";
 import type { Collection } from "./store/collection.ts";
 
 // 保存されている定期実行の定義を、時刻が来たら発火させる。HTTP を知らない。

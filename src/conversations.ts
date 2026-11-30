@@ -6,8 +6,8 @@ import type {
   Conversation,
   ConversationConfig,
   ServerEvent,
-} from "./generated/types/index.ts";
-import { conversationConfigSchema } from "./generated/valibot/index.ts";
+} from "./schemas.ts";
+import { conversationConfigSchema } from "./schemas.ts";
 import type { Collection } from "./store/collection.ts";
 
 // 保存する記録。sessionId は API に出さない。

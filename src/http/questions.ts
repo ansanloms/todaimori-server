@@ -1,0 +1,95 @@
+import { Hono } from "hono";
+import { describeRoute, validator } from "hono-openapi";
+import {
+  questionIdSchema,
+  requestPostQuestionsIdAnswerSchema,
+  responseGetQuestionsSchema,
+} from "../schemas.ts";
+import * as E from "./examples.ts";
+import {
+  body,
+  empty,
+  ex,
+  invalidJson,
+  json,
+  operationDescription,
+  problem,
+  r500,
+} from "./openapi.ts";
+import { notImplemented } from "./validate.ts";
+
+// 未実装。定義に parameter・requestBody・応答を出すためだけに、検査と describeRoute を置く。
+export function createQuestionsRoutes(): Hono {
+  const app = new Hono();
+
+  app.get(
+    "/questions",
+    notImplemented,
+    describeRoute({
+      operationId: "getQuestions",
+      summary: "待っている質問の一覧。",
+      tags: ["questions"],
+      description: operationDescription("getQuestions"),
+      responses: {
+        200: json("処理に成功した場合。", responseGetQuestionsSchema, {
+          default: ex(E.ResponseGetQuestions_default),
+        }),
+        500: r500,
+      },
+    }),
+  );
+
+  app.post(
+    "/questions/:id/answer",
+    notImplemented,
+    validator("param", questionIdSchema),
+    validator("json", requestPostQuestionsIdAnswerSchema),
+    describeRoute({
+      operationId: "postQuestionsIdAnswer",
+      summary: "質問への答え。",
+      tags: ["questions"],
+      description: operationDescription("postQuestionsIdAnswer"),
+      requestBody: body(requestPostQuestionsIdAnswerSchema, {
+        reply: ex(E.RequestPostQuestionsIdAnswer_reply),
+        replyMultiSelect: ex(E.RequestPostQuestionsIdAnswer_replyMultiSelect),
+        replyText: ex(E.RequestPostQuestionsIdAnswer_replyText),
+        decline: ex(E.RequestPostQuestionsIdAnswer_decline),
+        declineWithComment: ex(
+          E.RequestPostQuestionsIdAnswer_declineWithComment,
+        ),
+      }),
+      responses: {
+        204: empty("答えを受け付けた場合。"),
+        400: problem(
+          "body が JSON として読めない場合と、Content-Type が `application/json` でない場合と、body が不正な場合。`reply` に `answers` が無い場合。`answers` の個数が `questions` と違う場合。その質問の `options` に無い `label` を選んだ場合。`multiSelect` が `false` の質問に 2 つ以上の `labels` を選んだ場合や `labels` と `text` の両方を付けた場合。`decline` に `answers` を付けた場合。`reply` に `comment` を付けた場合。",
+          {
+            questionAnswersMissing: ex(
+              E.ResponseFailure_questionAnswersMissing,
+            ),
+            questionAnswersCountMismatch: ex(
+              E.ResponseFailure_questionAnswersCountMismatch,
+            ),
+            questionLabelUnknown: ex(E.ResponseFailure_questionLabelUnknown),
+            questionSelectionInvalid: ex(
+              E.ResponseFailure_questionSelectionInvalid,
+            ),
+            questionAnswersNotAllowed: ex(
+              E.ResponseFailure_questionAnswersNotAllowed,
+            ),
+            questionCommentNotAllowed: ex(
+              E.ResponseFailure_questionCommentNotAllowed,
+            ),
+            invalidJson,
+          },
+        ),
+        404: problem(
+          "質問が存在しない場合。答えが出た質問、期限が過ぎた質問、打ち切られた質問も含む。body が JSON として読めない場合と Content-Type が `application/json` でない場合と body の形が不正な場合は、質問が存在しなくても 400 を返す。",
+          { questionNotFound: ex(E.ResponseFailure_questionNotFound) },
+        ),
+        500: r500,
+      },
+    }),
+  );
+
+  return app;
+}
