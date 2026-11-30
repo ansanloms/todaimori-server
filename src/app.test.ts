@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { HTTPException } from "hono/http-exception";
 import { createApp } from "./app.ts";
+import {
+  createConversations,
+  conversationRecordSchema,
+} from "./conversations.ts";
+import type { Conversations } from "./conversations.ts";
+import type { Engine } from "./engine.ts";
 import { createEventHub } from "./events.ts";
 import type { EventHub } from "./events.ts";
 import type { Scheduler } from "./generated/types/index.ts";
@@ -41,14 +47,43 @@ function setup() {
     set: (item) => calls.push(`set:${item.id}`),
     remove: (id) => calls.push(`remove:${id}`),
   };
+  // 実行は、入力の本文をそのまま 1 件の文として返す。gate があれば、開くまで実行を止める。
+  const gate: { wait?: Promise<void> } = {};
+  const engine: Engine = {
+    async *run({ text }) {
+      await gate.wait;
+      yield { type: "text", text: `echo: ${text}` };
+    },
+  };
+  const conversationStore = createCollection(
+    db,
+    "conversations",
+    conversationRecordSchema,
+  );
+  const conversations = createConversations({
+    store: conversationStore,
+    events,
+    engine,
+  });
   return {
-    app: createApp({ schedulers, events, scheduling }),
+    app: createApp({ schedulers, events, scheduling, conversations }),
     schedulers,
+    gate,
     events,
     calls,
     subscriptions: () => subscriptions,
   };
 }
+
+const unusedConversations: Conversations = {
+  put: async () => {
+    throw new Error("使わない。");
+  },
+  input: async () => {
+    throw new Error("使わない。");
+  },
+  running: async () => [],
+};
 
 function put(app: ReturnType<typeof createApp>, id: string, body: unknown) {
   return app.request(`/schedulers/${id}`, {
@@ -366,6 +401,7 @@ test("GET /schedulers は store が例外を投げると 500 の Failure を返�
     schedulers,
     events: createEventHub(),
     scheduling: { set: () => {}, remove: () => {} },
+    conversations: unusedConversations,
   });
 
   const logged = mock.method(console, "error", () => {});
@@ -395,6 +431,7 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
     schedulers,
     events: createEventHub(),
     scheduling: { set: () => {}, remove: () => {} },
+    conversations: unusedConversations,
   });
 
   const logged = mock.method(console, "error", () => {});
@@ -604,4 +641,218 @@ test("切断すると購読が外れ、残った接続には発火が届く", as
   await b.reader.cancel();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(subscriptions(), 0);
+});
+
+const config = { model: "haiku", effort: "low" };
+const INVALID_CONFIG = "config に受け付けられない値または項目がある。";
+const INVALID_INPUT_TEXT =
+  "text は 1 文字以上の空白以外の文字を含む文字列で指定する。";
+const CONVERSATION_NOT_FOUND = "指定した会話が存在しない。";
+
+function putConversation(
+  app: ReturnType<typeof createApp>,
+  id: string,
+  body: unknown,
+) {
+  return app.request(`/conversations/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+function postInput(
+  app: ReturnType<typeof createApp>,
+  id: string,
+  body: unknown,
+) {
+  return app.request(`/conversations/${id}/inputs`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+// 1 件ずつ JSON に読む。1 回の read に複数件が入っても取りこぼさない。
+function jsonEvents(reader: ReadableStreamDefaultReader<Uint8Array>) {
+  const decoder = new TextDecoder();
+  let rest = "";
+  return async () => {
+    while (!rest.includes("\n\n")) {
+      const { done, value } = await reader.read();
+      assert.equal(done, false);
+      rest += decoder.decode(value, { stream: true });
+    }
+    const end = rest.indexOf("\n\n");
+    const chunk = rest.slice(0, end);
+    rest = rest.slice(end + 2);
+    return JSON.parse(chunk.replace(/^data: /, ""));
+  };
+}
+
+test("PUT /conversations/{id} は作成で 201、置き換えで 200 を返す", async () => {
+  const { app } = setup();
+
+  const created = await putConversation(app, "chat:1", { config });
+  assert.equal(created.status, 201);
+  assert.deepEqual(await created.json(), { id: "chat:1", config });
+
+  const replaced = await putConversation(app, "chat:1", {
+    config: { ...config, effort: "high" },
+  });
+  assert.equal(replaced.status, 200);
+  assert.deepEqual(await replaced.json(), {
+    id: "chat:1",
+    config: { ...config, effort: "high" },
+  });
+});
+
+test("PUT /conversations/{id} は不正な ID・config・未知の項目に 400 を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await putConversation(app, "-bad", { config }),
+    400,
+    "Bad Request",
+    INVALID_ID,
+  );
+  for (const body of [
+    {},
+    { config: { model: "haiku" } },
+    { config: { model: "", effort: "low" } },
+    { config: { ...config, systemPrompt: "  " } },
+    { config, extra: 1 },
+  ]) {
+    await assertProblem(
+      await putConversation(app, "chat:1", body),
+      400,
+      "Bad Request",
+      INVALID_CONFIG,
+    );
+  }
+});
+
+test("PUT /conversations/{id} は config の中の未知の項目に 400 を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await putConversation(app, "chat:1", {
+      config: { ...config, temperature: 1 },
+    }),
+    400,
+    "Bad Request",
+    INVALID_CONFIG,
+  );
+});
+
+test("PUT /conversations/{id} は壊れた JSON と Content-Type 違いに detail 無しの 400 を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await putConversation(app, "chat:1", "{"),
+    400,
+    "Bad Request",
+  );
+  const res = await app.request("/conversations/chat:1", {
+    method: "PUT",
+    headers: { "Content-Type": "text/plain" },
+    body: JSON.stringify({ config }),
+  });
+  await assertProblem(res, 400, "Bad Request");
+});
+
+test("POST /conversations/{id}/inputs は在る会話に 202 と空の body を返す", async () => {
+  const { app } = setup();
+  await putConversation(app, "chat:1", { config });
+
+  const res = await postInput(app, "chat:1", { text: "こんにちは" });
+
+  assert.equal(res.status, 202);
+  assert.equal(await res.text(), "");
+});
+
+test("POST /conversations/{id}/inputs は無い会話に 404 を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await postInput(app, "chat:1", { text: "こんにちは" }),
+    404,
+    "Not Found",
+    CONVERSATION_NOT_FOUND,
+  );
+});
+
+test("POST /conversations/{id}/inputs は検査の順序を守り、会話が無くても形の不正は 400 を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await postInput(app, "-bad", { text: "こんにちは" }),
+    400,
+    "Bad Request",
+    INVALID_ID,
+  );
+  for (const body of [{}, { text: "" }, { text: " \n" }, { text: 1 }]) {
+    await assertProblem(
+      await postInput(app, "chat:1", body),
+      400,
+      "Bad Request",
+      INVALID_INPUT_TEXT,
+    );
+  }
+  await assertProblem(await postInput(app, "chat:1", "{"), 400, "Bad Request");
+  const res = await app.request("/conversations/chat:1/inputs", {
+    method: "POST",
+    headers: { "Content-Type": "text/plain" },
+    body: JSON.stringify({ text: "こんにちは" }),
+  });
+  await assertProblem(res, 400, "Bad Request");
+});
+
+test("入力を送ると running、message.created、idle の順に流れる", async () => {
+  const { app } = setup();
+  const { reader } = await connect(app);
+  const next = jsonEvents(reader);
+  await putConversation(app, "chat:1", { config });
+  const conversation = { id: "chat:1", config };
+
+  await postInput(app, "chat:1", { text: "こんにちは" });
+
+  assert.deepEqual(await next(), {
+    type: "conversation.running",
+    conversation,
+  });
+  const created = await next();
+  assert.equal(created.type, "message.created");
+  assert.deepEqual(created.conversation, conversation);
+  assert.equal(created.message.text, "echo: こんにちは");
+  assert.deepEqual(await next(), {
+    type: "conversation.idle",
+    conversation,
+  });
+  await reader.cancel();
+});
+
+test("GET /events は接続直後に、実行中の会話の conversation.running を流す", async () => {
+  const { app, gate } = setup();
+  let open!: () => void;
+  gate.wait = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  await putConversation(app, "chat:1", { config });
+  await putConversation(app, "chat:2", { config });
+  await postInput(app, "chat:1", { text: "こんにちは" });
+
+  const { reader } = await connect(app);
+  const next = jsonEvents(reader);
+
+  assert.deepEqual(await next(), {
+    type: "conversation.running",
+    conversation: { id: "chat:1", config },
+  });
+  // 再現の後の出来事は、再現の後に流れる。
+  open();
+  const created = await next();
+  assert.equal(created.type, "message.created");
+  assert.equal((await next()).type, "conversation.idle");
+  await reader.cancel();
 });

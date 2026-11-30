@@ -1,7 +1,12 @@
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
+import {
+  createConversations,
+  conversationRecordSchema,
+} from "./conversations.ts";
+import { createClaudeEngine } from "./engine.ts";
 import { createEventHub } from "./events.ts";
 import { schedulerSchema } from "./generated/valibot/index.ts";
 import { createScheduling } from "./scheduling.ts";
@@ -12,13 +17,34 @@ import { openDatabase } from "./store/database.ts";
 const dataDir = process.env.TODAIMORI_DATA_DIR || "./data";
 mkdirSync(dataDir, { recursive: true });
 
+// AI が読み書きする workspace と、エンジンの設定用ディレクトリ。絶対 path にして、無ければ作る。
+const workspaceDir = resolve(
+  process.env.TODAIMORI_WORKSPACE_DIR || join(dataDir, "workspace"),
+);
+// 資格情報の置き場を、データ用ディレクトリ (既定は cwd 相対) から切り離して 1 か所に置けるようにする。
+const configDir = resolve(
+  process.env.TODAIMORI_CLAUDE_CONFIG_DIR || join(dataDir, "claude"),
+);
+mkdirSync(workspaceDir, { recursive: true });
+mkdirSync(configDir, { recursive: true });
+
 const db = openDatabase(join(dataDir, "todaimori.sqlite"));
 const schedulers = createCollection(db, "schedulers", schedulerSchema);
+const conversationStore = createCollection(
+  db,
+  "conversations",
+  conversationRecordSchema,
+);
 const events = createEventHub();
+const conversations = createConversations({
+  store: conversationStore,
+  events,
+  engine: createClaudeEngine({ cwd: workspaceDir, configDir }),
+});
 const scheduling = createScheduling({ schedulers, events });
 // 保存済みの定義の job を作ってから待ち受ける。
 await scheduling.start();
-const app = createApp({ schedulers, events, scheduling });
+const app = createApp({ schedulers, events, scheduling, conversations });
 
 // API に認証を定義しないため、既定は loopback だけで待ち受ける (HOST が空文字でも既定に落とす)。
 serve({

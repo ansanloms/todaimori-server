@@ -11,14 +11,21 @@ import type {
   Failure,
   GetSchedulersIdResponses,
   GetSchedulersResponses,
+  PostConversationsIdInputsResponses,
   PostSchedulersIdTriggerResponses,
+  PutConversationsIdResponses,
   PutSchedulersIdResponses,
   Scheduler,
+  ServerEvent,
 } from "./generated/types/index.ts";
 import {
+  conversationConfigSchema,
+  postConversationsIdInputsBodySchema,
+  putConversationsIdPathSchema,
   putSchedulersIdBodySchema,
   putSchedulersIdPathSchema,
 } from "./generated/valibot/index.ts";
+import type { Conversations } from "./conversations.ts";
 import type { EventHub } from "./events.ts";
 import type { OperationResponse } from "./response.ts";
 import { isValidSchedule } from "./schedule.ts";
@@ -32,7 +39,11 @@ const DETAIL_INVALID_ID =
 const DETAIL_INVALID_SCHEDULE =
   "schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。";
 const DETAIL_INVALID_BODY = "body が定義に合わない。";
+const DETAIL_INVALID_CONFIG = "config に受け付けられない値または項目がある。";
+const DETAIL_INVALID_INPUT_TEXT =
+  "text は 1 文字以上の空白以外の文字を含む文字列で指定する。";
 const DETAIL_NOT_FOUND = "指定した定期実行が存在しない。";
+const DETAIL_CONVERSATION_NOT_FOUND = "指定した会話が存在しない。";
 // イベントを流さない間も、この間隔でコメント行を流す。
 const KEEP_ALIVE_INTERVAL_MS = 15_000;
 
@@ -51,13 +62,16 @@ function problem<Status extends 400 | 404>(
   return c.json(body, status, PROBLEM_JSON);
 }
 
-const validateId = validator("param", (value, c) => {
-  const parsed = v.safeParse(putSchedulersIdPathSchema, value);
-  if (!parsed.success) {
-    return problem(c, 400, DETAIL_INVALID_ID);
-  }
-  return parsed.output;
-});
+// path の id は、定期実行も会話も同じ形である。schema は route の operation のものを渡す。
+function validateId(schema: v.GenericSchema<unknown, { id: string }>) {
+  return validator("param", (value, c) => {
+    const parsed = v.safeParse(schema, value);
+    if (!parsed.success) {
+      return problem(c, 400, DETAIL_INVALID_ID);
+    }
+    return parsed.output;
+  });
+}
 
 // body を取る route で、body の検査の前に Content-Type のメディアタイプを見る。
 // Hono の json の検証は application/*+json も JSON として受けるので、定義どおり application/json に絞る。
@@ -70,21 +84,52 @@ const requireJson = createMiddleware(async (c, next) => {
   await next();
 });
 
-const validateBody = validator("json", (value, c) => {
-  const parsed = v.safeParse(putSchedulersIdBodySchema, value);
-  if (!parsed.success) {
-    return problem(c, 400, DETAIL_INVALID_BODY);
-  }
-  if (!isValidSchedule(parsed.output.schedule)) {
-    return problem(c, 400, DETAIL_INVALID_SCHEDULE);
-  }
-  return parsed.output;
+// schema に合わなければ detail を付けて 400 を返す。check は schema の外の検査で、問題があれば detail を返す。
+function validateBody<Output>(
+  schema: v.GenericSchema<unknown, Output>,
+  detail: string,
+  check?: (body: Output) => string | undefined,
+) {
+  return validator("json", (value, c) => {
+    const parsed = v.safeParse(schema, value);
+    if (!parsed.success) {
+      return problem(c, 400, detail);
+    }
+    const problemDetail = check?.(parsed.output);
+    if (problemDetail !== undefined) {
+      return problem(c, 400, problemDetail);
+    }
+    return parsed.output;
+  });
+}
+
+const validateSchedulerId = validateId(putSchedulersIdPathSchema);
+const validateConversationId = validateId(putConversationsIdPathSchema);
+const validateSchedulerBody = validateBody(
+  putSchedulersIdBodySchema,
+  DETAIL_INVALID_BODY,
+  (body) =>
+    isValidSchedule(body.schedule) ? undefined : DETAIL_INVALID_SCHEDULE,
+);
+// 生成された schema は config を未知の項目を落とす object で出す。定義は未知の項目を弾くので、
+// 生成された config の項目をそのまま使い、strictObject で組み直す。
+const putConversationBodySchema = v.strictObject({
+  config: v.strictObject(conversationConfigSchema.pipe[0].entries),
 });
+const validateConversationBody = validateBody(
+  putConversationBodySchema,
+  DETAIL_INVALID_CONFIG,
+);
+const validateInputBody = validateBody(
+  postConversationsIdInputsBodySchema,
+  DETAIL_INVALID_INPUT_TEXT,
+);
 
 export function createApp(deps: {
   schedulers: Collection<Scheduler>;
   events: EventHub;
   scheduling: Scheduling;
+  conversations: Conversations;
 }): Hono {
   const app = new Hono();
 
@@ -97,7 +142,7 @@ export function createApp(deps: {
 
   app.get(
     "/schedulers/:id",
-    validateId,
+    validateSchedulerId,
     async (c): Promise<OperationResponse<GetSchedulersIdResponses>> => {
       const { id } = c.req.valid("param");
       const found = await deps.schedulers.get(id);
@@ -110,9 +155,9 @@ export function createApp(deps: {
 
   app.put(
     "/schedulers/:id",
-    validateId,
+    validateSchedulerId,
     requireJson,
-    validateBody,
+    validateSchedulerBody,
     async (c): Promise<OperationResponse<PutSchedulersIdResponses>> => {
       const { id } = c.req.valid("param");
       const body = c.req.valid("json");
@@ -125,7 +170,7 @@ export function createApp(deps: {
 
   app.delete(
     "/schedulers/:id",
-    validateId,
+    validateSchedulerId,
     async (c): Promise<OperationResponse<DeleteSchedulersIdResponses>> => {
       const { id } = c.req.valid("param");
       if (!(await deps.schedulers.delete(id))) {
@@ -138,7 +183,7 @@ export function createApp(deps: {
 
   app.post(
     "/schedulers/:id/trigger",
-    validateId,
+    validateSchedulerId,
     async (c): Promise<OperationResponse<PostSchedulersIdTriggerResponses>> => {
       const { id } = c.req.valid("param");
       const found = await deps.schedulers.get(id);
@@ -156,9 +201,43 @@ export function createApp(deps: {
     },
   );
 
+  app.put(
+    "/conversations/:id",
+    validateConversationId,
+    requireJson,
+    validateConversationBody,
+    async (c): Promise<OperationResponse<PutConversationsIdResponses>> => {
+      const { id } = c.req.valid("param");
+      const { config } = c.req.valid("json");
+      const { conversation, created } = await deps.conversations.put(
+        id,
+        config,
+      );
+      return created ? c.json(conversation, 201) : c.json(conversation, 200);
+    },
+  );
+
+  app.post(
+    "/conversations/:id/inputs",
+    validateConversationId,
+    requireJson,
+    validateInputBody,
+    async (
+      c,
+    ): Promise<OperationResponse<PostConversationsIdInputsResponses>> => {
+      const { id } = c.req.valid("param");
+      const { text } = c.req.valid("json");
+      if (!(await deps.conversations.input(id, text))) {
+        return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
+      }
+      return c.body(null, 202);
+    },
+  );
+
   // Last-Event-ID は読まない。event・id・retry は使わず、data だけを流す。
-  // 接続直後の状態の再現は、流すものが無い (会話・承認・質問の実装がまだ無い)。
+  // 接続直後に、実行中の会話の conversation.running を流す (承認・質問の実装はまだ無い)。
   // scheduler.triggered は再現に含めない。
+  // 再現と購読の間でイベントを取りこぼさないよう、先に購読して再現を書き終えるまで溜め、その後に溜めた分を流す。
   // Hono は HEAD を GET の handler で処理して body を捨てる。stream は cancel されず
   // onAbort も呼ばれないので、HEAD では購読も timer も作らず body 無しで返す。
   app.get("/events", (c) => {
@@ -167,21 +246,48 @@ export function createApp(deps: {
     }
     return streamSSE(c, async (stream) => {
       // 書き込みは待たない。読まない client が 1 つあっても、他の client と発火の応答を止めない。
-      const unsubscribe = deps.events.subscribe((event) => {
+      const write = (event: ServerEvent) => {
         void stream.writeSSE({ data: JSON.stringify(event) });
+      };
+      let buffered: ServerEvent[] | undefined = [];
+      const unsubscribe = deps.events.subscribe((event) => {
+        if (buffered === undefined) {
+          write(event);
+        } else {
+          buffered.push(event);
+        }
       });
       const timer = setInterval(() => {
         void stream.write(": keep-alive\n\n");
       }, KEEP_ALIVE_INTERVAL_MS);
+      const cleanup = () => {
+        unsubscribe();
+        clearInterval(timer);
+      };
 
       // 切断まで callback を終えない。終えると stream が閉じる。
-      await new Promise<void>((resolve) => {
+      const aborted = new Promise<void>((resolve) => {
         stream.onAbort(() => {
-          unsubscribe();
-          clearInterval(timer);
+          cleanup();
           resolve();
         });
       });
+
+      try {
+        for (const conversation of await deps.conversations.running()) {
+          write({ type: "conversation.running", conversation });
+        }
+      } catch (err) {
+        // 再現できなければ、切断だけで伝える。
+        cleanup();
+        throw err;
+      }
+      const pending = buffered;
+      buffered = undefined;
+      for (const event of pending) {
+        write(event);
+      }
+      await aborted;
     });
   });
 

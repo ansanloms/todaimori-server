@@ -10,7 +10,7 @@ export interface Collection<T> {
 }
 
 // SQL に埋める table の名前は、この union の定数だけにする。
-export type TableName = "schedulers";
+export type TableName = "schedulers" | "conversations";
 
 // `body` は JSON の文字列で持つ。読んだ `body` は schema に当て、合わなければ例外を投げる。
 // put は存在の確認と upsert の間に await を挟まない。1 つの process だけがファイルを使う前提で、
