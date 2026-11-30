@@ -3,6 +3,7 @@ import { Cron } from "croner";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { streamSSE } from "hono/streaming";
 import { validator } from "hono/validator";
 import * as v from "valibot";
 import type {
@@ -10,6 +11,7 @@ import type {
   Failure,
   GetSchedulersIdResponses,
   GetSchedulersResponses,
+  PostSchedulersIdTriggerResponses,
   PutSchedulersIdResponses,
   Scheduler,
 } from "./generated/types/index.ts";
@@ -17,6 +19,7 @@ import {
   putSchedulersIdBodySchema,
   putSchedulersIdPathSchema,
 } from "./generated/valibot/index.ts";
+import type { EventHub } from "./events.ts";
 import type { OperationResponse } from "./response.ts";
 import type { Collection } from "./store/collection.ts";
 
@@ -28,6 +31,8 @@ const DETAIL_INVALID_SCHEDULE =
   "schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。";
 const DETAIL_INVALID_BODY = "body が定義に合わない。";
 const DETAIL_NOT_FOUND = "指定した定期実行が存在しない。";
+// イベントを流さない間も、この間隔でコメント行を流す。
+const KEEP_ALIVE_INTERVAL_MS = 15_000;
 
 // 400 と 404 の Failure を作る。title は HTTP の reason phrase にする。
 function problem<Status extends 400 | 404>(
@@ -77,7 +82,10 @@ const validateBody = validator("json", (value, c) => {
   return parsed.output;
 });
 
-export function createApp(deps: { schedulers: Collection<Scheduler> }): Hono {
+export function createApp(deps: {
+  schedulers: Collection<Scheduler>;
+  events: EventHub;
+}): Hono {
   const app = new Hono();
 
   app.get(
@@ -124,6 +132,55 @@ export function createApp(deps: { schedulers: Collection<Scheduler> }): Hono {
       return c.body(null, 204);
     },
   );
+
+  app.post(
+    "/schedulers/:id/trigger",
+    validateId,
+    async (c): Promise<OperationResponse<PostSchedulersIdTriggerResponses>> => {
+      const { id } = c.req.valid("param");
+      const found = await deps.schedulers.get(id);
+      if (found === undefined) {
+        return problem(c, 404, DETAIL_NOT_FOUND);
+      }
+      // 定義は変えない。once が true でも消さない。
+      // 繋がっている接続へ書き込みを渡した時点で 202 を返す。届いたかは確かめない。
+      deps.events.publish({
+        type: "scheduler.triggered",
+        scheduler: found,
+        trigger: "manual",
+      });
+      return c.body(null, 202);
+    },
+  );
+
+  // Last-Event-ID は読まない。event・id・retry は使わず、data だけを流す。
+  // 接続直後の状態の再現は、流すものが無い (会話・承認・質問の実装がまだ無い)。
+  // scheduler.triggered は再現に含めない。
+  // Hono は HEAD を GET の handler で処理して body を捨てる。stream は cancel されず
+  // onAbort も呼ばれないので、HEAD では購読も timer も作らず body 無しで返す。
+  app.get("/events", (c) => {
+    if (c.req.method === "HEAD") {
+      return c.body(null, 200, { "Content-Type": "text/event-stream" });
+    }
+    return streamSSE(c, async (stream) => {
+      // 書き込みは待たない。読まない client が 1 つあっても、他の client と発火の応答を止めない。
+      const unsubscribe = deps.events.subscribe((event) => {
+        void stream.writeSSE({ data: JSON.stringify(event) });
+      });
+      const timer = setInterval(() => {
+        void stream.write(": keep-alive\n\n");
+      }, KEEP_ALIVE_INTERVAL_MS);
+
+      // 切断まで callback を終えない。終えると stream が閉じる。
+      await new Promise<void>((resolve) => {
+        stream.onAbort(() => {
+          unsubscribe();
+          clearInterval(timer);
+          resolve();
+        });
+      });
+    });
+  });
 
   // 例外の中身は応答に出さない。原因は onError の差し替えで消える Hono 既定の出力に代えて残す。
   // Hono の validator が壊れた JSON に投げるような 4xx の HTTPException は、原因を残さず status のまま返す。
