@@ -1,8 +1,11 @@
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { spawn } from "node:child_process";
+import { deleteSession, query } from "@anthropic-ai/claude-agent-sdk";
 import type {
   EffortLevel,
   Options,
   SDKMessage,
+  SpawnedProcess,
+  SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { ConversationConfig } from "./schemas/ConversationConfig.ts";
 
@@ -13,11 +16,15 @@ export type EngineEvent =
 
 // AI の実行 1 回。失敗は throw で表す。
 export interface Engine {
+  // signal が abort されたら実行を中断する。中断は例外にせず、event の列が正常に終わる。
   run(input: {
     text: string;
     config: ConversationConfig;
     sessionId?: string;
+    signal: AbortSignal;
   }): AsyncIterable<EngineEvent>;
+  // session を消す。失敗は throw する。
+  forget(sessionId: string): Promise<void>;
 }
 
 // SDK の message の列を EngineEvent に写す。
@@ -105,18 +112,77 @@ export function buildQueryOptions(
   };
 }
 
+// 子 process の終了を待つ promise。exit で解ける。
+// error で解けるのは、spawn 自体が失敗した場合 (pid が無い) に限る。
+// pid が在る子の error は、SDK が猶予の後に signal を abort したときの AbortError など、子がまだ生きている場合がある。
+export function exitOf(child: {
+  pid?: number;
+  once(event: "exit" | "error", listener: () => void): unknown;
+}): Promise<void> {
+  return new Promise<void>((resolve) => {
+    child.once("exit", () => resolve());
+    child.once("error", () => {
+      if (child.pid === undefined) {
+        resolve();
+      }
+    });
+  });
+}
+
 // SDK を呼ぶ Engine。入力 1 件ごとに query を 1 回呼び、文脈は resume で引き継ぐ。
 export function createClaudeEngine(deps: {
   cwd: string;
   configDir: string;
 }): Engine {
+  // deleteSession は呼んだ process 自身の env を読み、query の options.env は効かない。
+  // 実行が書いた session の置き場と同じ場所を指すように、process の env にも設定する。
+  process.env.CLAUDE_CONFIG_DIR = deps.configDir;
   return {
-    run({ text, config, sessionId }) {
+    async *run({ text, config, sessionId, signal }) {
+      // 子 process の終了を待てるように、spawn を自前で行う。
+      let exited: Promise<void> | undefined;
+      const spawnClaudeCodeProcess = (
+        options: SpawnOptions,
+      ): SpawnedProcess => {
+        const child = spawn(options.command, options.args, {
+          cwd: options.cwd,
+          env: options.env,
+          signal: options.signal,
+          // SDK は close の猶予の後に signal を abort する。そのとき Node が送る signal を SIGKILL にし、
+          // SIGTERM を無視する子でも終了待ちが SDK の猶予で頭打ちになるようにする。
+          killSignal: "SIGKILL",
+          stdio: ["pipe", "pipe", "inherit"],
+        });
+        exited = exitOf(child);
+        return child;
+      };
       const messages = query({
         prompt: text,
-        options: buildQueryOptions(deps, { config, sessionId }),
+        options: {
+          ...buildQueryOptions(deps, { config, sessionId }),
+          spawnClaudeCodeProcess,
+        },
       });
-      return toEngineEvents(messages, sessionId);
+      // close の後、SDK の列は例外も result も出さずに正常に終わる。
+      const close = () => messages.close();
+      if (signal.aborted) {
+        close();
+      } else {
+        signal.addEventListener("abort", close, { once: true });
+      }
+      try {
+        yield* toEngineEvents(messages, sessionId);
+      } finally {
+        signal.removeEventListener("abort", close);
+        // close の後、列が終わっても子 process が残ることがある。中断した実行に限り、
+        // どの出方 (正常終了・throw・呼び出し側の離脱) でも終わるのを待つ。
+        if (signal.aborted && exited !== undefined) {
+          await exited;
+        }
+      }
+    },
+    forget(sessionId) {
+      return deleteSession(sessionId, { dir: deps.cwd });
     },
   };
 }

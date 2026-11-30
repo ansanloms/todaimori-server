@@ -46,10 +46,18 @@ export function setup() {
   // 実行は、入力の本文をそのまま 1 件の文として返す。gate があれば、開くまで実行を止める。
   const gate: { wait?: Promise<void> } = {};
   const engine: Engine = {
-    async *run({ text }) {
-      await gate.wait;
+    async *run({ text, signal }) {
+      // 中断されたら、gate を待たずに列を終える。
+      const aborted = new Promise((resolve) =>
+        signal.addEventListener("abort", resolve, { once: true }),
+      );
+      await Promise.race([gate.wait, aborted]);
+      if (signal.aborted) {
+        return;
+      }
       yield { type: "text", text: `echo: ${text}` };
     },
+    forget: async () => {},
   };
   const conversationStore = createCollection(
     db,

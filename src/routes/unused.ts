@@ -13,5 +13,11 @@ export const unusedDeps: Parameters<typeof createApp>[0] = {
   },
   events: { subscribe: unused, publish: unused },
   scheduling: { set: unused, remove: unused },
-  conversations: { put: unused, input: unused, running: unused },
+  conversations: {
+    put: unused,
+    input: unused,
+    stop: unused,
+    delete: unused,
+    running: unused,
+  },
 };

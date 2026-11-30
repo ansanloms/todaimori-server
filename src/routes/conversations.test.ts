@@ -174,3 +174,66 @@ test("入力を送ると running、message.created、idle の順に流れる", a
   });
   await reader.cancel();
 });
+
+test("POST /conversations/{id}/stop は在る会話に 204 と空の body を返す", async () => {
+  const { app } = setup();
+  await putConversation(app, "chat:1", { config });
+
+  const res = await app.request("/conversations/chat:1/stop", {
+    method: "POST",
+  });
+
+  assert.equal(res.status, 204);
+  assert.equal(await res.text(), "");
+});
+
+test("POST /conversations/{id}/stop は無い会話に 404、不正な ID に 400 を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await app.request("/conversations/chat:1/stop", { method: "POST" }),
+    404,
+    "Not Found",
+    CONVERSATION_NOT_FOUND,
+  );
+  await assertProblem(
+    await app.request("/conversations/-bad/stop", { method: "POST" }),
+    400,
+    "Bad Request",
+    INVALID_ID,
+  );
+});
+
+test("DELETE /conversations/{id} は在る会話に 204 を返し、消した会話は 404 になる", async () => {
+  const { app } = setup();
+  await putConversation(app, "chat:1", { config });
+
+  const res = await app.request("/conversations/chat:1", { method: "DELETE" });
+
+  assert.equal(res.status, 204);
+  assert.equal(await res.text(), "");
+  await assertProblem(
+    await postInput(app, "chat:1", { text: "こんにちは" }),
+    404,
+    "Not Found",
+    CONVERSATION_NOT_FOUND,
+  );
+  assert.equal((await putConversation(app, "chat:1", { config })).status, 201);
+});
+
+test("DELETE /conversations/{id} は無い会話に 404、不正な ID に 400 を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await app.request("/conversations/chat:1", { method: "DELETE" }),
+    404,
+    "Not Found",
+    CONVERSATION_NOT_FOUND,
+  );
+  await assertProblem(
+    await app.request("/conversations/-bad", { method: "DELETE" }),
+    400,
+    "Bad Request",
+    INVALID_ID,
+  );
+});

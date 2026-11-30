@@ -15,6 +15,12 @@ const unusedConversations: Conversations = {
   input: async () => {
     throw new Error("使わない。");
   },
+  stop: async () => {
+    throw new Error("使わない。");
+  },
+  delete: async () => {
+    throw new Error("使わない。");
+  },
   running: async () => [],
 };
 
@@ -54,19 +60,15 @@ test("path は在るがメソッドが違う要求は 404 の Failure を返す"
   );
 });
 
-test("未実装の 6 operation は 501 の Failure を返し、入力の検査は走らない", async () => {
+test("未実装の 4 operation は 501 の Failure を返し、入力の検査は走らない", async () => {
   const { app } = setup();
   const json = { "Content-Type": "application/json" };
 
   for (const [method, path, init] of [
-    ["DELETE", "/conversations/c1", {}],
-    ["POST", "/conversations/c1/stop", {}],
     ["GET", "/approvals", {}],
     ["POST", "/approvals/a1/answer", { headers: json, body: "{" }],
     ["GET", "/questions", {}],
     ["POST", "/questions/q1/answer", { headers: json, body: "{" }],
-    // ID の形が不正でも 400 でなく 501 になる。
-    ["DELETE", "/conversations/-x", {}],
   ] as const) {
     await assertProblem(
       await app.request(path, { method, ...init }),
