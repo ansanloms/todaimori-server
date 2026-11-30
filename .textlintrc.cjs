@@ -1,21 +1,6 @@
-// rules / plugins は node_modules のパッケージ名で解決する。
-//   - "preset-ja-technical-writing" 他 4 つの rule -> npm レジストリのパッケージ (textlint-rule-preset-* 等)
-//   - "@ansanloms/textlint-plugin-yaml-keys"       -> @ansanloms/textlint-plugin-yaml-keys (git 依存)
-// textlint-plugin-yaml-keys は GitHub のタグを git 依存 (package.json の github:ansanloms/<repo>#<tag>) で
-// 参照している。Dependabot は git 依存を更新しないため、バージョン更新は package.json のタグを手で書き換えて
-// `npm install` で lockfile を更新する。redocly-plugins も同様。
-//
 // 個別 rule の options はこのファイルが持つ。各 preset の既定から options を変える rule と、
 // 無効化する rule だけを書く。書いていない rule は preset の既定で動く。
 module.exports = {
-  plugins: {
-    "@ansanloms/textlint-plugin-yaml-keys": {
-      // パスごとに抽出対象の yaml キーを決める。どの要素にも当たらない yaml は抽出しない。
-      // glob は textlint を実行した cwd (docs/api 直下) からの相対パスと照合する。
-      // キーは `*` / `[]` / 階層パス対応。詳細は ansanloms/textlint-plugin-yaml-keys を参照。
-      files: [{ include: ["**"], keys: ["description", "summary"] }],
-    },
-  },
   rules: {
     "preset-ja-technical-writing": {
       "sentence-length": { max: 600 },

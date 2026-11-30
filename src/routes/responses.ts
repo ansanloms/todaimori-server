@@ -2,7 +2,9 @@ import { resolver } from "hono-openapi";
 import type { OpenAPIV3_1 } from "openapi-types";
 import type * as v from "valibot";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
-import { readDoc, refOf } from "../schemas/common.ts";
+import { readFileSync } from "node:fs";
+import * as path from "node:path";
+import { refOf } from "../schemas/common.ts";
 import { responseFailureSchema } from "../schemas/ResponseFailure.ts";
 import { responseGetEventsSchema } from "../schemas/ResponseGetEvents.ts";
 import {
@@ -107,4 +109,7 @@ export const invalidJson = ex(ResponseFailure_invalidJson);
 
 // operation の説明 (md)。
 export const operationDescription = (operationId: string) =>
-  readDoc(`paths/descriptions/${operationId}.md`);
+  readFileSync(
+    path.join(import.meta.dirname, `descriptions/${operationId}.md`),
+    "utf8",
+  );

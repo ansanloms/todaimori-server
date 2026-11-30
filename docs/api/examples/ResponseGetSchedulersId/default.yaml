@@ -1,4 +1,0 @@
-id: discord:morning-brief
-input: 今日の予定を教えてほしい。
-schedule: "0 8 * * *"
-once: false

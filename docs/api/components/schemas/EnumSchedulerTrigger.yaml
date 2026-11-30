@@ -1,6 +1,0 @@
-type: string
-description:
-  $ref: "./descriptions/EnumSchedulerTrigger.md"
-enum:
-  - schedule
-  - manual

@@ -1,11 +1,12 @@
 import { generateSpecs, resolver } from "hono-openapi";
 import type { Hono } from "hono";
 import type { OpenAPIV3_1 } from "openapi-types";
-import { readDoc } from "./schemas/common.ts";
+import { readFileSync } from "node:fs";
+import * as path from "node:path";
 import { responseGetEventsSchema } from "./schemas/ResponseGetEvents.ts";
 import { serverEventSchema } from "./schemas/ServerEvent.ts";
 
-// app の route から OpenAPI の定義を作る。値は docs/api/api.yaml と同じにする。
+// app の route から OpenAPI の定義を作る。
 export async function generateDefinition(app: Hono) {
   // route から辿れない schema (ResponseGetEvents と、その contentSchema の ServerEvent) は、先に解いて渡す。
   let schemas: OpenAPIV3_1.ComponentsObject["schemas"] = {};
@@ -23,7 +24,10 @@ export async function generateDefinition(app: Hono) {
       info: {
         version: "0.0.1",
         title: "todaimori API",
-        description: readDoc("README.md"),
+        description: readFileSync(
+          path.join(import.meta.dirname, "openapi.md"),
+          "utf8",
+        ),
       },
       servers: [
         { url: "https://api.example.org", description: "Production Server" },

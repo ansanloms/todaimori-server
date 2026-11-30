@@ -1,7 +1,0 @@
-type: string
-description:
-  $ref: "./descriptions/EnumApprovalRejectReason.md"
-enum:
-  - declined
-  - expired
-  - cancelled
