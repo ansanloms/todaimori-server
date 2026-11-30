@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: github-pages
-      url: https://ansanloms.github.io/todaimori/api/
+      url: https://ansanloms.github.io/todaimori-server/api/
     permissions:
       pages: write
       id-token: write
