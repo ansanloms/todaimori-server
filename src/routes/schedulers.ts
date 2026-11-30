@@ -5,7 +5,15 @@ import { responseGetSchedulersIdSchema } from "../schemas/ResponseGetSchedulersI
 import { responseGetSchedulersSchema } from "../schemas/ResponseGetSchedulers.ts";
 import { responsePutSchedulersIdSchema } from "../schemas/ResponsePutSchedulersId.ts";
 import { schedulerIdSchema } from "../parameters/SchedulerId.ts";
-import * as E from "./examples.ts";
+import { RequestPutSchedulersId_default } from "../examples/RequestPutSchedulersId.ts";
+import {
+  ResponseFailure_schedulerInvalidBody,
+  ResponseFailure_schedulerInvalidSchedule,
+  ResponseFailure_schedulerNotFound,
+} from "../examples/ResponseFailure.ts";
+import { ResponseGetSchedulers_default } from "../examples/ResponseGetSchedulers.ts";
+import { ResponseGetSchedulersId_default } from "../examples/ResponseGetSchedulersId.ts";
+import { ResponsePutSchedulersId_default } from "../examples/ResponsePutSchedulersId.ts";
 import {
   body,
   empty,
@@ -21,19 +29,19 @@ import { notImplemented } from "./problem.ts";
 
 const notFound = problemResponse(
   "定期実行が存在しない場合。ID の形が不正な場合は、定期実行の有無を調べずに 400 を返す。",
-  { schedulerNotFound: ex(E.ResponseFailure_schedulerNotFound) },
+  { schedulerNotFound: ex(ResponseFailure_schedulerNotFound) },
 );
 
 const getSchedulersResponses = {
   200: json("処理に成功した場合。", responseGetSchedulersSchema, {
-    default: ex(E.ResponseGetSchedulers_default),
+    default: ex(ResponseGetSchedulers_default),
   }),
   500: r500,
 };
 
 const getSchedulersIdResponses = {
   200: json("処理に成功した場合。", responseGetSchedulersIdSchema, {
-    default: ex(E.ResponseGetSchedulersId_default),
+    default: ex(ResponseGetSchedulersId_default),
   }),
   400: problemResponse("ID が不正な場合。", { invalidId }),
   404: notFound,
@@ -42,16 +50,16 @@ const getSchedulersIdResponses = {
 
 const putSchedulersIdResponses = {
   200: json("既にある定義を置き換えた場合。", responsePutSchedulersIdSchema, {
-    replaced: ex(E.ResponsePutSchedulersId_default),
+    replaced: ex(ResponsePutSchedulersId_default),
   }),
   201: json("定義を作成した場合。", responsePutSchedulersIdSchema, {
-    created: ex(E.ResponsePutSchedulersId_default),
+    created: ex(ResponsePutSchedulersId_default),
   }),
   400: problemResponse(
     "ID が不正な場合と、body が JSON として読めない場合と、Content-Type が `application/json` でない場合と、body が不正な場合。",
     {
-      schedulerInvalidSchedule: ex(E.ResponseFailure_schedulerInvalidSchedule),
-      schedulerInvalidBody: ex(E.ResponseFailure_schedulerInvalidBody),
+      schedulerInvalidSchedule: ex(ResponseFailure_schedulerInvalidSchedule),
+      schedulerInvalidBody: ex(ResponseFailure_schedulerInvalidBody),
       invalidId,
       invalidJson,
     },
@@ -113,7 +121,7 @@ export function createSchedulersRoutes(): Hono {
       tags: ["schedulers"],
       description: operationDescription("putSchedulersId"),
       requestBody: body(requestPutSchedulersIdSchema, {
-        default: ex(E.RequestPutSchedulersId_default),
+        default: ex(RequestPutSchedulersId_default),
       }),
       responses: putSchedulersIdResponses,
     }),

@@ -1,6 +1,19 @@
 import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
-import * as E from "./examples.ts";
+import {
+  event_approvalRejected,
+  event_approvalRequested,
+  event_approvalResolved,
+  event_conversationIdle,
+  event_conversationRunning,
+  event_conversationUpdated,
+  event_failure,
+  event_messageCreated,
+  event_questionRejected,
+  event_questionRequested,
+  event_questionResolved,
+  event_schedulerTriggered,
+} from "../examples/ResponseGetEvents.ts";
 import { notImplemented } from "./problem.ts";
 import { operationDescription, r500, sseResponse } from "./responses.ts";
 
@@ -18,18 +31,18 @@ export function createEventsRoutes(): Hono {
       description: operationDescription("getEvents"),
       responses: {
         200: sseResponse("処理に成功した場合。", {
-          conversationRunning: E.event_conversationRunning,
-          messageCreated: E.event_messageCreated,
-          conversationIdle: E.event_conversationIdle,
-          failure: E.event_failure,
-          conversationUpdated: E.event_conversationUpdated,
-          approvalRequested: E.event_approvalRequested,
-          approvalResolved: E.event_approvalResolved,
-          approvalRejected: E.event_approvalRejected,
-          questionRequested: E.event_questionRequested,
-          questionResolved: E.event_questionResolved,
-          questionRejected: E.event_questionRejected,
-          schedulerTriggered: E.event_schedulerTriggered,
+          conversationRunning: event_conversationRunning,
+          messageCreated: event_messageCreated,
+          conversationIdle: event_conversationIdle,
+          failure: event_failure,
+          conversationUpdated: event_conversationUpdated,
+          approvalRequested: event_approvalRequested,
+          approvalResolved: event_approvalResolved,
+          approvalRejected: event_approvalRejected,
+          questionRequested: event_questionRequested,
+          questionResolved: event_questionResolved,
+          questionRejected: event_questionRejected,
+          schedulerTriggered: event_schedulerTriggered,
         }),
         500: r500,
       },

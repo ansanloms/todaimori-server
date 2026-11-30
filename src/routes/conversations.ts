@@ -4,7 +4,20 @@ import { conversationIdSchema } from "../parameters/ConversationId.ts";
 import { requestPostConversationsIdInputsSchema } from "../schemas/RequestPostConversationsIdInputs.ts";
 import { requestPutConversationsIdSchema } from "../schemas/RequestPutConversationsId.ts";
 import { responsePutConversationsIdSchema } from "../schemas/ResponsePutConversationsId.ts";
-import * as E from "./examples.ts";
+import { RequestPostConversationsIdInputs_default } from "../examples/RequestPostConversationsIdInputs.ts";
+import {
+  RequestPutConversationsId_default,
+  RequestPutConversationsId_systemPrompt,
+} from "../examples/RequestPutConversationsId.ts";
+import {
+  ResponseFailure_conversationInvalidConfig,
+  ResponseFailure_conversationInvalidInputText,
+  ResponseFailure_conversationNotFound,
+} from "../examples/ResponseFailure.ts";
+import {
+  ResponsePutConversationsId_default,
+  ResponsePutConversationsId_systemPrompt,
+} from "../examples/ResponsePutConversationsId.ts";
 import {
   body,
   empty,
@@ -18,27 +31,25 @@ import {
 } from "./responses.ts";
 import { notImplemented } from "./problem.ts";
 
-const conversationNotFound = ex(E.ResponseFailure_conversationNotFound);
+const conversationNotFound = ex(ResponseFailure_conversationNotFound);
 
 const putConversationsIdResponses = {
   200: json(
     "会話が既に存在する場合。設定を body の内容で置き換える。",
     responsePutConversationsIdSchema,
     {
-      existing: ex(E.ResponsePutConversationsId_default),
-      existingWithSystemPrompt: ex(E.ResponsePutConversationsId_systemPrompt),
+      existing: ex(ResponsePutConversationsId_default),
+      existingWithSystemPrompt: ex(ResponsePutConversationsId_systemPrompt),
     },
   ),
   201: json("会話を作成した場合。", responsePutConversationsIdSchema, {
-    created: ex(E.ResponsePutConversationsId_default),
+    created: ex(ResponsePutConversationsId_default),
   }),
   400: problemResponse(
     "ID が不正な場合と、body が JSON として読めない場合と、Content-Type が `application/json` でない場合と、設定が不正な場合。",
     {
       invalidId,
-      conversationInvalidConfig: ex(
-        E.ResponseFailure_conversationInvalidConfig,
-      ),
+      conversationInvalidConfig: ex(ResponseFailure_conversationInvalidConfig),
       invalidJson,
     },
   ),
@@ -51,7 +62,7 @@ const postConversationsIdInputsResponses = {
     "ID が不正な場合と、body が JSON として読めない場合と、Content-Type が `application/json` でない場合と、body が不正な場合。",
     {
       conversationInvalidInputText: ex(
-        E.ResponseFailure_conversationInvalidInputText,
+        ResponseFailure_conversationInvalidInputText,
       ),
       invalidId,
       invalidJson,
@@ -79,8 +90,8 @@ export function createConversationsRoutes(): Hono {
       tags: ["conversations"],
       description: operationDescription("putConversationsId"),
       requestBody: body(requestPutConversationsIdSchema, {
-        default: ex(E.RequestPutConversationsId_default),
-        systemPrompt: ex(E.RequestPutConversationsId_systemPrompt),
+        default: ex(RequestPutConversationsId_default),
+        systemPrompt: ex(RequestPutConversationsId_systemPrompt),
       }),
       responses: putConversationsIdResponses,
     }),
@@ -97,7 +108,7 @@ export function createConversationsRoutes(): Hono {
       tags: ["conversations"],
       description: operationDescription("postConversationsIdInputs"),
       requestBody: body(requestPostConversationsIdInputsSchema, {
-        default: ex(E.RequestPostConversationsIdInputs_default),
+        default: ex(RequestPostConversationsIdInputs_default),
       }),
       responses: postConversationsIdInputsResponses,
     }),

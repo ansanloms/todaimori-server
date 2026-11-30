@@ -5,7 +5,11 @@ import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import { readDoc, refOf } from "../schemas/common.ts";
 import { responseFailureSchema } from "../schemas/ResponseFailure.ts";
 import { responseGetEventsSchema } from "../schemas/ResponseGetEvents.ts";
-import * as E from "./examples.ts";
+import {
+  ResponseFailure_default,
+  ResponseFailure_invalidId,
+  ResponseFailure_invalidJson,
+} from "../examples/ResponseFailure.ts";
 
 // route の describeRoute に書く定義の部品。
 // json()・problem()・empty() の戻り値は responses の宣言になる。
@@ -96,10 +100,10 @@ export const sseResponse = (
 
 // 複数の route が使う応答と例。
 export const r500 = problem("処理に失敗した場合。", {
-  processingFailed: ex(E.ResponseFailure_default),
+  processingFailed: ex(ResponseFailure_default),
 });
-export const invalidId = ex(E.ResponseFailure_invalidId);
-export const invalidJson = ex(E.ResponseFailure_invalidJson);
+export const invalidId = ex(ResponseFailure_invalidId);
+export const invalidJson = ex(ResponseFailure_invalidJson);
 
 // operation の説明 (md)。
 export const operationDescription = (operationId: string) =>
