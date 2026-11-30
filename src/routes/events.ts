@@ -5,7 +5,7 @@ import type { Conversations } from "../conversations.ts";
 import type { EventHub } from "../events.ts";
 import type { ServerEvent } from "../schemas.ts";
 import * as E from "./examples.ts";
-import { operationDescription, r500, sseResponse } from "./openapi.ts";
+import { operationDescription, r500, sseResponse } from "./responses.ts";
 
 // イベントを流さない間も、この間隔でコメント行を流す。
 const KEEP_ALIVE_INTERVAL_MS = 15_000;

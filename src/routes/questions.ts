@@ -15,7 +15,7 @@ import {
   operationDescription,
   problem,
   r500,
-} from "./openapi.ts";
+} from "./responses.ts";
 import { notImplemented } from "./validate.ts";
 
 // 未実装。定義に parameter・requestBody・応答を出すためだけに、検査と describeRoute を置く。

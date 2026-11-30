@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import type { Context } from "hono";
-import { empty, json, problem } from "./http/openapi.ts";
+import { empty, json, problem } from "./routes/responses.ts";
 import type { ResponsesOf } from "./response.ts";
 import { responseGetSchedulersSchema } from "./schemas.ts";
 

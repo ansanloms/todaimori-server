@@ -4,12 +4,12 @@ import { HTTPException } from "hono/http-exception";
 import type { Failure, Scheduler } from "./schemas.ts";
 import type { Conversations } from "./conversations.ts";
 import type { EventHub } from "./events.ts";
-import { createApprovalsRoutes } from "./http/approvals.ts";
-import { createConversationsRoutes } from "./http/conversations.ts";
-import { createEventsRoutes } from "./http/events.ts";
-import { PROBLEM_JSON, problem } from "./http/problem.ts";
-import { createQuestionsRoutes } from "./http/questions.ts";
-import { createSchedulersRoutes } from "./http/schedulers.ts";
+import { createApprovalsRoutes } from "./routes/approvals.ts";
+import { createConversationsRoutes } from "./routes/conversations.ts";
+import { createEventsRoutes } from "./routes/events.ts";
+import { PROBLEM_JSON, problem } from "./routes/problem.ts";
+import { createQuestionsRoutes } from "./routes/questions.ts";
+import { createSchedulersRoutes } from "./routes/schedulers.ts";
 import type { Scheduling } from "./scheduling.ts";
 import type { Collection } from "./store/collection.ts";
 

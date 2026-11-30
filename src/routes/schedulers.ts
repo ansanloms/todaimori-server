@@ -24,7 +24,7 @@ import {
   operationDescription,
   problem as problemResponse,
   r500,
-} from "./openapi.ts";
+} from "./responses.ts";
 import { problem } from "./problem.ts";
 import { requireJson, validateBody, validateId } from "./validate.ts";
 

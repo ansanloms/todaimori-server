@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
 import * as yaml from "yaml";
-import { setup } from "./http/testing.ts";
+import { setup } from "./routes/testing.ts";
 import { generateDefinition } from "./openapi.ts";
 
 // 実装から生成した定義を、docs/api の手書きの定義 (npm run generate が束ねる) と突き合わせる。
