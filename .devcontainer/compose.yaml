@@ -3,12 +3,12 @@
 # CLI は host の ssh agent を転送しない。git の commit と push は host で行う。
 # そのため VS Code 向けの customizations は書かない。
 services:
-  dev:
+  app:
     # .node-version の 26 に揃え、patch まで固定する。
     # slim でない image を使う。git・curl・ca-certificates が最初から入っているので Dockerfile が要らない。
     # git は docs/api の github: 指定の依存を npm ci が取るのに使う。curl は container の中から API を確かめるのに使う。
     # glibc の image なので、SDK が platform ごとに持つ binary のうち glibc 向けのものが入る。
-    image: docker.io/node:26.13.1-bookworm
+    image: docker.io/node:26.13.1-trixie
     # 非 root で動かす。
     user: node
     # 中断された子 process を回収する。
@@ -42,4 +42,3 @@ services:
       # container の外から届くようにする。公開は上の ports で host の loopback に限る。
       HOST: 0.0.0.0
     working_dir: /workspace
-    # npm の防御 (min-release-age・ignore-scripts) は repo の .npmrc に既にある。

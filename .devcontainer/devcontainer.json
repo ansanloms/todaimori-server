@@ -1,9 +1,8 @@
 {
   "name": "todaimori-server",
   "dockerComposeFile": "compose.yaml",
-  "service": "dev",
+  "service": "app",
   "workspaceFolder": "/workspace",
   "remoteUser": "node",
-  "initializeCommand": "mkdir -p \"${localWorkspaceFolder}/.devcontainer/data\"",
-  "postCreateCommand": "npm ci && npm --prefix docs/api ci && npm run generate"
+  "postCreateCommand": ".devcontainer/postCreateCommand.sh"
 }
