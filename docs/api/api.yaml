@@ -75,8 +75,6 @@ components:
       $ref: ./components/schemas/ServerEventConversationRunning.yaml
     ServerEventConversationUpdated:
       $ref: ./components/schemas/ServerEventConversationUpdated.yaml
-    ServerEventConversationWaiting:
-      $ref: ./components/schemas/ServerEventConversationWaiting.yaml
     ServerEventFailure:
       $ref: ./components/schemas/ServerEventFailure.yaml
     ServerEventMessageCreated:

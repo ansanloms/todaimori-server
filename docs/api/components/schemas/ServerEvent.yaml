@@ -2,7 +2,6 @@ description:
   $ref: "./descriptions/ServerEvent.md"
 oneOf:
   - $ref: ./ServerEventConversationRunning.yaml
-  - $ref: ./ServerEventConversationWaiting.yaml
   - $ref: ./ServerEventConversationIdle.yaml
   - $ref: ./ServerEventConversationUpdated.yaml
   - $ref: ./ServerEventMessageCreated.yaml
