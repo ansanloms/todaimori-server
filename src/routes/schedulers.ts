@@ -1,12 +1,10 @@
 import { Hono } from "hono";
 import { describeRoute, validator } from "hono-openapi";
-import {
-  requestPutSchedulersIdSchema,
-  responseGetSchedulersIdSchema,
-  responseGetSchedulersSchema,
-  responsePutSchedulersIdSchema,
-  schedulerIdSchema,
-} from "../schemas.ts";
+import { requestPutSchedulersIdSchema } from "../schemas/RequestPutSchedulersId.ts";
+import { responseGetSchedulersIdSchema } from "../schemas/ResponseGetSchedulersId.ts";
+import { responseGetSchedulersSchema } from "../schemas/ResponseGetSchedulers.ts";
+import { responsePutSchedulersIdSchema } from "../schemas/ResponsePutSchedulersId.ts";
+import { schedulerIdSchema } from "../parameters/SchedulerId.ts";
 import * as E from "./examples.ts";
 import {
   body,

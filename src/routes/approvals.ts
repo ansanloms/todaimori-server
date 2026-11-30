@@ -1,10 +1,8 @@
 import { Hono } from "hono";
 import { describeRoute, validator } from "hono-openapi";
-import {
-  approvalIdSchema,
-  requestPostApprovalsIdAnswerSchema,
-  responseGetApprovalsSchema,
-} from "../schemas.ts";
+import { approvalIdSchema } from "../parameters/ApprovalId.ts";
+import { requestPostApprovalsIdAnswerSchema } from "../schemas/RequestPostApprovalsIdAnswer.ts";
+import { responseGetApprovalsSchema } from "../schemas/ResponseGetApprovals.ts";
 import * as E from "./examples.ts";
 import { notImplemented } from "./problem.ts";
 import {

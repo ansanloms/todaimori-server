@@ -1,13 +1,10 @@
 import { resolver } from "hono-openapi";
 import type { OpenAPIV3_1 } from "openapi-types";
 import type * as v from "valibot";
-import type { ServerEvent } from "../schemas.ts";
-import {
-  readDoc,
-  refOf,
-  responseFailureSchema,
-  responseGetEventsSchema,
-} from "../schemas.ts";
+import type { ServerEvent } from "../schemas/ServerEvent.ts";
+import { readDoc, refOf } from "../schemas/common.ts";
+import { responseFailureSchema } from "../schemas/ResponseFailure.ts";
+import { responseGetEventsSchema } from "../schemas/ResponseGetEvents.ts";
 import * as E from "./examples.ts";
 
 // route の describeRoute に書く定義の部品。

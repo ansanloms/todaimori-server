@@ -1,7 +1,7 @@
 import { STATUS_CODES } from "node:http";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
-import type { Failure } from "../schemas.ts";
+import type { Failure } from "../schemas/Failure.ts";
 
 export const PROBLEM_JSON = { "Content-Type": "application/problem+json" };
 

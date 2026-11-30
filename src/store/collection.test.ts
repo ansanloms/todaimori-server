@@ -4,8 +4,8 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { Scheduler } from "../schemas.ts";
-import { schedulerSchema } from "../schemas.ts";
+import type { Scheduler } from "../schemas/Scheduler.ts";
+import { schedulerSchema } from "../schemas/Scheduler.ts";
 import { createCollection } from "./collection.ts";
 import { openDatabase } from "./database.ts";
 

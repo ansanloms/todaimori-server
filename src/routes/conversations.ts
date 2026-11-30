@@ -1,11 +1,9 @@
 import { Hono } from "hono";
 import { describeRoute, validator } from "hono-openapi";
-import {
-  conversationIdSchema,
-  requestPostConversationsIdInputsSchema,
-  requestPutConversationsIdSchema,
-  responsePutConversationsIdSchema,
-} from "../schemas.ts";
+import { conversationIdSchema } from "../parameters/ConversationId.ts";
+import { requestPostConversationsIdInputsSchema } from "../schemas/RequestPostConversationsIdInputs.ts";
+import { requestPutConversationsIdSchema } from "../schemas/RequestPutConversationsId.ts";
+import { responsePutConversationsIdSchema } from "../schemas/ResponsePutConversationsId.ts";
 import * as E from "./examples.ts";
 import {
   body,

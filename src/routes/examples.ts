@@ -1,37 +1,48 @@
 // docs/api/examples の例を TypeScript に写したもの。型は schema から付く。
 import type * as v from "valibot";
-import type * as S from "../schemas.ts";
-import type { ServerEvent } from "../schemas.ts";
+import type { requestPostApprovalsIdAnswerSchema } from "../schemas/RequestPostApprovalsIdAnswer.ts";
+import type { requestPostConversationsIdInputsSchema } from "../schemas/RequestPostConversationsIdInputs.ts";
+import type { requestPostQuestionsIdAnswerSchema } from "../schemas/RequestPostQuestionsIdAnswer.ts";
+import type { requestPutConversationsIdSchema } from "../schemas/RequestPutConversationsId.ts";
+import type { requestPutSchedulersIdSchema } from "../schemas/RequestPutSchedulersId.ts";
+import type { responseFailureSchema } from "../schemas/ResponseFailure.ts";
+import type { responseGetApprovalsSchema } from "../schemas/ResponseGetApprovals.ts";
+import type { responseGetQuestionsSchema } from "../schemas/ResponseGetQuestions.ts";
+import type { responseGetSchedulersIdSchema } from "../schemas/ResponseGetSchedulersId.ts";
+import type { responseGetSchedulersSchema } from "../schemas/ResponseGetSchedulers.ts";
+import type { responsePutConversationsIdSchema } from "../schemas/ResponsePutConversationsId.ts";
+import type { responsePutSchedulersIdSchema } from "../schemas/ResponsePutSchedulersId.ts";
+import type { ServerEvent } from "../schemas/ServerEvent.ts";
 
 export const RequestPostApprovalsIdAnswer_allow = {
   answer: "allow",
-} satisfies v.InferInput<typeof S.requestPostApprovalsIdAnswerSchema>;
+} satisfies v.InferInput<typeof requestPostApprovalsIdAnswerSchema>;
 
 export const RequestPostApprovalsIdAnswer_allowAlways = {
   answer: "allowAlways",
-} satisfies v.InferInput<typeof S.requestPostApprovalsIdAnswerSchema>;
+} satisfies v.InferInput<typeof requestPostApprovalsIdAnswerSchema>;
 
 export const RequestPostApprovalsIdAnswer_deny = {
   answer: "deny",
-} satisfies v.InferInput<typeof S.requestPostApprovalsIdAnswerSchema>;
+} satisfies v.InferInput<typeof requestPostApprovalsIdAnswerSchema>;
 
 export const RequestPostApprovalsIdAnswer_denyWithComment = {
   answer: "deny",
   comment: "dist は消さずに、ビルドだけ実行してくれ。",
-} satisfies v.InferInput<typeof S.requestPostApprovalsIdAnswerSchema>;
+} satisfies v.InferInput<typeof requestPostApprovalsIdAnswerSchema>;
 
 export const RequestPostConversationsIdInputs_default = {
   text: "宿まであと何 km か教えてほしい。",
-} satisfies v.InferInput<typeof S.requestPostConversationsIdInputsSchema>;
+} satisfies v.InferInput<typeof requestPostConversationsIdInputsSchema>;
 
 export const RequestPostQuestionsIdAnswer_decline = {
   answer: "decline",
-} satisfies v.InferInput<typeof S.requestPostQuestionsIdAnswerSchema>;
+} satisfies v.InferInput<typeof requestPostQuestionsIdAnswerSchema>;
 
 export const RequestPostQuestionsIdAnswer_declineWithComment = {
   answer: "decline",
   comment: "宿は後で決めるので、先に経路だけ決めてくれ。",
-} satisfies v.InferInput<typeof S.requestPostQuestionsIdAnswerSchema>;
+} satisfies v.InferInput<typeof requestPostQuestionsIdAnswerSchema>;
 
 export const RequestPostQuestionsIdAnswer_reply = {
   answer: "reply",
@@ -43,7 +54,7 @@ export const RequestPostQuestionsIdAnswer_reply = {
       labels: ["朝食"],
     },
   ],
-} satisfies v.InferInput<typeof S.requestPostQuestionsIdAnswerSchema>;
+} satisfies v.InferInput<typeof requestPostQuestionsIdAnswerSchema>;
 
 export const RequestPostQuestionsIdAnswer_replyMultiSelect = {
   answer: "reply",
@@ -55,7 +66,7 @@ export const RequestPostQuestionsIdAnswer_replyMultiSelect = {
       labels: ["朝食", "夕食"],
     },
   ],
-} satisfies v.InferInput<typeof S.requestPostQuestionsIdAnswerSchema>;
+} satisfies v.InferInput<typeof requestPostQuestionsIdAnswerSchema>;
 
 export const RequestPostQuestionsIdAnswer_replyText = {
   answer: "reply",
@@ -68,14 +79,14 @@ export const RequestPostQuestionsIdAnswer_replyText = {
       text: "朝は軽いものにしてくれ。",
     },
   ],
-} satisfies v.InferInput<typeof S.requestPostQuestionsIdAnswerSchema>;
+} satisfies v.InferInput<typeof requestPostQuestionsIdAnswerSchema>;
 
 export const RequestPutConversationsId_default = {
   config: {
     model: "opus",
     effort: "high",
   },
-} satisfies v.InferInput<typeof S.requestPutConversationsIdSchema>;
+} satisfies v.InferInput<typeof requestPutConversationsIdSchema>;
 
 export const RequestPutConversationsId_systemPrompt = {
   config: {
@@ -83,27 +94,27 @@ export const RequestPutConversationsId_systemPrompt = {
     effort: "high",
     systemPrompt: "回答は日本語で、結論から先に書く。",
   },
-} satisfies v.InferInput<typeof S.requestPutConversationsIdSchema>;
+} satisfies v.InferInput<typeof requestPutConversationsIdSchema>;
 
 export const RequestPutSchedulersId_default = {
   input: "今日の予定を教えてほしい。",
   schedule: "0 8 * * *",
   once: false,
-} satisfies v.InferInput<typeof S.requestPutSchedulersIdSchema>;
+} satisfies v.InferInput<typeof requestPutSchedulersIdSchema>;
 
 export const ResponseFailure_approvalCommentNotAllowed = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "comment は answer が deny のときだけ付けられる。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_approvalInvalidAnswer = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "answer は allow・allowAlways・deny のいずれかで指定する。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_approvalNotFound = {
   type: "about:blank",
@@ -111,41 +122,41 @@ export const ResponseFailure_approvalNotFound = {
   status: 404,
   detail:
     "指定した承認が存在しない。答えが出た承認、期限が過ぎた承認、打ち切られた承認は消える。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_approvalRulesMissing = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "この承認は規則を持たないので、allowAlways では答えられない。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_conversationInvalidConfig = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "config に受け付けられない値または項目がある。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_conversationInvalidInputText = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "text は 1 文字以上の空白以外の文字を含む文字列で指定する。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_conversationNotFound = {
   type: "about:blank",
   title: "Not Found",
   status: 404,
   detail: "指定した会話が存在しない。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_default = {
   type: "about:blank",
   title: "Internal Server Error",
   status: 500,
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_invalidId = {
   type: "about:blank",
@@ -153,48 +164,48 @@ export const ResponseFailure_invalidId = {
   status: 400,
   detail:
     "id は英数字で始まり、英数字と . _ : - だけを含む 128 文字以内の文字列で指定する。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_invalidJson = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_questionAnswersCountMismatch = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "answers の個数が questions と違う。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_questionAnswersMissing = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "reply には answers を付ける。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_questionAnswersNotAllowed = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "answers は answer が reply のときだけ付けられる。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_questionCommentNotAllowed = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "comment は answer が decline のときだけ付けられる。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_questionLabelUnknown = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "選んだ label が、その質問の options に無い。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_questionNotFound = {
   type: "about:blank",
@@ -202,7 +213,7 @@ export const ResponseFailure_questionNotFound = {
   status: 404,
   detail:
     "指定した質問が存在しない。答えが出た質問、期限が過ぎた質問、打ち切られた質問は消える。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_questionSelectionInvalid = {
   type: "about:blank",
@@ -210,28 +221,28 @@ export const ResponseFailure_questionSelectionInvalid = {
   status: 400,
   detail:
     "multiSelect が false の質問には、labels を 1 つだけか text だけを指定する。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_schedulerInvalidBody = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "body が定義に合わない。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_schedulerInvalidSchedule = {
   type: "about:blank",
   title: "Bad Request",
   status: 400,
   detail: "schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseFailure_schedulerNotFound = {
   type: "about:blank",
   title: "Not Found",
   status: 404,
   detail: "指定した定期実行が存在しない。",
-} satisfies v.InferOutput<typeof S.responseFailureSchema>;
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 
 export const ResponseGetApprovals_default = [
   {
@@ -268,7 +279,7 @@ export const ResponseGetApprovals_default = [
     requestedAt: "2026-11-26T09:01:00Z",
     expiresAt: "2026-11-26T09:11:00Z",
   },
-] satisfies v.InferOutput<typeof S.responseGetApprovalsSchema>;
+] satisfies v.InferOutput<typeof responseGetApprovalsSchema>;
 
 export const event_approvalRejected = {
   type: "approval.rejected",
@@ -611,7 +622,7 @@ export const ResponseGetQuestions_default = [
     requestedAt: "2026-11-27T09:00:00Z",
     expiresAt: "2026-11-27T09:10:00Z",
   },
-] satisfies v.InferOutput<typeof S.responseGetQuestionsSchema>;
+] satisfies v.InferOutput<typeof responseGetQuestionsSchema>;
 
 export const ResponseGetSchedulers_default = [
   {
@@ -626,14 +637,14 @@ export const ResponseGetSchedulers_default = [
     schedule: "30 4 * * *",
     once: false,
   },
-] satisfies v.InferOutput<typeof S.responseGetSchedulersSchema>;
+] satisfies v.InferOutput<typeof responseGetSchedulersSchema>;
 
 export const ResponseGetSchedulersId_default = {
   id: "discord:morning-brief",
   input: "今日の予定を教えてほしい。",
   schedule: "0 8 * * *",
   once: false,
-} satisfies v.InferOutput<typeof S.responseGetSchedulersIdSchema>;
+} satisfies v.InferOutput<typeof responseGetSchedulersIdSchema>;
 
 export const ResponsePutConversationsId_default = {
   id: "c-0001",
@@ -641,7 +652,7 @@ export const ResponsePutConversationsId_default = {
     model: "opus",
     effort: "high",
   },
-} satisfies v.InferOutput<typeof S.responsePutConversationsIdSchema>;
+} satisfies v.InferOutput<typeof responsePutConversationsIdSchema>;
 
 export const ResponsePutConversationsId_systemPrompt = {
   id: "c-0001",
@@ -650,11 +661,11 @@ export const ResponsePutConversationsId_systemPrompt = {
     effort: "high",
     systemPrompt: "回答は日本語で、結論から先に書く。",
   },
-} satisfies v.InferOutput<typeof S.responsePutConversationsIdSchema>;
+} satisfies v.InferOutput<typeof responsePutConversationsIdSchema>;
 
 export const ResponsePutSchedulersId_default = {
   id: "discord:morning-brief",
   input: "今日の予定を教えてほしい。",
   schedule: "0 8 * * *",
   once: false,
-} satisfies v.InferOutput<typeof S.responsePutSchedulersIdSchema>;
+} satisfies v.InferOutput<typeof responsePutSchedulersIdSchema>;

@@ -2,12 +2,10 @@ import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 import type { Engine } from "./engine.ts";
 import type { EventHub } from "./events.ts";
-import type {
-  Conversation,
-  ConversationConfig,
-  ServerEvent,
-} from "./schemas.ts";
-import { conversationConfigSchema } from "./schemas.ts";
+import type { Conversation } from "./schemas/Conversation.ts";
+import type { ConversationConfig } from "./schemas/ConversationConfig.ts";
+import type { ServerEvent } from "./schemas/ServerEvent.ts";
+import { conversationConfigSchema } from "./schemas/ConversationConfig.ts";
 import type { Collection } from "./store/collection.ts";
 
 // 保存する記録。sessionId は API に出さない。

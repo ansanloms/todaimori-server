@@ -1,10 +1,8 @@
 import { Hono } from "hono";
 import { describeRoute, validator } from "hono-openapi";
-import {
-  questionIdSchema,
-  requestPostQuestionsIdAnswerSchema,
-  responseGetQuestionsSchema,
-} from "../schemas.ts";
+import { questionIdSchema } from "../parameters/QuestionId.ts";
+import { requestPostQuestionsIdAnswerSchema } from "../schemas/RequestPostQuestionsIdAnswer.ts";
+import { responseGetQuestionsSchema } from "../schemas/ResponseGetQuestions.ts";
 import * as E from "./examples.ts";
 import { notImplemented } from "./problem.ts";
 import {

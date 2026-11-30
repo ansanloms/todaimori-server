@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { buildQueryOptions, toEngineEvents } from "./engine.ts";
 import type { EngineEvent } from "./engine.ts";
-import type { ConversationConfig } from "./schemas.ts";
+import type { ConversationConfig } from "./schemas/ConversationConfig.ts";
 
 // SDK の message のうち、写しが読む項目だけを持つ偽物を作る。
 function fake(message: object): SDKMessage {

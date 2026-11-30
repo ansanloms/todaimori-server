@@ -1,11 +1,9 @@
 import { generateSpecs, resolver } from "hono-openapi";
 import type { Hono } from "hono";
 import type { OpenAPIV3_1 } from "openapi-types";
-import {
-  readDoc,
-  responseGetEventsSchema,
-  serverEventSchema,
-} from "./schemas.ts";
+import { readDoc } from "./schemas/common.ts";
+import { responseGetEventsSchema } from "./schemas/ResponseGetEvents.ts";
+import { serverEventSchema } from "./schemas/ServerEvent.ts";
 
 // app の route から OpenAPI の定義を作る。値は docs/api/api.yaml と同じにする。
 export async function generateDefinition(app: Hono) {
