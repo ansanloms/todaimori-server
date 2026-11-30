@@ -45,6 +45,20 @@ test("put は作成と置き換えで created が変わり、get と list で読
   ]);
 });
 
+test("list は登録の順によらず ID の昇順で返す", async () => {
+  const db = openDatabase(":memory:");
+  const schedulers = createCollection(db, "schedulers", schedulerSchema);
+  const ids = ["b", "a:1", "B", "a", "a.1"];
+  for (const id of ids) {
+    await schedulers.put(id, { ...morning, id });
+  }
+
+  assert.deepEqual(
+    (await schedulers.list()).map((scheduler) => scheduler.id),
+    [...ids].sort(),
+  );
+});
+
 test("delete は在れば true、無ければ false を返す", async () => {
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);

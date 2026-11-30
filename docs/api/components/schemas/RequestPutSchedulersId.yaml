@@ -14,7 +14,8 @@ properties:
   schedule:
     type: string
     minLength: 1
-    description: 知らせを流す時刻。cron の書式 (分・時・日・月・曜日の 5 欄) で書く。時刻は server の時間帯で解釈する。
+    pattern: '^(?:(?:\*|\d+-\d+)(?:/\d+)?|\d+)(?:,(?:(?:\*|\d+-\d+)(?:/\d+)?|\d+))*(?: +(?:(?:\*|\d+-\d+)(?:/\d+)?|\d+)(?:,(?:(?:\*|\d+-\d+)(?:/\d+)?|\d+))*){4}$'
+    description: 知らせを流す時刻。cron の書式 (分・時・日・月・曜日の 5 欄) で書く。時刻は server の時間帯で解釈する。書式と時間帯の詳細は schema の説明に従う。値が範囲外の式と、決して来ない式 (`0 0 31 2 *` など) は server が 400 で弾く。
   once:
     type: boolean
     default: false
