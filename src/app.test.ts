@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { HTTPException } from "hono/http-exception";
 import { createApp } from "./app.ts";
+import { createEventHub } from "./events.ts";
+import type { EventHub } from "./events.ts";
 import type { Scheduler } from "./generated/types/index.ts";
 import { schedulerSchema } from "./generated/valibot/index.ts";
 import { createCollection } from "./store/collection.ts";
@@ -18,7 +20,26 @@ const scheduler: Scheduler = {
 function setup() {
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
-  return { app: createApp({ schedulers }), schedulers };
+  const hub = createEventHub();
+  // 今生きている購読の数を読めるように、hub を包む。
+  let subscriptions = 0;
+  const events: EventHub = {
+    ...hub,
+    subscribe: (listener) => {
+      const unsubscribe = hub.subscribe(listener);
+      subscriptions += 1;
+      return () => {
+        subscriptions -= 1;
+        unsubscribe();
+      };
+    },
+  };
+  return {
+    app: createApp({ schedulers, events }),
+    schedulers,
+    events,
+    subscriptions: () => subscriptions,
+  };
 }
 
 function put(app: ReturnType<typeof createApp>, id: string, body: unknown) {
@@ -217,7 +238,7 @@ test("GET /schedulers は store が例外を投げると 500 の Failure を返�
     put: async () => ({ created: true }),
     delete: async () => false,
   };
-  const app = createApp({ schedulers });
+  const app = createApp({ schedulers, events: createEventHub() });
 
   const logged = mock.method(console, "error", () => {});
   let res: Response;
@@ -242,7 +263,7 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
     put: async () => ({ created: true }),
     delete: async () => false,
   };
-  const app = createApp({ schedulers });
+  const app = createApp({ schedulers, events: createEventHub() });
 
   const logged = mock.method(console, "error", () => {});
   let res: Response;
@@ -255,4 +276,177 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
   assert.equal(logged.mock.callCount(), 1);
   assert.equal(logged.mock.calls[0].arguments[0], thrown);
   await assertProblem(res, 503, "Service Unavailable");
+});
+
+// SSE の body から、空行 (\n\n) で終わる 1 件分のチャンクまで読む。
+async function readEvent(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  decoder = new TextDecoder(),
+): Promise<string> {
+  let text = "";
+  while (!text.endsWith("\n\n")) {
+    const { done, value } = await reader.read();
+    assert.equal(done, false);
+    text += decoder.decode(value, { stream: true });
+  }
+  return text;
+}
+
+async function connect(app: ReturnType<typeof createApp>) {
+  const res = await app.request("/events");
+  assert.ok(res.body);
+  return { res, reader: res.body.getReader() };
+}
+
+function trigger(app: ReturnType<typeof createApp>, id: string) {
+  return app.request(`/schedulers/${id}/trigger`, { method: "POST" });
+}
+
+const TRIGGERED = `data: ${JSON.stringify({
+  type: "scheduler.triggered",
+  scheduler,
+  trigger: "manual",
+})}\n\n`;
+
+test("GET /events は 200 と text/event-stream を返す", async () => {
+  const { app } = setup();
+  const { res, reader } = await connect(app);
+
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /^text\/event-stream/);
+
+  await reader.cancel();
+});
+
+test("手での発火は繋がっている client に data だけの行で届く", async () => {
+  const { app, schedulers } = setup();
+  await schedulers.put(scheduler.id, scheduler);
+  const { reader } = await connect(app);
+
+  const received = readEvent(reader);
+  const res = await trigger(app, scheduler.id);
+  assert.equal(res.status, 202);
+  const text = await received;
+
+  assert.equal(text, TRIGGERED);
+  assert.doesNotMatch(text, /^(event|id|retry):/m);
+
+  await reader.cancel();
+});
+
+test("手での発火は繋がっている全 client に届く", async () => {
+  const { app, schedulers } = setup();
+  await schedulers.put(scheduler.id, scheduler);
+  const a = await connect(app);
+  const b = await connect(app);
+
+  const receivedA = readEvent(a.reader);
+  const receivedB = readEvent(b.reader);
+  assert.equal((await trigger(app, scheduler.id)).status, 202);
+
+  assert.equal(await receivedA, TRIGGERED);
+  assert.equal(await receivedB, TRIGGERED);
+
+  await a.reader.cancel();
+  await b.reader.cancel();
+});
+
+test("誰も繋がっていなくても手での発火は 202 を返す", async () => {
+  const { app, schedulers } = setup();
+  await schedulers.put(scheduler.id, scheduler);
+
+  const res = await trigger(app, scheduler.id);
+
+  assert.equal(res.status, 202);
+  assert.equal(await res.text(), "");
+});
+
+test("once が true の定義は手での発火の後も残る", async () => {
+  const { app, schedulers } = setup();
+  const once: Scheduler = { ...scheduler, once: true };
+  await schedulers.put(once.id, once);
+
+  assert.equal((await trigger(app, once.id)).status, 202);
+
+  assert.deepEqual(await schedulers.get(once.id), once);
+});
+
+test("手での発火は、定義が無ければ 404、ID が不正なら 400 を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await trigger(app, "missing"),
+    404,
+    "Not Found",
+    NOT_FOUND,
+  );
+  await assertProblem(
+    await trigger(app, "_invalid"),
+    400,
+    "Bad Request",
+    INVALID_ID,
+  );
+});
+
+test("HEAD /events は 200 と text/event-stream を返し、購読も timer も残さない", async (t) => {
+  const setIntervalMock = t.mock.method(globalThis, "setInterval");
+  const { app, subscriptions } = setup();
+
+  const res = await app.request("/events", { method: "HEAD" });
+
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /^text\/event-stream/);
+  assert.equal(await res.text(), "");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(subscriptions(), 0);
+  assert.equal(setIntervalMock.mock.callCount(), 0);
+});
+
+test("15 秒経つと keep-alive のコメント行が届く", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { app } = setup();
+  const { reader } = await connect(app);
+
+  const received = readEvent(reader);
+  t.mock.timers.tick(15000);
+
+  assert.equal(await received, ": keep-alive\n\n");
+
+  await reader.cancel();
+});
+
+test("切断すると keep-alive の timer を止める", async (t) => {
+  const clearIntervalMock = t.mock.method(globalThis, "clearInterval");
+  const { app } = setup();
+  const { reader } = await connect(app);
+  assert.equal(clearIntervalMock.mock.callCount(), 0);
+
+  await reader.cancel();
+  // onAbort の処理が回るのを待つ。
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(clearIntervalMock.mock.callCount(), 1);
+});
+
+test("切断すると購読が外れ、残った接続には発火が届く", async () => {
+  const { app, schedulers, subscriptions } = setup();
+  await schedulers.put(scheduler.id, scheduler);
+  const a = await connect(app);
+  const b = await connect(app);
+  assert.equal(subscriptions(), 2);
+
+  await a.reader.cancel();
+  // onAbort の処理が回るのを待つ。
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(subscriptions(), 1);
+
+  const receivedB = readEvent(b.reader);
+  assert.equal((await trigger(app, scheduler.id)).status, 202);
+  assert.equal(await receivedB, TRIGGERED);
+  // 切断した側の reader は閉じている。
+  assert.deepEqual(await a.reader.read(), { done: true, value: undefined });
+
+  await b.reader.cancel();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(subscriptions(), 0);
 });
