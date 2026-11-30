@@ -76,12 +76,6 @@ export function createScheduling(deps: {
       console.error(`${scheduler.id}: schedule を解釈できない。`, err);
       return;
     }
-    if (job.nextRun() === null) {
-      // 決して来ない式。定義は消さない。
-      job.stop();
-      console.error(`${scheduler.id}: schedule に発火する時刻が無い。`);
-      return;
-    }
     jobs.set(scheduler.id, { job, scheduler });
   }
 

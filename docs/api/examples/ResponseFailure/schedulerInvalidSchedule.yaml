@@ -1,4 +1,4 @@
 type: about:blank
 title: Bad Request
 status: 400
-detail: schedule は cron の書式 (分・時・日・月・曜日の 5 欄。数値・*・範囲・列挙・ステップだけ) で、発火する時刻のある式を指定する。
+detail: schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。

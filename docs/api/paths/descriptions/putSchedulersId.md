@@ -8,4 +8,4 @@ ID がどの client のものかを server は解釈しない。複数の client
 
 `once` が `true` の定義は、時刻が来た時点で消える。誰も繋がっておらず知らせを捨てた場合も消える。server は知らせが届いたかどうかを確かめない。手での発火 (`POST /schedulers/{id}/trigger`) では消えない。
 
-server が受け付けない値や未知の項目は 400 で弾く。`schedule` の書式が誤っている場合も 400 を返す。書式は `Scheduler` の説明に従う。
+server が受け付けない値や未知の項目は 400 で弾く。`schedule` の書式が誤っている場合も 400 を返す。

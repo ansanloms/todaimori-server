@@ -139,7 +139,7 @@ test("start は保存済みの定義を読んで発火させる", async (t) => {
   assert.equal(received.length, 1);
 });
 
-test("書式を絞る前の式 (0 8 * * MON) も start の後にその時刻で発火する", async (t) => {
+test("曜日の名前を使った式 (0 8 * * MON) も発火する", async (t) => {
   // 2026-01-05 は月曜日。
   const { schedulers, received, scheduling } = setup(
     t,
@@ -156,7 +156,7 @@ test("書式を絞る前の式 (0 8 * * MON) も start の後にその時刻で�
   ]);
 });
 
-test("解釈できない式と決して来ない式は、記録して飛ばし、他の定義は発火する", async (t) => {
+test("解釈できない式は記録して飛ばし、決して来ない式は発火せず、他の定義は発火する", async (t) => {
   const { schedulers, received, scheduling } = setup(
     t,
     new Date(2026, 0, 1, 7, 59),
@@ -177,7 +177,7 @@ test("解釈できない式と決して来ない式は、記録して飛ばし�
     logged.mock.restore();
   }
 
-  assert.equal(logged.mock.callCount(), 2);
+  assert.equal(logged.mock.callCount(), 1);
   assert.deepEqual(
     received.map(
       (event) => event.type === "scheduler.triggered" && event.scheduler.id,

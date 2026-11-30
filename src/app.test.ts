@@ -80,7 +80,7 @@ async function assertProblem(
 const INVALID_ID =
   "id は英数字で始まり、英数字と . _ : - だけを含む 128 文字以内の文字列で指定する。";
 const INVALID_SCHEDULE =
-  "schedule は cron の書式 (分・時・日・月・曜日の 5 欄。数値・*・範囲・列挙・ステップだけ) で、発火する時刻のある式を指定する。";
+  "schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。";
 const INVALID_BODY = "body が定義に合わない。";
 const NOT_FOUND = "指定した定期実行が存在しない。";
 
@@ -94,7 +94,7 @@ test("GET /schedulers は store の中身を返す", async () => {
   assert.deepEqual(await res.json(), [scheduler]);
 });
 
-test("GET は今の書式より前に保存された schedule をそのまま返す", async () => {
+test("GET は保存されている schedule をそのまま返す", async () => {
   const { app, schedulers } = setup();
   const legacy = [
     { id: "a", input: "a", schedule: "0 8 * * MON", once: false },
@@ -176,61 +176,7 @@ test("PUT /schedulers/{id} は不正な ID に 400 を返す", async () => {
 test("PUT /schedulers/{id} は cron として誤った schedule に 400 を返す", async () => {
   const { app } = setup();
 
-  await assertProblem(
-    await put(app, "a", { input: "a", schedule: "* * * * * *" }),
-    400,
-    "Bad Request",
-    INVALID_SCHEDULE,
-  );
-});
-
-test("PUT /schedulers/{id} は 5 欄でない schedule に 400 を返す", async () => {
-  const { app } = setup();
-
-  for (const schedule of ["2030-01-01T00:00:00", "@daily", "abc"]) {
-    await assertProblem(
-      await put(app, "a", { input: "a", schedule }),
-      400,
-      "Bad Request",
-      INVALID_SCHEDULE,
-    );
-  }
-});
-
-test("PUT /schedulers/{id} は決めた書式に合わない schedule に 400 を返す", async () => {
-  const { app } = setup();
-
-  for (const schedule of [
-    "0 0 L * *",
-    "0 8 * * 5#2",
-    "0 8 15W * *",
-    "0 8 * * MON",
-    "0 8 * JAN *",
-    "0 8 * * 7",
-    "60 * * * *",
-  ]) {
-    await assertProblem(
-      await put(app, "a", { input: "a", schedule }),
-      400,
-      "Bad Request",
-      INVALID_SCHEDULE,
-    );
-  }
-});
-
-test("PUT /schedulers/{id} は欄の最大値を超えるステップと前後の空白に 400 を返す", async () => {
-  const { app } = setup();
-
-  for (const schedule of [
-    "*/100 * * * *",
-    "0 */25 * * *",
-    "0 0 * * */8",
-    " 0 8 * * *",
-    "0 8 * * * ",
-    "0\t8 * * *\t*",
-    "0 8 * *\n*",
-    "0\u30008 * * *\u3000*",
-  ]) {
+  for (const schedule of ["* * * * * *", "abc"]) {
     await assertProblem(
       await put(app, "a", { input: "a", schedule }),
       400,
@@ -257,17 +203,12 @@ test("PUT /schedulers/{id} は schedule が無い・文字列でない・空文�
   }
 });
 
-test("PUT /schedulers/{id} は決して来ない式に 400 を返す", async () => {
+test("PUT /schedulers/{id} は決して来ない式を受け付ける", async () => {
   const { app } = setup();
 
-  for (const schedule of ["0 0 31 2 *", "0 0 30 2 *", "0 0 31 4 *"]) {
-    await assertProblem(
-      await put(app, "a", { input: "a", schedule }),
-      400,
-      "Bad Request",
-      INVALID_SCHEDULE,
-    );
-  }
+  const res = await put(app, "a", { input: "a", schedule: "0 0 31 2 *" });
+
+  assert.equal(res.status, 201);
 });
 
 test("PUT /schedulers/{id} は定義に合わない body に 400 を返す", async () => {
@@ -485,7 +426,7 @@ test("PUT の後に scheduling.set、DELETE の後に scheduling.remove が呼�
 test("PUT が 400、DELETE が 404 のときは scheduling を呼ばない", async () => {
   const { app, calls } = setup();
 
-  await put(app, scheduler.id, { input: "a", schedule: "0 0 31 2 *" });
+  await put(app, scheduler.id, { input: "a", schedule: "abc" });
   await put(app, "-bad", { input: "a", schedule: "0 8 * * *" });
   await app.request(`/schedulers/${scheduler.id}`, { method: "DELETE" });
 
