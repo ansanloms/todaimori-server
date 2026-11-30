@@ -16,14 +16,14 @@
     "fix:textlint": "textlint . --fix",
     "fix:oxfmt": "oxfmt",
     "build": "run-s build:bundle build:docs",
-    "build:bundle": "redocly bundle ./api.yaml --config ./redocly.yaml --ext yaml --output ./dist/api.yaml",
+    "build:bundle": "redocly bundle ./api.yaml --config ./redocly.yaml --ext yaml --skip-decorator ansanloms/mermaid-svg --output ./dist/api.yaml",
     "build:docs": "redocly build-docs ./api.yaml --config ./redocly.yaml --inlineBundle --output ./dist/index.html",
     "sort": "node ./bin/sort.ts",
     "start": "vite preview --port 4000",
     "dev": "vite"
   },
   "devDependencies": {
-    "@ansanloms/redocly-plugins": "github:ansanloms/redocly-plugins#0.4.0",
+    "@ansanloms/redocly-plugins": "github:ansanloms/redocly-plugins#0.5.1",
     "@ansanloms/textlint-plugin-yaml-keys": "github:ansanloms/textlint-plugin-yaml-keys#0.3.0",
     "@proofdict/textlint-rule-proofdict": "3.1.2",
     "@redocly/cli": "2.80.0",
