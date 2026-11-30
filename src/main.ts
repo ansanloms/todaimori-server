@@ -21,7 +21,10 @@ mkdirSync(dataDir, { recursive: true });
 const workspaceDir = resolve(
   process.env.TODAIMORI_WORKSPACE_DIR || join(dataDir, "workspace"),
 );
-const configDir = resolve(dataDir, "claude");
+// 資格情報の置き場を、データ用ディレクトリ (既定は cwd 相対) から切り離して 1 か所に置けるようにする。
+const configDir = resolve(
+  process.env.TODAIMORI_CLAUDE_CONFIG_DIR || join(dataDir, "claude"),
+);
 mkdirSync(workspaceDir, { recursive: true });
 mkdirSync(configDir, { recursive: true });
 
