@@ -3,6 +3,7 @@ import { describeRoute } from "hono-openapi";
 import type { Conversations } from "../conversations.ts";
 import type { ResponsesOf } from "../response.ts";
 import { approvalIdSchema } from "../parameters/ApprovalId.ts";
+import { pageSchema } from "../parameters/Page.ts";
 import { requestPostApprovalsIdAnswerSchema } from "../schemas/RequestPostApprovalsIdAnswer.ts";
 import { responseGetApprovalsSchema } from "../schemas/ResponseGetApprovals.ts";
 import {
@@ -23,13 +24,20 @@ import {
   empty,
   ex,
   invalidJson,
+  invalidQuery,
   json,
   operationDescription,
   problem as problemResponse,
   r500,
 } from "./responses.ts";
+import { paginate } from "./page.ts";
 import { problem } from "./problem.ts";
-import { requireJson, validateBody, validateId } from "./validate.ts";
+import {
+  requireJson,
+  validateBody,
+  validateId,
+  validatePage,
+} from "./validate.ts";
 
 // body の形の違反の detail。定義の例の文言に合わせる。
 // allow・allowAlways に comment を付けた場合は専用の文言にし、それ以外は answer の不正にする。
@@ -47,6 +55,7 @@ function invalidAnswerDetail(input: unknown): string {
 }
 
 const validateApprovalId = validateId(approvalIdSchema);
+const validateApprovalsPage = validatePage(pageSchema);
 const validateAnswerBody = validateBody(
   requestPostApprovalsIdAnswerSchema,
   invalidAnswerDetail,
@@ -55,6 +64,9 @@ const validateAnswerBody = validateBody(
 const getApprovalsResponses = {
   200: json("処理に成功した場合。", responseGetApprovalsSchema, {
     default: ex(ResponseGetApprovals_default),
+  }),
+  400: problemResponse("`limit` または `offset` が不正な場合。", {
+    invalidQuery,
   }),
   500: r500,
 };
@@ -84,6 +96,7 @@ export function createApprovalsRoutes(deps: {
 
   app.get(
     "/approvals",
+    validateApprovalsPage,
     describeRoute({
       operationId: "getApprovals",
       summary: "待っている承認の一覧。",
@@ -92,7 +105,10 @@ export function createApprovalsRoutes(deps: {
       responses: getApprovalsResponses,
     }),
     async (c): Promise<ResponsesOf<typeof getApprovalsResponses>> =>
-      c.json(await deps.conversations.approvals(), 200),
+      c.json(
+        paginate(await deps.conversations.approvals(), c.req.valid("query")),
+        200,
+      ),
   );
 
   app.post(

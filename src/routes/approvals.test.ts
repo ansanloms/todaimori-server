@@ -10,6 +10,7 @@ import {
   ResponseFailure_approvalInvalidAnswer,
   ResponseFailure_approvalNotFound,
   ResponseFailure_approvalRulesMissing,
+  ResponseFailure_invalidQuery,
 } from "../examples/ResponseFailure.ts";
 import {
   assertProblem,
@@ -33,11 +34,11 @@ async function approvalsOf(
   n: number,
 ): Promise<{ id: string; toolName: string; rules?: string[] }[]> {
   for (let i = 0; i < 1000; i += 1) {
-    const list = (await (await app.request("/approvals")).json()) as {
-      id: string;
-    }[];
-    if (list.length >= n) {
-      return list as never;
+    const { items } = (await (await app.request("/approvals")).json()) as {
+      items: { id: string }[];
+    };
+    if (items.length >= n) {
+      return items as never;
     }
     await new Promise((resolve) => setImmediate(resolve));
   }
@@ -86,7 +87,12 @@ test("GET /approvals は待っている承認が無ければ空の配列を返�
   const res = await app.request("/approvals");
 
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), []);
+  assert.deepEqual(await res.json(), {
+    items: [],
+    limit: 100,
+    offset: 0,
+    count: 0,
+  });
 });
 
 test("GET /approvals は待っている承認を、conversation・rules・期限つきで返す", async () => {
@@ -136,7 +142,12 @@ test("POST /approvals/{id}/answer は 204 を返し、答えを実行へ返す�
     await new Promise((resolve) => setImmediate(resolve));
   }
   assert.deepEqual(answers, [{ answer: "allow" }]);
-  assert.deepEqual(await (await app.request("/approvals")).json(), []);
+  assert.deepEqual(await (await app.request("/approvals")).json(), {
+    items: [],
+    limit: 100,
+    offset: 0,
+    count: 0,
+  });
 });
 
 test("deny は comment を理由として実行へ返し、comment が無ければ実行を終える", async () => {
@@ -234,4 +245,61 @@ test("rules の無い承認への allowAlways は 400 を返し、承認を消�
   );
 
   assert.equal((await answer(app, id, { answer: "allow" })).status, 204);
+});
+
+test("GET /approvals は limit・offset で items を切り出し、count は総件数のままにする", async () => {
+  const { app } = await start([withRules, withRules, withRules]);
+
+  const res = await app.request("/approvals?limit=1&offset=1");
+
+  assert.equal(res.status, 200);
+  const page = (await res.json()) as { items: unknown[] };
+  assert.equal(page.items.length, 1);
+  assert.deepEqual(page, { items: page.items, limit: 1, offset: 1, count: 3 });
+  const all = (await (await app.request("/approvals")).json()) as {
+    items: unknown[];
+  };
+  assert.deepEqual(page.items, [all.items[1]]);
+});
+
+test("GET /approvals は limit=0 なら items を空にし、count は総件数のままにする", async () => {
+  const { app } = await start([withRules, withRules, withRules]);
+
+  const res = await app.request("/approvals?limit=0");
+
+  assert.equal(res.status, 200);
+  const page = await res.json();
+  assert.deepEqual(page, { items: [], limit: 0, offset: 0, count: 3 });
+});
+
+test("GET /approvals は offset が総件数以上なら items を空にし、count は総件数のままにする", async () => {
+  const { app } = await start([withRules, withRules, withRules]);
+
+  const res = await app.request("/approvals?offset=3");
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {
+    items: [],
+    limit: 100,
+    offset: 3,
+    count: 3,
+  });
+});
+
+test("GET /approvals は limit・offset が 0 以上の整数でなければ 400 を返す", async () => {
+  const { app } = setup();
+
+  for (const query of [
+    "limit=-1",
+    "limit=abc",
+    "offset=1.5",
+    "limit=1&limit=2",
+  ]) {
+    await assertProblem(
+      await app.request(`/approvals?${query}`),
+      400,
+      "Bad Request",
+      ResponseFailure_invalidQuery.detail,
+    );
+  }
 });

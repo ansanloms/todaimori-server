@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
 import type { Conversations } from "../conversations.ts";
 import type { ResponsesOf } from "../response.ts";
+import { pageSchema } from "../parameters/Page.ts";
 import { questionIdSchema } from "../parameters/QuestionId.ts";
 import { requestPostQuestionsIdAnswerSchema } from "../schemas/RequestPostQuestionsIdAnswer.ts";
 import { responseGetQuestionsSchema } from "../schemas/ResponseGetQuestions.ts";
@@ -27,13 +28,20 @@ import {
   empty,
   ex,
   invalidJson,
+  invalidQuery,
   json,
   operationDescription,
   problem as problemResponse,
   r500,
 } from "./responses.ts";
+import { paginate } from "./page.ts";
 import { problem } from "./problem.ts";
-import { requireJson, validateBody, validateId } from "./validate.ts";
+import {
+  requireJson,
+  validateBody,
+  validateId,
+  validatePage,
+} from "./validate.ts";
 
 // body の形の違反の detail。定義の例の文言に合わせ、例に当たらない違反は detail を付けない。
 // reply に answers が無い場合、reply に comment を付けた場合、decline に answers を付けた場合が例に当たる。
@@ -56,6 +64,7 @@ function invalidAnswerDetail(input: unknown): string | undefined {
 }
 
 const validateQuestionId = validateId(questionIdSchema);
+const validateQuestionsPage = validatePage(pageSchema);
 const validateAnswerBody = validateBody(
   requestPostQuestionsIdAnswerSchema,
   invalidAnswerDetail,
@@ -64,6 +73,9 @@ const validateAnswerBody = validateBody(
 const getQuestionsResponses = {
   200: json("処理に成功した場合。", responseGetQuestionsSchema, {
     default: ex(ResponseGetQuestions_default),
+  }),
+  400: problemResponse("`limit` または `offset` が不正な場合。", {
+    invalidQuery,
   }),
   500: r500,
 };
@@ -104,6 +116,7 @@ export function createQuestionsRoutes(deps: {
 
   app.get(
     "/questions",
+    validateQuestionsPage,
     describeRoute({
       operationId: "getQuestions",
       summary: "待っている質問の一覧。",
@@ -112,7 +125,10 @@ export function createQuestionsRoutes(deps: {
       responses: getQuestionsResponses,
     }),
     async (c): Promise<ResponsesOf<typeof getQuestionsResponses>> =>
-      c.json(await deps.conversations.questions(), 200),
+      c.json(
+        paginate(await deps.conversations.questions(), c.req.valid("query")),
+        200,
+      ),
   );
 
   app.post(
