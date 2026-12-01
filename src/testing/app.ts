@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { connect as tcpConnect } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
+import { serve } from "@hono/node-server";
 import { createApp } from "../app.ts";
 import {
   createConversations,
@@ -6,6 +9,7 @@ import {
 } from "../conversations/conversations.ts";
 import type { Engine, EngineEvent } from "../engine/engine.ts";
 import { createEventStreams } from "../routes/events.ts";
+import type { EventStreams } from "../routes/events.ts";
 import { createEventHub } from "../events/events.ts";
 import type { EventHub } from "../events/events.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
@@ -22,7 +26,11 @@ export const scheduler: Scheduler = {
 };
 
 // answerTimeoutMs は承認と質問の期限。既定は、テストの間に切れない長さにする。
-export function setup(answerTimeoutMs = 60_000) {
+// streams は SSE の接続の一覧。既定は上限を既定値にしたもの。
+export function setup(
+  answerTimeoutMs = 60_000,
+  streams: EventStreams = createEventStreams(),
+) {
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
   const hub = createEventHub();
@@ -76,7 +84,6 @@ export function setup(answerTimeoutMs = 60_000) {
     "conversations",
     conversationRecordSchema,
   );
-  const streams = createEventStreams();
   const conversations = createConversations({
     store: conversationStore,
     events,
@@ -189,4 +196,63 @@ export function jsonEvents(reader: ReadableStreamDefaultReader<Uint8Array>) {
     rest = rest.slice(end + 2);
     return JSON.parse(chunk.replace(/^data: /, ""));
   };
+}
+
+// 実際の node の server を立て、/events に繋いだ後に読むのを止めた client を作る。
+// server は port 0 で待ち受ける。dispose で server と socket を必ず閉じる。
+export async function listenWithStalledClient(
+  streams: EventStreams = createEventStreams(),
+) {
+  const ctx = setup(undefined, streams);
+  const server = serve({
+    fetch: ctx.app.fetch,
+    port: 0,
+    hostname: "127.0.0.1",
+  });
+  const serverSockets: Socket[] = [];
+  server.on("connection", (accepted: Socket) => serverSockets.push(accepted));
+  await new Promise((resolve) => server.once("listening", resolve));
+  const { port } = server.address() as AddressInfo;
+  const socket = tcpConnect(port, "127.0.0.1");
+  socket.on("error", () => {});
+  // 読んだ分を溜める。resume の後に届いた分も含む。
+  const received = { text: "" };
+  socket.setEncoding("latin1");
+  socket.on("data", (chunk: string) => {
+    received.text += chunk;
+    // chunked の終端まで読んだら、curl 等と同じく client から閉じる。
+    if (received.text.endsWith("0\r\n\r\n")) {
+      socket.end();
+    }
+  });
+  await new Promise((resolve) => socket.once("connect", resolve));
+  socket.write("GET /events HTTP/1.1\r\nHost: x\r\n\r\n");
+  await new Promise((resolve) => socket.once("data", resolve));
+  // 読むのを止める。server が書いた分は socket の buffer に溜まる。
+  socket.pause();
+  const dispose = () => {
+    socket.destroy();
+    server.close();
+    if ("closeAllConnections" in server) {
+      server.closeAllConnections();
+    }
+  };
+  // server 側の socket が、書き込みの drain 待ちか。client が読まず、buffer が詰まっている状態を表す。
+  const isStalled = () => serverSockets.some((s) => s.writableNeedDrain);
+  // server.close の callback が、ms の間に走るか。
+  const closesWithin = async (ms: number) => {
+    const closed = new Promise<void>((resolve) =>
+      server.close(() => resolve()),
+    );
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<string>((resolve) => {
+      timer = setTimeout(() => resolve("pending"), ms);
+    });
+    try {
+      return await Promise.race([closed.then(() => "closed"), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  return { ...ctx, server, socket, received, dispose, closesWithin, isStalled };
 }

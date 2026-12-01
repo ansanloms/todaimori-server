@@ -12,9 +12,16 @@ export interface ShutdownDeps {
   // signal の受け口。process.on を渡す。
   on(signal: "SIGTERM" | "SIGINT", listener: () => void): void;
   logError(err: unknown): void;
+  // server.close の完了を待つ上限 (ミリ秒)。既定は DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS。
+  connectionsCloseTimeoutMs?: number;
 }
 
-// 1 回目の signal で graceful に止まる。実行が終わるのを待ち (上限なし)、そのイベントを流し切ってから接続を閉じる。
+// 閉じ終わるのを待つ上限 (ミリ秒)。server.close の完了がこの間に来なければ、残りの接続を閉じる。
+export const DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS = 5_000;
+
+// 1 回目の signal で graceful に止まる。実行が終わるのを待ち (上限なし)、そのイベントを流して接続を閉じる。
+// 流し切りは接続ごとに上限 (events.ts の DEFAULT_CLOSE_TIMEOUT_MS) があり、超えた接続は未送信を捨てて打ち切る。
+// その後、server.close の完了を上限 (DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS) まで待つ。超えたら残りの接続を閉じる。
 // graceful の間にもう 1 回受けたら、実行を中断し、流し切りを待たずにすぐ止まる。
 // 3 回目以降は、実行の中断の待ちが終わっていなくても、何も待たずに 1 で終わる。
 // graceful になるのは、server の process だけに signal が届く止め方 (`kill <PID>` 等) に限る。
@@ -22,17 +29,23 @@ export interface ShutdownDeps {
 // process group へ SIGINT を 1 回送って数えたところ、`node src/main.ts`・`npm start`・`npm run dev` のどれでも、server は 1 回と数えた。
 export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
   const { server, scheduling, conversations, streams, exit, logError } = deps;
+  const connectionsCloseTimeoutMs =
+    deps.connectionsCloseTimeoutMs ?? DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS;
   let signals = 0;
 
-  function exitNow(): void {
-    server.close();
-    // HTTP/1 の server だけが持つ。
+  // HTTP/1 の server だけが持つ。
+  function closeAllConnections(): void {
     if (
       "closeAllConnections" in server &&
       typeof server.closeAllConnections === "function"
     ) {
       server.closeAllConnections();
     }
+  }
+
+  function exitNow(): void {
+    server.close();
+    closeAllConnections();
     exit(0);
   }
 
@@ -54,6 +67,24 @@ export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
           server.close(() => resolve());
         });
         await streams.closeAll();
+        // 上限内に終われば、読んでいる client と処理中の要求は最後まで終われるので、何も切らない。
+        // 超えたら、残りの接続を閉じて終わらせる。その接続の未送信と処理中の要求は失われる。
+        // 例えば、読まない client の未送信が少ないと stream の close は終わるが、node の応答は drain を待ち続け、socket が残る。
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timedOut = new Promise<"timeout">((resolve) => {
+          timer = setTimeout(
+            () => resolve("timeout"),
+            connectionsCloseTimeoutMs,
+          );
+          timer.unref();
+        });
+        try {
+          if ((await Promise.race([closed, timedOut])) === "timeout") {
+            closeAllConnections();
+          }
+        } finally {
+          clearTimeout(timer);
+        }
         await closed;
         exit(0);
       } else {
