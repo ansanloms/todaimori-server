@@ -10,11 +10,14 @@ import {
   SimpleLogRecordProcessor,
 } from "@opentelemetry/sdk-logs";
 import type { LogRecordExporter } from "@opentelemetry/sdk-logs";
+import type { LogLevel } from "../logLevel.ts";
 
 // server の出力の出口。OTLP の JSON (OpenTelemetry の file exporter の形式) で、1 行に LogsData 1 つ、その中に LogRecord 1 件を出す。
 // 形と属性の名前の正本は Issue #162。
 export interface Logger {
+  debug(msg: string, context?: Record<string, unknown>): void;
   info(msg: string, context?: Record<string, unknown>): void;
+  warn(msg: string, context?: Record<string, unknown>): void;
   error(msg: string, context?: Record<string, unknown>): void;
 }
 
@@ -28,9 +31,13 @@ export interface Output {
 // service.name の既定。環境変数 OTEL_SERVICE_NAME があればそちらを使う。scope の名前にも使う。
 const DEFAULT_SERVICE_NAME = "todaimori-server";
 
-// OTLP の severityNumber (INFO は 9、ERROR は 17)。
-const SEVERITY_INFO = 9;
-const SEVERITY_ERROR = 17;
+// 水準ごとの OTLP の severityNumber。severityText は水準の名前をそのまま使う。
+const SEVERITY_NUMBERS: Record<LogLevel, number> = {
+  ERROR: 17,
+  WARN: 13,
+  INFO: 9,
+  DEBUG: 5,
+};
 
 // Error の cause を開く段数の上限。連鎖が長くても、開くのはこの段数までで、それより先の Error は String にする。
 const MAX_CAUSE_DEPTH = 5;
@@ -392,16 +399,18 @@ function timeOf(now: () => Date): Date | undefined {
   }
 }
 
-// out は出力先。serviceName は resource の service.name の既定 (環境変数 OTEL_SERVICE_NAME が優先) と scope の名前。now は時刻の取り方で、テストから固定できるようにする。
+// out は出力先。level はログの水準の下限で、既定は INFO。これより低い水準は出さない。serviceName は resource の service.name の既定 (環境変数 OTEL_SERVICE_NAME が優先) と scope の名前。now は時刻の取り方で、テストから固定できるようにする。
 // 出力の失敗で、呼び出し元も process も落とさない。
 // - SDK・serializer・write・now・文脈の読み取りが同期に投げた失敗は、ここで握りつぶす。
 // - 非同期に届く失敗 (EPIPE など) は stream の error event になる。出力が on を持てば、error の listener を 1 度だけ付けて捨てる。
 //   出力の失敗は出力へ書けないので、記録しない。
 export function createLogger(deps: {
   out: Output;
+  level?: LogLevel;
   serviceName?: string;
   now?: () => Date;
 }): Logger {
+  const threshold = SEVERITY_NUMBERS[deps.level ?? "INFO"];
   // 空文字は既定の名前に落とす。
   const serviceName = deps.serviceName || DEFAULT_SERVICE_NAME;
   const now = deps.now ?? (() => new Date());
@@ -423,16 +432,19 @@ export function createLogger(deps: {
     // SDK を組めなければ、何も出さない。
   }
   function emit(
-    severityNumber: number,
-    severityText: string,
+    level: LogLevel,
     msg: string,
     context?: Record<string, unknown>,
   ): void {
+    const severityNumber = SEVERITY_NUMBERS[level];
+    if (severityNumber < threshold) {
+      return;
+    }
     try {
       const time = timeOf(now);
       sdkLogger?.emit({
         severityNumber,
-        severityText,
+        severityText: level,
         body: msg,
         attributes: attributesOf(context),
         ...(time === undefined
@@ -444,10 +456,17 @@ export function createLogger(deps: {
     }
   }
   return {
-    info: (msg, context) => emit(SEVERITY_INFO, "INFO", msg, context),
-    error: (msg, context) => emit(SEVERITY_ERROR, "ERROR", msg, context),
+    debug: (msg, context) => emit("DEBUG", msg, context),
+    info: (msg, context) => emit("INFO", msg, context),
+    warn: (msg, context) => emit("WARN", msg, context),
+    error: (msg, context) => emit("ERROR", msg, context),
   };
 }
 
 // 何も出さない logger。定義の生成のように、出力を要らない用途に渡す。
-export const silentLogger: Logger = { info() {}, error() {} };
+export const silentLogger: Logger = {
+  debug() {},
+  info() {},
+  warn() {},
+  error() {},
+};

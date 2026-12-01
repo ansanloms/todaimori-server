@@ -10,6 +10,7 @@ import {
 import { createClaudeEngine } from "./engine/engine.ts";
 import { createEventHub } from "./events/events.ts";
 import { createEventStreams } from "./events/streams.ts";
+import { readLogLevel } from "./logLevel.ts";
 import { createLogger } from "./logging/logging.ts";
 import { schedulerSchema } from "./schemas/Scheduler.ts";
 import { createShutdown } from "./shutdown.ts";
@@ -37,6 +38,9 @@ const answerTimeoutSeconds = readAnswerTimeoutSeconds(
   process.env.TODAIMORI_ANSWER_TIMEOUT_SECONDS,
 );
 
+// ログの水準の下限。
+const logLevel = readLogLevel(process.env.LOG_LEVEL);
+
 const db = openDatabase(join(dataDir, "todaimori.sqlite"));
 const schedulers = createCollection(db, "schedulers", schedulerSchema);
 const conversationStore = createCollection(
@@ -45,7 +49,7 @@ const conversationStore = createCollection(
   conversationRecordSchema,
 );
 // 出力の出口。1 つ作って配る。
-const logger = createLogger({ out: process.stdout });
+const logger = createLogger({ out: process.stdout, level: logLevel });
 const events = createEventHub({ logger });
 const conversations = createConversations({
   store: conversationStore,

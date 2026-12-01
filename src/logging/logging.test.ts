@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { inspect } from "node:util";
 import * as v from "valibot";
+import { LOG_LEVELS, type LogLevel } from "../logLevel.ts";
 import { createLogger } from "./logging.ts";
 
 const fixed = () => new Date("2026-12-01T00:00:00.123Z");
@@ -1111,4 +1112,65 @@ test("err が undefined か null なら、文字列を exception.message に出�
   assert.equal(parse(out[0]).attributes["exception.message"], "undefined");
   assert.equal(parse(out[1]).attributes["exception.message"], "null");
   assert.equal(parse(out[2]).attributes["exception.message"], "real");
+});
+
+test("warn は severityNumber 13 と WARN、debug は 5 と DEBUG で出る", () => {
+  const out: string[] = [];
+  const logger = createLogger({
+    out: { write: (text) => out.push(text) },
+    level: "DEBUG",
+    now: fixed,
+  });
+  logger.warn("a");
+  logger.debug("b");
+  assert.deepEqual(
+    out.map((line) => [
+      parse(line).record.severityNumber,
+      parse(line).record.severityText,
+    ]),
+    [
+      [13, "WARN"],
+      [5, "DEBUG"],
+    ],
+  );
+});
+
+test("水準を指定しなければ INFO が下限になる", () => {
+  const out: string[] = [];
+  const logger = createLogger({
+    out: { write: (text) => out.push(text) },
+    now: fixed,
+  });
+  logger.debug("a");
+  logger.info("b");
+  assert.deepEqual(
+    out.map((line) => parse(line).record.severityText),
+    ["INFO"],
+  );
+});
+
+test("下限より低い水準は出さず、下限以上は出す", () => {
+  const expected: Record<LogLevel, string[]> = {
+    ERROR: ["ERROR"],
+    WARN: ["ERROR", "WARN"],
+    INFO: ["ERROR", "WARN", "INFO"],
+    DEBUG: ["ERROR", "WARN", "INFO", "DEBUG"],
+  };
+  for (const level of LOG_LEVELS) {
+    const out: string[] = [];
+    const logger = createLogger({
+      out: { write: (text) => out.push(text) },
+      level,
+      now: fixed,
+    });
+    logger.error("m");
+    logger.warn("m");
+    logger.info("m");
+    logger.debug("m");
+    assert.deepEqual(
+      out.map((line) => parse(line).record.severityText),
+      expected[level],
+      level,
+    );
+  }
 });
