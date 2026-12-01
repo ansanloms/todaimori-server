@@ -3,7 +3,7 @@ import { createApp } from "../app.ts";
 import {
   createConversations,
   conversationRecordSchema,
-} from "../conversations.ts";
+} from "../conversations/conversations.ts";
 import type { Engine, EngineEvent } from "../engine.ts";
 import { createEventHub } from "../events.ts";
 import type { EventHub } from "../events.ts";

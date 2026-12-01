@@ -1,0 +1,320 @@
+import { randomUUID } from "node:crypto";
+import type { Ask, QuestionAnswer, QuestionItem } from "../engine.ts";
+import type { Conversation } from "../schemas/Conversation.ts";
+import type { ServerEvent } from "../schemas/ServerEvent.ts";
+import type { Collection } from "../store/collection.ts";
+import type {
+  AnswerApprovalResult,
+  AnswerQuestionResult,
+  Approval,
+  ApprovalAnswerInput,
+  ConversationRecord,
+  Question,
+  QuestionAnswerInput,
+} from "./conversations.ts";
+import {
+  approvalOf,
+  questionOf,
+  rejectedEvent,
+  requestedEvent,
+} from "./state.ts";
+import type { Entry, EntryBase, Run } from "./state.ts";
+
+type PublishAll = (
+  id: string,
+  run: Run,
+  make: (conversation: Conversation) => ServerEvent[],
+) => Promise<void>;
+
+// reply の中身が質問に合うか。合わなければ理由を返す。
+function checkReply(
+  questions: QuestionItem[],
+  answers: QuestionAnswer[],
+): Extract<AnswerQuestionResult, { status: "invalid" }>["reason"] | undefined {
+  if (answers.length !== questions.length) {
+    return "countMismatch";
+  }
+  for (const [index, item] of questions.entries()) {
+    const answer = answers[index]!;
+    const known = new Set(item.options.map((option) => option.label));
+    if ((answer.labels ?? []).some((label) => !known.has(label))) {
+      return "labelUnknown";
+    }
+    if (
+      !item.multiSelect &&
+      ((answer.labels?.length ?? 0) > 1 ||
+        (answer.labels !== undefined && answer.text !== undefined))
+    ) {
+      return "selectionInvalid";
+    }
+  }
+  return undefined;
+}
+
+// 古い順。同時刻は id の昇順 (UTF-8 のバイト列の順)。
+const byRequest = (a: Entry, b: Entry) =>
+  a.requestedAt - b.requestedAt ||
+  Buffer.compare(Buffer.from(a.id), Buffer.from(b.id));
+
+// 承認と質問の待ち。
+export function createWaits(deps: {
+  store: Collection<ConversationRecord>;
+  answerTimeoutMs: number;
+  publishAll: PublishAll;
+}) {
+  const { publishAll } = deps;
+  // 答えを待っている承認と質問を、ID で引く。承認と質問の ID は混ざらない。
+  const entries = new Map<string, Entry>();
+
+  // 待ちを取り除く。timer も必ず消す。
+  function detach(entry: Entry): void {
+    clearTimeout(entry.timer);
+    entries.delete(entry.id);
+    entry.run.pending.delete(entry);
+  }
+
+  function detachAll(run: Run): Entry[] {
+    const all = [...run.pending];
+    all.forEach(detach);
+    return all;
+  }
+
+  // 実行を終える。その待ちを reason で、同じ会話のほかの待ちを cancelled で打ち切り、実行を中断する。
+  // 待たせた入力は捨てず、実行の終わり (idle) の後に続けて動く。
+  async function endRun(
+    entry: Entry,
+    reason: "declined" | "expired",
+  ): Promise<void> {
+    const { run } = entry;
+    const others = [...run.pending].filter((other) => other !== entry);
+    detach(entry);
+    others.forEach(detach);
+    // 公開の await の間に次の実行へ進んでも、この実行だけを中断するよう先に控える。
+    const { abort, current } = run;
+    try {
+      await publishAll(entry.conversationId, run, (conversation) => [
+        rejectedEvent(entry, conversation, reason),
+        ...others.map((other) =>
+          rejectedEvent(other, conversation, "cancelled"),
+        ),
+      ]);
+    } catch (err) {
+      // 中断は適用済みなので、発行の失敗は呼び出し側へ出さない。
+      console.error(err);
+    } finally {
+      abort.abort();
+    }
+    await current;
+  }
+
+  // 実行が続く答え。待ちを消し、答えのイベントを流し、その会話に待ちが残っていなければ conversation.running を続ける。
+  // イベントを流し終えてから、engine に答えを返す。
+  async function continueRun(
+    entry: Entry,
+    event: (conversation: Conversation) => ServerEvent,
+    settle: () => void,
+  ): Promise<void> {
+    const { run } = entry;
+    detach(entry);
+    const resumed = run.pending.size === 0;
+    try {
+      await publishAll(entry.conversationId, run, (conversation) => [
+        event(conversation),
+        ...(resumed
+          ? [{ type: "conversation.running" as const, conversation }]
+          : []),
+      ]);
+    } catch (err) {
+      // 答えは適用済みなので、発行の失敗は呼び出し側へ出さない。
+      console.error(err);
+    } finally {
+      settle();
+    }
+  }
+
+  async function expire(entry: Entry): Promise<void> {
+    // 答えや打ち切りで既に消えていれば、何もしない。
+    if (entries.get(entry.id) === entry) {
+      await endRun(entry, "expired");
+    }
+  }
+
+  // 実行の中で承認と質問を作る。打ち切った実行 (中断・削除) の問い合わせは、何も流さず、答えも返さない。
+  function open<E extends Entry>(
+    id: string,
+    run: Run,
+    signal: AbortSignal,
+    make: (base: Omit<EntryBase, "timer">, timer: EntryBase["timer"]) => E,
+  ): void {
+    if (signal.aborted || run.deleted) {
+      return;
+    }
+    const now = Date.now();
+    const entry: E = make(
+      {
+        id: randomUUID(),
+        conversationId: id,
+        run,
+        requestedAt: now,
+        expiresAt: now + deps.answerTimeoutMs,
+      },
+      setTimeout(() => {
+        expire(entry).catch(console.error);
+      }, deps.answerTimeoutMs),
+    );
+    entry.timer.unref();
+    entries.set(entry.id, entry);
+    run.pending.add(entry);
+    publishAll(id, run, (conversation) => [
+      requestedEvent(entry, conversation),
+    ]).catch(console.error);
+  }
+
+  function askOf(id: string, run: Run, signal: AbortSignal): Ask {
+    return {
+      approval: (request) =>
+        new Promise((resolve) => {
+          open(id, run, signal, (base, timer) => ({
+            ...base,
+            timer,
+            kind: "approval",
+            request,
+            settle: resolve,
+          }));
+        }),
+      question: (request) =>
+        new Promise((resolve) => {
+          open(id, run, signal, (base, timer) => ({
+            ...base,
+            timer,
+            kind: "question",
+            request,
+            settle: resolve,
+          }));
+        }),
+    };
+  }
+
+  async function approvals() {
+    const list = [...entries.values()]
+      .filter((entry) => entry.kind === "approval")
+      .sort(byRequest);
+    const found: Approval[] = [];
+    for (const entry of list) {
+      const record = await deps.store.get(entry.conversationId);
+      // 取得の間に消えた待ちは含めない。
+      if (record !== undefined && entries.get(entry.id) === entry) {
+        found.push(
+          approvalOf(entry, {
+            id: entry.conversationId,
+            config: record.config,
+          }),
+        );
+      }
+    }
+    return found;
+  }
+
+  async function questions() {
+    const list = [...entries.values()]
+      .filter((entry) => entry.kind === "question")
+      .sort(byRequest);
+    const found: Question[] = [];
+    for (const entry of list) {
+      const record = await deps.store.get(entry.conversationId);
+      if (record !== undefined && entries.get(entry.id) === entry) {
+        found.push(
+          questionOf(entry, {
+            id: entry.conversationId,
+            config: record.config,
+          }),
+        );
+      }
+    }
+    return found;
+  }
+
+  async function answerApproval(
+    id: string,
+    answer: ApprovalAnswerInput,
+  ): Promise<AnswerApprovalResult> {
+    const entry = entries.get(id);
+    if (entry === undefined || entry.kind !== "approval") {
+      return { status: "notFound" };
+    }
+    if (answer.answer === "allowAlways" && entry.request.rules === undefined) {
+      return { status: "rulesMissing" };
+    }
+    if (answer.answer === "deny") {
+      const { comment } = answer;
+      if (comment === undefined) {
+        await endRun(entry, "declined");
+      } else {
+        await continueRun(
+          entry,
+          (conversation) =>
+            rejectedEvent(entry, conversation, "declined", comment),
+          () => entry.settle({ answer: "deny", comment }),
+        );
+      }
+    } else {
+      await continueRun(
+        entry,
+        (conversation) => ({
+          type: "approval.resolved",
+          approval: approvalOf(entry, conversation),
+        }),
+        () => entry.settle({ answer: answer.answer }),
+      );
+    }
+    return { status: "answered" };
+  }
+
+  async function answerQuestion(
+    id: string,
+    answer: QuestionAnswerInput,
+  ): Promise<AnswerQuestionResult> {
+    const entry = entries.get(id);
+    if (entry === undefined || entry.kind !== "question") {
+      return { status: "notFound" };
+    }
+    if (answer.answer === "reply") {
+      const { answers } = answer;
+      const reason = checkReply(entry.request.questions, answers);
+      if (reason !== undefined) {
+        return { status: "invalid", reason };
+      }
+      await continueRun(
+        entry,
+        (conversation) => ({
+          type: "question.resolved",
+          question: questionOf(entry, conversation),
+          answers,
+        }),
+        () => entry.settle({ answer: "reply", answers }),
+      );
+    } else {
+      const { comment } = answer;
+      await continueRun(
+        entry,
+        (conversation) =>
+          rejectedEvent(entry, conversation, "declined", comment),
+        () =>
+          entry.settle({
+            answer: "decline",
+            ...(comment === undefined ? {} : { comment }),
+          }),
+      );
+    }
+    return { status: "answered" };
+  }
+
+  return {
+    detachAll,
+    askOf,
+    approvals,
+    questions,
+    answerApproval,
+    answerQuestion,
+  };
+}

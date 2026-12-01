@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { describeRoute } from "hono-openapi";
-import type { Conversations } from "../conversations.ts";
+import type { Conversations } from "../conversations/conversations.ts";
 import type { EventHub } from "../events.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import {
