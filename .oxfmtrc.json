@@ -7,5 +7,5 @@
   "singleQuote": false,
   "trailingComma": "all",
   "proseWrap": "preserve",
-  "ignorePatterns": [".claude/**", "docs/**", "types/**"]
+  "ignorePatterns": [".claude/**", "types/**"]
 }

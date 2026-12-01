@@ -15,9 +15,9 @@
   "scripts": {
     "check": "tsc --noEmit && tsc -p types-consumer/tsconfig.json",
     "lint": "oxlint --disable-nested-config && oxfmt --check --disable-nested-config && npm run lint:textlint && npm run lint:openapi",
-    "lint:textlint": "textlint \"src/**/*.md\"",
+    "lint:textlint": "textlint README.md \"docs/**/*.md\" \"src/**/*.md\"",
     "lint:openapi": "npm run openapi && redocly lint ./dist/openapi.json --config ./redocly.yaml",
-    "fix": "oxlint --disable-nested-config --fix && oxfmt --disable-nested-config && textlint --fix \"src/**/*.md\"",
+    "fix": "oxlint --disable-nested-config --fix && oxfmt --disable-nested-config && textlint --fix README.md \"docs/**/*.md\" \"src/**/*.md\"",
     "test": "node --test \"src/**/*.test.ts\"",
     "openapi": "node bin/openapi.ts",
     "docs": "redocly build-docs ./dist/openapi.json --config ./redocly.yaml --inlineBundle --output ./dist/index.html",
