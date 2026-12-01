@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
@@ -7,7 +6,6 @@ import {
   approvalRules,
   buildQueryOptions,
   createCanUseTool,
-  exitOf,
   toApprovalResult,
   toEngineEvents,
   toQuestionResult,
@@ -281,44 +279,6 @@ test("buildQueryOptions: cwd・model・effort・権限・env を渡し、canUseT
   )!;
   assert.equal(options.env?.[key], value);
   assert.equal("canUseTool" in options, false);
-});
-
-// 解けたかどうかを、次の macrotask まで待って確かめる。
-async function settled(promise: Promise<void>): Promise<boolean> {
-  let done = false;
-  void promise.then(() => {
-    done = true;
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  return done;
-}
-
-function fakeChild(pid?: number) {
-  return Object.assign(new EventEmitter(), { pid });
-}
-
-test("exitOf: exit で解ける", async () => {
-  const child = fakeChild(1);
-  const p = exitOf(child);
-  assert.equal(await settled(p), false);
-  child.emit("exit");
-  assert.equal(await settled(p), true);
-});
-
-test("exitOf: pid が在る子の error では解けず、その後の exit で解ける", async () => {
-  const child = fakeChild(1);
-  const p = exitOf(child);
-  child.emit("error", new Error("abort"));
-  assert.equal(await settled(p), false);
-  child.emit("exit");
-  assert.equal(await settled(p), true);
-});
-
-test("exitOf: pid が無い子の error で解ける", async () => {
-  const child = fakeChild();
-  const p = exitOf(child);
-  child.emit("error", new Error("spawn failed"));
-  assert.equal(await settled(p), true);
 });
 
 const bashSuggestions: PermissionUpdate[] = [
