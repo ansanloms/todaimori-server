@@ -1,3 +1,5 @@
+import { inspect } from "node:util";
+
 // server の出力の出口。1 行 1 JSON で、何の処理の失敗かと、どの id で起きたかを残す。
 export interface Logger {
   info(msg: string, context?: Record<string, unknown>): void;
@@ -14,8 +16,45 @@ export interface Output {
 // 行の先頭に置く key。文脈に同じ key が在っても、この 3 つを優先して文脈の側を捨てる。
 const RESERVED = new Set(["level", "time", "msg"]);
 
-// 値を辿る深さの上限。深い入れ子と、cause の長い連鎖で終わらなくならないようにする。
-const MAX_DEPTH = 8;
+// Error の cause を開く段数の上限。連鎖が長くても、開くのはこの段数までで、それより先の Error は text にする。
+const MAX_CAUSE_DEPTH = 5;
+
+// AggregateError の errors を開く個数の上限。超えた分は個数だけを文字列で残す。
+const MAX_AGGREGATED_ERRORS = 10;
+
+// util.inspect に渡す上限。
+// 深さ 3: 文脈の値の中の object を 3 段まで見せる (それより先は [Object])。
+// 配列・Set・Map・Buffer・型付き配列の要素は 20 個まで (残りは「... n more items」)。
+// 文字列は 500 文字まで (残りは「... n more characters」)。
+// breakLength を無限にして 1 行に収める。
+const INSPECT_OPTIONS = {
+  depth: 3,
+  maxArrayLength: 20,
+  maxStringLength: 500,
+  breakLength: Infinity,
+  compact: true,
+  getters: false,
+} as const;
+
+// util.inspect の結果の長さの上限。
+// util.inspect は key の多い object の key を数えず、10 万 key で 1.4 MB の文字列を返す。要素数の option が効かない入力の出力を、ここで切る。
+// 通常の文脈 (id と Error 数個) は数百文字なので、4000 文字は通常の出力を削らない。
+const MAX_TEXT_LENGTH = 4000;
+
+// 文字列 (文脈の文字列、Error の name・message・stack・自身の property の文字列、cause の文字列、bigint を文字列にしたもの) 1 つごとの長さの上限。
+// 通常の stack は十数 frame で 1〜2 千文字なので、10000 文字は削らない。
+// SDK が claude の stderr を丸ごと含む数 MB の message で失敗しても、その文字列は 10000 文字で切れる。
+// 上限は文字列 1 つごとに掛かり、行全体の長さは縛らない。
+// message と stack (stack は message を含む) で約 20 KB になる。cause の連鎖や AggregateError では、文字列の数だけ行が長くなる (cause が 3 段なら約 60 KB、要素 10 個の AggregateError なら約 600 KB)。
+// 切るのは後ろ側で、原因に近い先頭が残る。
+const MAX_STRING_LENGTH = 10_000;
+
+// max 文字を超えたら切り、切った文字数を末尾に付ける。
+function truncate(value: string, max: number): string {
+  return value.length > max
+    ? `${value.slice(0, max)}... ${value.length - max} more characters`
+    : value;
+}
 
 // 例外を投げずに文字列にする。
 function safeString(value: unknown): string {
@@ -26,143 +65,130 @@ function safeString(value: unknown): string {
   }
 }
 
-// 読み取りが投げた値の代わりに載せる文字列。
-function unreadable(err: unknown): string {
-  return `[読めない値: ${safeString(err)}]`;
-}
-
-// 写している最中の状態。祖先の object (循環の検出) と、まだ写せる値の残り数。
-interface State {
-  ancestors: Set<object>;
-  budget: number;
-}
-
-// 1 回の出力で写す値の総数の上限。
-// 通常の出力は、id と Error 1〜2 個 (cause を含めても数十個) に収まる。
-// 同じ object を多数の経路から指す文脈や、大きな配列・key の多い object でも、写す量をこの数で止める。
-// 数十個に対して 2 桁多い 1000 にすれば、通常の出力は削られず、行の大きさと処理時間は高々数十 KB と数 ms に収まる。
-const MAX_VALUES = 1000;
-
-const OMITTED = "[省略]";
-
-// 値が primitive か。
-function isPrimitive(value: unknown): boolean {
-  return (
-    value === null || (typeof value !== "object" && typeof value !== "function")
-  );
-}
-
-// 値を JSON にできる形へ写す。元の値は書き換えない。投げない。
-// - Error は name・message・stack・cause を持つ object に開く。AggregateError の errors も同じ開き方で載せる。
-//   自身の列挙可能な property (code・errno・syscall など) は、値が primitive のものだけ載せる。
-//   socket や agent を抱えた request・response のような object は、載せずに落とす。
-//   object や配列の中の Error も同じ。
-// - BigInt は文字列にする。
-// - 祖先に在る object を指す参照 (循環) は、置き換えの文字列にする。
-// - 上限より深い値は、置き換えの文字列にする。Error なら name と message を文字列で残す。cause の連鎖の奥の原因を失わないため。
-// - 1 回の出力で写す値の総数は MAX_VALUES まで。超えた分は省略する。
-// - 読み取りで投げる値 (getter など) は、その値だけを置き換えの文字列にして、ほかの key は残す。
-function plain(value: unknown, state: State, depth: number): unknown {
-  if (state.budget <= 0) {
-    return OMITTED;
+// primitive 以外の値を、util.inspect で文字列にする。投げない。
+// 循環は [Circular]、getter は呼ばずに [Getter]、深さの上限より深い object は [Object] になる。
+// util.inspect が投げる値 ([util.inspect.custom] が投げるなど) は、その値だけを置き換えの文字列にする。
+// 結果が MAX_TEXT_LENGTH を超えたら切り、切った文字数を末尾に付ける。
+function text(value: unknown): string {
+  let result: string;
+  try {
+    result = inspect(value, INSPECT_OPTIONS);
+  } catch (err) {
+    return `[表示できない値: ${safeString(err)}]`;
   }
-  state.budget -= 1;
+  return truncate(result, MAX_TEXT_LENGTH);
+}
+
+// 数値・真偽値・null は JSON のままで、文字列は MAX_STRING_LENGTH で切り、bigint は文字列にして同じく切る。それ以外 (object・関数・symbol) は text にする。
+// undefined は JSON で key ごと出ない。
+function simple(value: unknown): unknown {
   if (typeof value === "bigint") {
-    return value.toString();
+    return truncate(value.toString(), MAX_STRING_LENGTH);
   }
-  if (typeof value !== "object" || value === null) {
+  if (typeof value === "string") {
+    return truncate(value, MAX_STRING_LENGTH);
+  }
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
     return value;
   }
-  if (state.ancestors.has(value)) {
-    return "[循環]";
-  }
-  if (depth >= MAX_DEPTH) {
-    return value instanceof Error
-      ? `[深すぎる値: ${safeString(value)}]`
-      : "[深すぎる値]";
-  }
-  state.ancestors.add(value);
+  return text(value);
+}
+
+// 値を読む。読み取りが投げたら、その値だけを置き換えの文字列にする。
+function read(source: object, key: string): unknown {
   try {
-    return expand(value, state, depth);
+    return simple((source as Record<string, unknown>)[key]);
   } catch (err) {
-    return unreadable(err);
-  } finally {
-    state.ancestors.delete(value);
+    return `[読めない値: ${safeString(err)}]`;
   }
 }
 
-// key の読み取りを守って、object の中身を写す。値の上限に達したら、残りは写さず省略の印を 1 つ置く。
-function readEntries(
-  source: object,
-  keys: string[],
-  state: State,
-  depth: number,
-  only: (value: unknown) => boolean = () => true,
-): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
-  for (const key of keys) {
-    if (state.budget <= 0) {
-      result["…"] = OMITTED;
-      break;
+// Error を開く。cause の段数が MAX_CAUSE_DEPTH までなら、Error の cause は同じ形で開く。
+// 自身の列挙可能な property は、値が primitive なら simple (文字列と bigint は MAX_STRING_LENGTH で切る) で、それ以外は text にして載せる。
+function errorValue(err: Error, depth: number): Record<string, unknown> {
+  // 継承した名前 (__proto__・constructor など) と重ならないよう、prototype の無い object に書く。
+  const result: Record<string, unknown> = Object.create(null);
+  for (const key of ["name", "message", "stack"]) {
+    result[key] = read(err, key);
+  }
+  let own: string[] = [];
+  try {
+    own = Object.keys(err);
+  } catch {
+    // key を列挙できない Error は、name・message・stack だけにする。
+  }
+  for (const key of own) {
+    if (
+      key === "cause" ||
+      (key === "errors" && err instanceof AggregateError) ||
+      Object.hasOwn(result, key)
+    ) {
+      continue;
     }
-    try {
-      const value = (source as Record<string, unknown>)[key];
-      if (only(value)) {
-        result[key] = plain(value, state, depth + 1);
-      }
-    } catch (err) {
-      result[key] = unreadable(err);
-    }
+    result[key] = read(err, key);
+  }
+  if ("cause" in err) {
+    result.cause = child(err, "cause", depth);
+  }
+  if (err instanceof AggregateError) {
+    result.errors = aggregated(err, depth);
   }
   return result;
 }
 
-function expand(value: object, state: State, depth: number): unknown {
-  if (Array.isArray(value)) {
-    const items: unknown[] = [];
-    for (let index = 0; index < value.length; index += 1) {
-      if (state.budget <= 0) {
-        items.push(OMITTED);
-        break;
-      }
-      try {
-        items.push(plain(value[index], state, depth + 1));
-      } catch (err) {
-        items.push(unreadable(err));
-      }
+// err[key] を、Error で段数の内なら開き、それ以外は simple にする。
+function child(err: Error, key: string, depth: number): unknown {
+  try {
+    const value = (err as unknown as Record<string, unknown>)[key];
+    return value instanceof Error && depth < MAX_CAUSE_DEPTH
+      ? errorValue(value, depth + 1)
+      : simple(value);
+  } catch (thrown) {
+    return `[読めない値: ${safeString(thrown)}]`;
+  }
+}
+
+// AggregateError の errors。要素が Error なら開き、MAX_AGGREGATED_ERRORS 個まで。
+function aggregated(err: AggregateError, depth: number): unknown {
+  try {
+    const { errors } = err;
+    if (!Array.isArray(errors)) {
+      return simple(errors);
+    }
+    const items = errors
+      .slice(0, MAX_AGGREGATED_ERRORS)
+      .map((item: unknown) =>
+        item instanceof Error && depth < MAX_CAUSE_DEPTH
+          ? errorValue(item, depth + 1)
+          : simple(item),
+      );
+    if (errors.length > MAX_AGGREGATED_ERRORS) {
+      items.push(`... ${errors.length - MAX_AGGREGATED_ERRORS} more errors`);
     }
     return items;
+  } catch (thrown) {
+    return `[読めない値: ${safeString(thrown)}]`;
   }
-  if (value instanceof Error) {
-    const fixed = ["name", "message", "stack"];
-    const own = Object.keys(value).filter((key) => !fixed.includes(key));
-    const rest = ["cause", "errors"].filter((key) =>
-      key === "cause" ? "cause" in value : value instanceof AggregateError,
-    );
-    return {
-      ...readEntries(value, fixed, state, depth),
-      // 自身の property は primitive だけ。cause と errors は own に入っていても下で開く。
-      ...readEntries(
-        value,
-        own.filter((key) => !rest.includes(key)),
-        state,
-        depth,
-        isPrimitive,
-      ),
-      ...readEntries(value, rest, state, depth),
-    };
+}
+
+// 文脈の値 1 つを写す。key ごとに独立で、ほかの key の値がどうでも落ちない。
+function contextValue(context: object, key: string): unknown {
+  try {
+    const value = (context as Record<string, unknown>)[key];
+    return value instanceof Error ? errorValue(value, 0) : simple(value);
+  } catch (err) {
+    return `[読めない値: ${safeString(err)}]`;
   }
-  const toJSON = (value as { toJSON?: unknown }).toJSON;
-  if (typeof toJSON === "function") {
-    // Date など、自分で JSON の形を持つ値。
-    return plain(toJSON.call(value), state, depth + 1);
-  }
-  return readEntries(value, Object.keys(value), state, depth);
 }
 
 // 1 行にする。投げない。必ず level・time・msg を持つ。
-// 文脈は key ごとに写すので、読めない値が在っても、ほかの key は出る。
-// 全体を JSON にできなければ key ごとに試し、できない key だけを置き換える。文脈の key を列挙できなければ、level・time・msg だけを出す。
+// 文脈の key を列挙できなければ、level・time・msg だけを出す。
+// 写した値は文字列・数値・真偽値・null と、それらだけを持つ object と配列なので、JSON.stringify は投げない。
 function format(
   level: string,
   msg: string,
@@ -175,38 +201,17 @@ function format(
   } catch {
     time = "";
   }
-  const head = { level, time, msg };
-  let entries: Record<string, unknown> = {};
+  const entries: Record<string, unknown> = Object.create(null);
   try {
-    const keys = Object.keys(context ?? {}).filter((key) => !RESERVED.has(key));
-    entries = readEntries(
-      context ?? {},
-      keys,
-      { ancestors: new Set(), budget: MAX_VALUES },
-      -1,
-    );
-  } catch {
-    // 文脈の key を列挙できない。head だけを出す。
-  }
-  try {
-    return `${JSON.stringify({ ...head, ...entries })}\n`;
-  } catch {
-    // 下で key ごとに試す。
-  }
-  try {
-    const safe: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(entries)) {
-      try {
-        JSON.stringify(value);
-        safe[key] = value;
-      } catch (err) {
-        safe[key] = unreadable(err);
+    for (const key of Object.keys(context ?? {})) {
+      if (!RESERVED.has(key)) {
+        entries[key] = contextValue(context ?? {}, key);
       }
     }
-    return `${JSON.stringify({ ...head, ...safe })}\n`;
   } catch {
-    return `${JSON.stringify(head)}\n`;
+    // 文脈の key を列挙できない。
   }
+  return `${JSON.stringify({ level, time, msg, ...entries })}\n`;
 }
 
 // out は info、err は error の出力先。now は時刻の取り方で、テストから固定できるようにする。
