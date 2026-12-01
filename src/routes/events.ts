@@ -24,30 +24,61 @@ import { operationDescription, r500, sseResponse } from "./responses.ts";
 const KEEP_ALIVE_INTERVAL_MS = 15_000;
 
 // 接続ごとに、送れていない書き込みの数の上限。読まない client の分が server のメモリに溜まり続けないよう、超えたら切る。
+// 切るときは stream を abort し、node の応答の socket も破棄する。socket が残ると、server.close の callback が走らない。
 // 古いイベントだけを捨てて接続を保つ形は採らない。切った接続に送れていなかったイベントは届かない。client は繋ぎ直して、接続直後の再現を受け取る。
 export const MAX_PENDING_WRITES = 1000;
 
+// 閉じるのを待つ上限 (ミリ秒)。超えた接続は abort で打ち切り、node の応答があればその socket も破棄する。
+// 流し切りと close は client が読むまで終わらない。読まずに繋いだままの client が 1 つ居ても、shutdown を止めないための上限。
+// stream を abort するだけでは、socket の buffer が埋まった応答は終わらず、server.close の callback が走らない。
+// main.ts の 1 回目の signal の shutdown は、実行の終了を待つ間に上限を持たず、2 回目の signal で即時に止まる。
+// 接続の流し切りは通常は一瞬で終わるので、人が待てる 5 秒にする。
+// この上限の中で保証するのは、Hono の stream が閉じるところまでである。
+// node の応答や socket の buffer に残った分は、shutdown 側の上限 (shutdown.ts の DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS) で切られうる。読むのが遅い client は、末尾の event を失いうる。
+export const DEFAULT_CLOSE_TIMEOUT_MS = 5_000;
+
 // 開いている SSE の接続の一覧。server が止まるとき、全接続を流し切って閉じるために使う。
 export interface EventStreams {
-  // 接続を閉じる処理を登録する。戻り値で登録を外す。
-  register(close: () => Promise<void>): () => void;
-  // 登録済みの全接続を閉じ、全部が閉じ終わるのを待つ。
+  // 接続を閉じる処理と、閉じきれないときの打ち切り処理を登録する。戻り値で登録を外す。
+  register(close: () => Promise<void>, abort: () => void): () => void;
+  // 登録済みの全接続を閉じ、全部が閉じ終わるのを待つ。上限を超えた接続は打ち切る。
   closeAll(): Promise<void>;
 }
 
-export function createEventStreams(): EventStreams {
+export function createEventStreams(
+  options: { closeTimeoutMs?: number } = {},
+): EventStreams {
+  const closeTimeoutMs = options.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS;
   const closers = new Set<() => Promise<void>>();
+  // 上限付きで閉じる。超えたら abort で打ち切り、その close の完了は待たない。
+  async function closeWithin(
+    close: () => Promise<void>,
+    abort: () => void,
+  ): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), closeTimeoutMs);
+    });
+    try {
+      if ((await Promise.race([close(), timedOut])) === "timeout") {
+        abort();
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   // closeAll が呼ばれた後は、新しい接続を登録せず、その場で閉じる。
   let closing = false;
   return {
-    register(close) {
+    register(close, abort) {
       if (closing) {
-        close().catch((err: unknown) => console.error(err));
+        closeWithin(close, abort).catch((err: unknown) => console.error(err));
         return () => {};
       }
-      closers.add(close);
+      const closer = () => closeWithin(close, abort);
+      closers.add(closer);
       return () => {
-        closers.delete(close);
+        closers.delete(closer);
       };
     },
     async closeAll() {
@@ -104,6 +135,15 @@ export function createEventsRoutes(deps: {
         let closed = false;
         // 閉じるときに流し切りを待つため、送れていない書き込みを控える。
         const inflight = new Set<Promise<unknown>>();
+        // 接続を強制的に切る。stream を abort し、node の server では応答の socket も破棄する。
+        // 無ければ (app.request 等) abort だけ。AppType に env の型を持ち込まないよう、必要な形だけを狭く読む。
+        const forceClose = () => {
+          void stream.abort();
+          const env = c.env as
+            | { outgoing?: { destroy?: () => void } }
+            | undefined;
+          env?.outgoing?.destroy?.();
+        };
         const track = (written: Promise<unknown>) => {
           pending += 1;
           inflight.add(written);
@@ -115,7 +155,7 @@ export function createEventsRoutes(deps: {
           if (pending > MAX_PENDING_WRITES) {
             // abort は onAbort を呼ぶので、購読の解除と callback の終了もそこで済む。
             cleanup();
-            void stream.abort();
+            forceClose();
           }
         };
         const write = (event: ServerEvent) => {
@@ -150,24 +190,30 @@ export function createEventsRoutes(deps: {
         };
 
         // 切断まで callback を終えない。終えると stream が閉じる。
-        let release!: () => void;
-        const aborted = new Promise<void>((resolve) => {
-          release = resolve;
-          stream.onAbort(() => {
-            cleanup();
-            resolve();
-          });
+        const { promise: aborted, resolve: release } =
+          Promise.withResolvers<void>();
+        stream.onAbort(() => {
+          cleanup();
+          release();
         });
         // server が止まるときの閉じ方。溜まった書き込みを流し切ってから閉じる。
-        unregister = deps.streams.register(async () => {
-          cleanup();
-          try {
-            await Promise.allSettled(inflight);
-            await stream.close();
-          } finally {
+        // 読まない client のせいで終わらないときは、上限を超えた時点で abort で打ち切る。
+        unregister = deps.streams.register(
+          async () => {
+            cleanup();
+            try {
+              await Promise.allSettled(inflight);
+              await stream.close();
+            } finally {
+              release();
+            }
+          },
+          () => {
+            cleanup();
+            forceClose();
             release();
-          }
-        });
+          },
+        );
 
         try {
           for (const conversation of await deps.conversations.running()) {
