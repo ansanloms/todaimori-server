@@ -5,3 +5,8 @@ import type { requestPostConversationsIdInputsSchema } from "../schemas/RequestP
 export const RequestPostConversationsIdInputs_default = {
   text: "宿まであと何 km か教えてほしい。",
 } satisfies v.InferInput<typeof requestPostConversationsIdInputsSchema>;
+
+export const RequestPostConversationsIdInputs_withFiles = {
+  text: "この地図の宿までの道のりを教えてほしい。",
+  files: [{ mediaType: "image/png", data: "iVBORw0KGgoAAAANSUhEUg==" }],
+} satisfies v.InferInput<typeof requestPostConversationsIdInputsSchema>;

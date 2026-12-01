@@ -7,6 +7,7 @@ import type {
 } from "../engine/engine.ts";
 import type { Approval } from "../schemas/Approval.ts";
 import type { Conversation } from "../schemas/Conversation.ts";
+import type { InputFile } from "../schemas/InputFile.ts";
 import { conversationConfigSchema } from "../schemas/ConversationConfig.ts";
 import type { Question } from "../schemas/Question.ts";
 import type { QuestionAnswer } from "../schemas/QuestionAnswer.ts";
@@ -69,7 +70,7 @@ export type Entry = ApprovalEntry | QuestionEntry;
 // 会話ごとの実行の状態。メモリだけに持つ。
 export type Run = {
   // 待たせた入力。
-  queue: string[];
+  queue: { text: string; files: InputFile[] }[];
   // 答えを待っている承認と質問。要求の順。
   pending: Set<Entry>;
   // 今の実行を中断する。実行ごとに作り直す。

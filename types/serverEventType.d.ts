@@ -1,5 +1,5 @@
 declare function probe(): {
-    type: "conversation.updated";
+    type: "conversation.idle";
     conversation: {
         id: string;
         config: {
@@ -9,54 +9,22 @@ declare function probe(): {
         };
     };
 } | {
-    type: "approval.rejected";
-    approval: {
+    type: "failure";
+    conversation: {
         id: string;
-        conversation: {
-            id: string;
-            config: {
-                model: string;
-                effort: string;
-                systemPrompt?: string | undefined;
-            };
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
         };
-        toolName: string;
-        input: {
-            [x: string]: unknown;
-        };
-        description?: string | undefined;
-        rules?: string[] | undefined;
-        requestedAt: string;
-        expiresAt: string;
     };
-    reason: "cancelled" | "declined" | "expired";
-    comment?: string | undefined;
-} | {
-    type: "question.rejected";
-    question: {
-        id: string;
-        conversation: {
-            id: string;
-            config: {
-                model: string;
-                effort: string;
-                systemPrompt?: string | undefined;
-            };
-        };
-        questions: {
-            question: string;
-            header: string;
-            options: {
-                label: string;
-                description: string;
-            }[];
-            multiSelect: boolean;
-        }[];
-        requestedAt: string;
-        expiresAt: string;
+    failure: {
+        type: string;
+        title: string;
+        status: number;
+        detail?: string | undefined;
+        instance?: string | undefined;
     };
-    reason: "cancelled" | "declined" | "expired";
-    comment?: string | undefined;
 } | {
     type: "conversation.running";
     conversation: {
@@ -68,7 +36,7 @@ declare function probe(): {
         };
     };
 } | {
-    type: "conversation.idle";
+    type: "conversation.updated";
     conversation: {
         id: string;
         config: {
@@ -90,23 +58,6 @@ declare function probe(): {
     message: {
         id: string;
         text: string;
-    };
-} | {
-    type: "failure";
-    conversation: {
-        id: string;
-        config: {
-            model: string;
-            effort: string;
-            systemPrompt?: string | undefined;
-        };
-    };
-    failure: {
-        type: string;
-        title: string;
-        status: number;
-        detail?: string | undefined;
-        instance?: string | undefined;
     };
 } | {
     type: "approval.requested";
@@ -150,6 +101,29 @@ declare function probe(): {
         requestedAt: string;
         expiresAt: string;
     };
+} | {
+    type: "approval.rejected";
+    approval: {
+        id: string;
+        conversation: {
+            id: string;
+            config: {
+                model: string;
+                effort: string;
+                systemPrompt?: string | undefined;
+            };
+        };
+        toolName: string;
+        input: {
+            [x: string]: unknown;
+        };
+        description?: string | undefined;
+        rules?: string[] | undefined;
+        requestedAt: string;
+        expiresAt: string;
+    };
+    reason: "cancelled" | "declined" | "expired";
+    comment?: string | undefined;
 } | {
     type: "question.requested";
     question: {
@@ -202,6 +176,32 @@ declare function probe(): {
         labels?: string[] | undefined;
         text?: string | undefined;
     }[];
+} | {
+    type: "question.rejected";
+    question: {
+        id: string;
+        conversation: {
+            id: string;
+            config: {
+                model: string;
+                effort: string;
+                systemPrompt?: string | undefined;
+            };
+        };
+        questions: {
+            question: string;
+            header: string;
+            options: {
+                label: string;
+                description: string;
+            }[];
+            multiSelect: boolean;
+        }[];
+        requestedAt: string;
+        expiresAt: string;
+    };
+    reason: "cancelled" | "declined" | "expired";
+    comment?: string | undefined;
 } | {
     type: "scheduler.triggered";
     scheduler: {

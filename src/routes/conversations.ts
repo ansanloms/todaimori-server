@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import * as v from "valibot";
 import { describeRoute } from "hono-openapi";
 import type { Conversations } from "../conversations/conversations.ts";
 import type { ResponsesOf } from "./response.ts";
@@ -6,15 +8,20 @@ import { conversationIdSchema } from "../parameters/ConversationId.ts";
 import { requestPostConversationsIdInputsSchema } from "../schemas/RequestPostConversationsIdInputs.ts";
 import { requestPutConversationsIdSchema } from "../schemas/RequestPutConversationsId.ts";
 import { responsePutConversationsIdSchema } from "../schemas/ResponsePutConversationsId.ts";
-import { RequestPostConversationsIdInputs_default } from "../examples/RequestPostConversationsIdInputs.ts";
+import {
+  RequestPostConversationsIdInputs_default,
+  RequestPostConversationsIdInputs_withFiles,
+} from "../examples/RequestPostConversationsIdInputs.ts";
 import {
   RequestPutConversationsId_default,
   RequestPutConversationsId_systemPrompt,
 } from "../examples/RequestPutConversationsId.ts";
 import {
   ResponseFailure_conversationInvalidConfig,
+  ResponseFailure_conversationInvalidInputFiles,
   ResponseFailure_conversationInvalidInputText,
   ResponseFailure_conversationNotFound,
+  ResponseFailure_payloadTooLarge,
   ResponseFailure_serverClosing,
 } from "../examples/ResponseFailure.ts";
 import {
@@ -38,6 +45,8 @@ import { requireJson, validateBody, validateId } from "./validate.ts";
 const DETAIL_INVALID_CONFIG = ResponseFailure_conversationInvalidConfig.detail;
 const DETAIL_INVALID_INPUT_TEXT =
   ResponseFailure_conversationInvalidInputText.detail;
+const DETAIL_INVALID_INPUT_FILES =
+  ResponseFailure_conversationInvalidInputFiles.detail;
 const DETAIL_CONVERSATION_NOT_FOUND =
   ResponseFailure_conversationNotFound.detail;
 const DETAIL_SERVER_CLOSING = ResponseFailure_serverClosing.detail;
@@ -47,11 +56,40 @@ const validateConversationBody = validateBody(
   requestPutConversationsIdSchema,
   DETAIL_INVALID_CONFIG,
 );
+// 入力の body の上限。files を base64 で載せるので大きく取る。
+const INPUT_BODY_MAX_BYTES = 32 * 1024 * 1024;
+// 超えたら 413 の HTTPException を投げ、app の onError が problem+json に直す。
+const limitInputBody = bodyLimit({ maxSize: INPUT_BODY_MAX_BYTES });
+// text が不正なら text の detail、files を持ち、その形が不正なら files の detail を返す。どちらでもなければ detail 無し。
 const validateInputBody = validateBody(
   requestPostConversationsIdInputsSchema,
-  DETAIL_INVALID_INPUT_TEXT,
+  (input) => {
+    const body =
+      typeof input === "object" && input !== null
+        ? (input as { text?: unknown; files?: unknown })
+        : {};
+    if (
+      !v.safeParse(
+        requestPostConversationsIdInputsSchema.entries.text,
+        body.text,
+      ).success
+    ) {
+      return DETAIL_INVALID_INPUT_TEXT;
+    }
+    if (
+      "files" in body &&
+      !v.safeParse(
+        requestPostConversationsIdInputsSchema.entries.files,
+        body.files,
+      ).success
+    ) {
+      return DETAIL_INVALID_INPUT_FILES;
+    }
+    return undefined;
+  },
 );
 
+const payloadTooLarge = ex(ResponseFailure_payloadTooLarge);
 const conversationNotFound = ex(ResponseFailure_conversationNotFound);
 const serverClosing = ex(ResponseFailure_serverClosing);
 
@@ -86,6 +124,9 @@ const postConversationsIdInputsResponses = {
       conversationInvalidInputText: ex(
         ResponseFailure_conversationInvalidInputText,
       ),
+      conversationInvalidInputFiles: ex(
+        ResponseFailure_conversationInvalidInputFiles,
+      ),
       invalidId,
       invalidJson,
     },
@@ -93,6 +134,12 @@ const postConversationsIdInputsResponses = {
   404: problemResponse(
     "会話が存在しない場合。ID が不正な場合は、会話が存在しなくても 400 を返す。body が JSON として読めない場合と、Content-Type が `application/json` でない場合と、body の形が不正な場合も、会話が存在しなくても 400 を返す。",
     { conversationNotFound },
+  ),
+  413: problemResponse(
+    `body の大きさが上限 (${INPUT_BODY_MAX_BYTES / 1024 / 1024} MiB) を超える場合。`,
+    {
+      payloadTooLarge,
+    },
   ),
   503: problemResponse("server が止まる途中の場合。", { serverClosing }),
   500: r500,
@@ -152,6 +199,7 @@ export function createConversationsRoutes(deps: {
       "/conversations/:id/inputs",
       validateConversationId,
       requireJson,
+      limitInputBody,
       validateInputBody,
       describeRoute({
         operationId: "postConversationsIdInputs",
@@ -160,6 +208,7 @@ export function createConversationsRoutes(deps: {
         description: operationDescription("postConversationsIdInputs"),
         requestBody: body(requestPostConversationsIdInputsSchema, {
           default: ex(RequestPostConversationsIdInputs_default),
+          withFiles: ex(RequestPostConversationsIdInputs_withFiles),
         }),
         responses: postConversationsIdInputsResponses,
       }),
@@ -167,8 +216,8 @@ export function createConversationsRoutes(deps: {
         c,
       ): Promise<ResponsesOf<typeof postConversationsIdInputsResponses>> => {
         const { id } = c.req.valid("param");
-        const { text } = c.req.valid("json");
-        const result = await deps.conversations.input(id, text);
+        const { text, files } = c.req.valid("json");
+        const result = await deps.conversations.input(id, text, files);
         if (result === "notFound") {
           return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
         }
