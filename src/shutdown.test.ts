@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createEventStreams } from "./routes/events.ts";
+import { createEventStreams } from "./events/streams.ts";
 import { createShutdown } from "./shutdown.ts";
 import { listenWithStalledClient, scheduler } from "./testing/app.ts";
 

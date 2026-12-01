@@ -7,7 +7,7 @@ import type { Conversations } from "./conversations/conversations.ts";
 import type { EventHub } from "./events/events.ts";
 import { createApprovalsRoutes } from "./routes/approvals.ts";
 import { createConversationsRoutes } from "./routes/conversations.ts";
-import type { EventStreams } from "./routes/events.ts";
+import type { EventStreams } from "./events/streams.ts";
 import { createEventsRoutes } from "./routes/events.ts";
 import { PROBLEM_JSON, problem } from "./routes/problem.ts";
 import { createQuestionsRoutes } from "./routes/questions.ts";
@@ -59,5 +59,3 @@ export function createApp(deps: {
 
   return app;
 }
-
-export type AppType = ReturnType<typeof createApp>;

@@ -1,12 +1,48 @@
+import * as v from "valibot";
 import type {
   ApprovalAnswer,
   ApprovalRequest,
   QuestionReply,
   QuestionRequest,
 } from "../engine/engine.ts";
+import type { Approval } from "../schemas/Approval.ts";
 import type { Conversation } from "../schemas/Conversation.ts";
+import { conversationConfigSchema } from "../schemas/ConversationConfig.ts";
+import type { Question } from "../schemas/Question.ts";
+import type { QuestionAnswer } from "../schemas/QuestionAnswer.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
-import type { Approval, Question } from "./conversations.ts";
+
+// 保存する記録。sessionId は API に出さない。
+export const conversationRecordSchema = v.object({
+  config: conversationConfigSchema,
+  sessionId: v.optional(v.string()),
+});
+export type ConversationRecord = v.InferOutput<typeof conversationRecordSchema>;
+
+// 承認への答え。comment は deny のときだけ付ける。
+export type ApprovalAnswerInput =
+  | { answer: "allow" | "allowAlways" }
+  | { answer: "deny"; comment?: string };
+// 質問への答え。comment は decline のときだけ付ける。
+export type QuestionAnswerInput =
+  | { answer: "reply"; answers: QuestionAnswer[] }
+  | { answer: "decline"; comment?: string };
+
+// 承認への答えの結果。rulesMissing は、rules の無い承認への allowAlways で、承認は消えない。
+export type AnswerApprovalResult =
+  | { status: "answered" }
+  | { status: "notFound" }
+  | { status: "rulesMissing" };
+// 質問への答えの結果。invalid は reply の中身が合わない場合で、質問は消えない。
+// countMismatch は answers の個数、labelUnknown は options に無い label、
+// selectionInvalid は multiSelect と labels・text の組み合わせの違反である。
+export type AnswerQuestionResult =
+  | { status: "answered" }
+  | { status: "notFound" }
+  | {
+      status: "invalid";
+      reason: "countMismatch" | "labelUnknown" | "selectionInvalid";
+    };
 
 // 答えを待っている承認と質問。メモリだけに持つ。
 export type EntryBase = {

@@ -26,3 +26,5 @@ export const questionSchema = v.pipe(
   v.description(sd("Question")),
   v.metadata({ ref: "Question" }),
 );
+
+export type Question = v.InferOutput<typeof questionSchema>;

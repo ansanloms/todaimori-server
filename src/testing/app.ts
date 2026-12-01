@@ -8,8 +8,8 @@ import {
   conversationRecordSchema,
 } from "../conversations/conversations.ts";
 import type { Engine, EngineEvent } from "../engine/engine.ts";
-import { createEventStreams } from "../routes/events.ts";
-import type { EventStreams } from "../routes/events.ts";
+import { createEventStreams } from "../events/streams.ts";
+import type { EventStreams } from "../events/streams.ts";
 import { createEventHub } from "../events/events.ts";
 import type { EventHub } from "../events/events.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";

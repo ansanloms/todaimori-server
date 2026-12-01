@@ -1,0 +1,15 @@
+{
+  // client 側の設定を模す。types/ だけを読み、server の型 (@types/node など) は持ち込まない。
+  // allowImportingTsExtensions は付けない。宣言の中の ".ts" の import が、client の設定で解決するかを見る。
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM"],
+    "target": "ESNext",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": [],
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": false
+  },
+  "include": ["index.ts"]
+}

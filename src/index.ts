@@ -1,2 +1,2 @@
-export type { AppType } from "./app.ts";
-export type { ServerEvent } from "./schemas/ServerEvent.ts";
+export type { AppType } from "./appType.ts";
+export type { ServerEvent } from "./serverEventType.ts";

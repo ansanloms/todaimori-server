@@ -1,4 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import assert from "node:assert/strict";
 import type { ExtractSchema } from "hono/types";
 import type { AppType as CommittedAppType } from "../types/index.d.ts";
 import type { ServerEvent as CommittedServerEvent } from "../types/index.d.ts";
@@ -23,4 +25,33 @@ test("コミット済みの types/ は source と同じ型を export する", ()
   same<Mutual<CommittedServerEvent, ServerEvent>>();
   // AppType は instance 同士ではなく、route の schema を取り出して比べる。
   same<Mutual<ExtractSchema<CommittedAppType>, ExtractSchema<AppType>>>();
+});
+
+// from・import(...)・裸の import・/// <reference ...> を、単引用符も含めて拾う。
+// client は package の dependencies を入れない。宣言が相対パスと hono 以外を指すと、client の側で解決できない。
+test("types/ の宣言は、相対パスと hono だけを import する", () => {
+  const dir = new URL("../types/", import.meta.url);
+  const refs: string[] = [];
+  for (const name of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
+    if (!name.endsWith(".d.ts")) {
+      continue;
+    }
+    const text = readFileSync(new URL(name, dir), "utf8");
+    for (const match of text.matchAll(
+      /(?:\bfrom|\bimport\(?|\breference\s+(?:types|path|lib)\s*=)\s*["']([^"']+)["']/g,
+    )) {
+      refs.push(`${name}: ${match[1]}`);
+    }
+  }
+  assert.ok(refs.length > 0);
+  const bad = refs.filter((ref) => {
+    const specifier = ref.slice(ref.indexOf(": ") + 2);
+    return !(
+      specifier.startsWith("./") ||
+      specifier.startsWith("../") ||
+      specifier === "hono" ||
+      specifier.startsWith("hono/")
+    );
+  });
+  assert.deepEqual(bad, []);
 });

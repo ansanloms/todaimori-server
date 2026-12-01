@@ -32,3 +32,5 @@ export const approvalSchema = v.pipe(
   v.description(sd("Approval")),
   v.metadata({ ref: "Approval" }),
 );
+
+export type Approval = v.InferOutput<typeof approvalSchema>;

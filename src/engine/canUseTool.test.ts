@@ -7,7 +7,8 @@ import {
   toApprovalResult,
   toQuestionResult,
 } from "./canUseTool.ts";
-import type { Ask, QuestionItem } from "./engine.ts";
+import type { QuestionItem } from "../schemas/QuestionItem.ts";
+import type { Ask } from "./engine.ts";
 
 const bashSuggestions: PermissionUpdate[] = [
   {

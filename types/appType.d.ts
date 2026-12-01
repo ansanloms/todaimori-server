@@ -1,16 +1,4 @@
-import type { Scheduler } from "./schemas/Scheduler.ts";
-import type { Conversations } from "./conversations/conversations.ts";
-import type { EventHub } from "./events/events.ts";
-import type { EventStreams } from "./routes/events.ts";
-import type { Scheduling } from "./scheduling/scheduling.ts";
-import type { Collection } from "./store/collection.ts";
-export declare function createApp(deps: {
-    schedulers: Collection<Scheduler>;
-    events: EventHub;
-    scheduling: Scheduling;
-    conversations: Conversations;
-    streams: EventStreams;
-}): import("hono/hono-base").HonoBase<import("hono/types").BlankEnv, import("hono/types").BlankSchema | import("hono/types").MergeSchemaPath<{
+declare function probe(): import("hono/hono-base").HonoBase<import("hono/types").BlankEnv, import("hono/types").BlankSchema | import("hono/types").MergeSchemaPath<{
     "/events": {
         $get: {
             output: {};
@@ -32,7 +20,7 @@ export declare function createApp(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                query?: { [K in keyof import("valibot").InferInput<typeof import("./parameters/Page.ts").pageSchema>]?: string | string[]; };
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
             };
         } | {
             output: {
@@ -45,7 +33,7 @@ export declare function createApp(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                query?: { [K in keyof import("valibot").InferInput<typeof import("./parameters/Page.ts").pageSchema>]?: string | string[]; };
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
             };
         } | {
             output: {
@@ -75,7 +63,7 @@ export declare function createApp(deps: {
             outputFormat: "json";
             status: 200;
             input: {
-                query?: { [K in keyof import("valibot").InferInput<typeof import("./parameters/Page.ts").pageSchema>]?: string | string[]; };
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
             };
         };
     };
@@ -220,7 +208,7 @@ export declare function createApp(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                query?: { [K in keyof import("valibot").InferInput<typeof import("./parameters/Page.ts").pageSchema>]?: string | string[]; };
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
             };
         } | {
             output: {
@@ -233,7 +221,7 @@ export declare function createApp(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                query?: { [K in keyof import("valibot").InferInput<typeof import("./parameters/Page.ts").pageSchema>]?: string | string[]; };
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
             };
         } | {
             output: {
@@ -266,7 +254,7 @@ export declare function createApp(deps: {
             outputFormat: "json";
             status: 200;
             input: {
-                query?: { [K in keyof import("valibot").InferInput<typeof import("./parameters/Page.ts").pageSchema>]?: string | string[]; };
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
             };
         };
     };
@@ -770,7 +758,7 @@ export declare function createApp(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                query?: { [K in keyof import("valibot").InferInput<typeof import("./parameters/Page.ts").pageSchema>]?: string | string[]; };
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
             };
         } | {
             output: {
@@ -783,7 +771,7 @@ export declare function createApp(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                query?: { [K in keyof import("valibot").InferInput<typeof import("./parameters/Page.ts").pageSchema>]?: string | string[]; };
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
             };
         } | {
             output: {
@@ -800,13 +788,27 @@ export declare function createApp(deps: {
             outputFormat: "json";
             status: 200;
             input: {
-                query?: { [K in keyof import("valibot").InferInput<typeof import("./parameters/Page.ts").pageSchema>]?: string | string[]; };
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
             };
         };
     };
 } & {
     "/schedulers/:id": {
         $get: {
+            output: {
+                id: string;
+                input: string;
+                schedule: string;
+                once: boolean;
+            };
+            outputFormat: "json";
+            status: 200;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        } | {
             output: {
                 type: string;
                 title: string;
@@ -851,20 +853,6 @@ export declare function createApp(deps: {
                     id: string;
                 };
             };
-        } | {
-            output: {
-                id: string;
-                input: string;
-                schedule: string;
-                once: boolean;
-            };
-            outputFormat: "json";
-            status: 200;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
         };
     };
 } & {
@@ -879,6 +867,46 @@ export declare function createApp(deps: {
             };
             outputFormat: "json";
             status: 400;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
+                };
+            };
+        } | {
+            output: {
+                id: string;
+                input: string;
+                schedule: string;
+                once: boolean;
+            };
+            outputFormat: "json";
+            status: 200;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
+                };
+            };
+        } | {
+            output: {
+                id: string;
+                input: string;
+                schedule: string;
+                once: boolean;
+            };
+            outputFormat: "json";
+            status: 201;
             input: {
                 param: {
                     id: string;
@@ -921,46 +949,6 @@ export declare function createApp(deps: {
             };
             outputFormat: "json";
             status: 500;
-            input: {
-                param: {
-                    id: string;
-                };
-            } & {
-                json: {
-                    input: string;
-                    schedule: string;
-                    once?: boolean | undefined;
-                };
-            };
-        } | {
-            output: {
-                id: string;
-                input: string;
-                schedule: string;
-                once: boolean;
-            };
-            outputFormat: "json";
-            status: 200;
-            input: {
-                param: {
-                    id: string;
-                };
-            } & {
-                json: {
-                    input: string;
-                    schedule: string;
-                    once?: boolean | undefined;
-                };
-            };
-        } | {
-            output: {
-                id: string;
-                input: string;
-                schedule: string;
-                once: boolean;
-            };
-            outputFormat: "json";
-            status: 201;
             input: {
                 param: {
                     id: string;
@@ -1091,4 +1079,5 @@ export declare function createApp(deps: {
         };
     };
 }, "/">, "/", "/">;
-export type AppType = ReturnType<typeof createApp>;
+export type AppType = ReturnType<typeof probe>;
+export {};
