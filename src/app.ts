@@ -11,6 +11,7 @@ import { createConversationsRoutes } from "./routes/conversations.ts";
 import type { EventStreams } from "./events/streams.ts";
 import { createEventsRoutes } from "./routes/events.ts";
 import { PROBLEM_JSON, problem } from "./routes/problem.ts";
+import { requestLog } from "./requestLog.ts";
 import { createQuestionsRoutes } from "./routes/questions.ts";
 import { createSchedulersRoutes } from "./routes/schedulers.ts";
 import type { Scheduling } from "./scheduling/scheduling.ts";
@@ -24,7 +25,10 @@ export function createApp(deps: {
   streams: EventStreams;
   logger: Logger;
 }) {
-  const app = new Hono()
+  // 要求の記録は route より前に登録する。AppType (route の schema) を変えないよう、use の戻り値は使わない。
+  const base = new Hono();
+  base.use(requestLog(deps));
+  const app = base
     .route("/", createSchedulersRoutes(deps))
     .route("/", createConversationsRoutes(deps))
     .route("/", createEventsRoutes(deps))
