@@ -9,7 +9,7 @@ import {
 } from "./conversations/conversations.ts";
 import { createClaudeEngine } from "./engine/engine.ts";
 import { createEventHub } from "./events/events.ts";
-import { createEventStreams } from "./routes/events.ts";
+import { createEventStreams } from "./events/streams.ts";
 import { schedulerSchema } from "./schemas/Scheduler.ts";
 import { createShutdown } from "./shutdown.ts";
 import { createScheduling } from "./scheduling/scheduling.ts";

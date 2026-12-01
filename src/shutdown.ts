@@ -20,7 +20,7 @@ export interface ShutdownDeps {
 export const DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS = 5_000;
 
 // 1 回目の signal で graceful に止まる。実行が終わるのを待ち (上限なし)、そのイベントを流して接続を閉じる。
-// 流し切りは接続ごとに上限 (events.ts の DEFAULT_CLOSE_TIMEOUT_MS) があり、超えた接続は未送信を捨てて打ち切る。
+// 流し切りは接続ごとに上限 (streams.ts の DEFAULT_CLOSE_TIMEOUT_MS) があり、超えた接続は未送信を捨てて打ち切る。
 // その後、server.close の完了を上限 (DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS) まで待つ。超えたら残りの接続を閉じる。
 // graceful の間にもう 1 回受けたら、実行を中断し、流し切りを待たずにすぐ止まる。
 // 3 回目以降は、実行の中断の待ちが終わっていなくても、何も待たずに 1 で終わる。

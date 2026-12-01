@@ -47,13 +47,14 @@ const pageValidator = validator(
 
 // limit と offset は省ける (既定値がある) ので、client の入力では query ごと省けるようにする。
 // validator の入力型は schema が全 key 省略可でも query を必須にするので、入力型だけを差し替える。
+// key を直書きにするのは、宣言出力に valibot を出さないため。pageSchema の key とのずれは validate.test.ts が型で検出する。
 export const validatePage = pageValidator as MiddlewareHandler<
   Env,
   string,
   {
     in: {
       query?: {
-        [K in keyof v.InferInput<typeof pageSchema>]?: string | string[];
+        [K in "limit" | "offset"]?: string | string[];
       };
     };
     out: { query: v.InferOutput<typeof pageSchema> };

@@ -4,14 +4,10 @@ import type {
   Options,
   SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import type * as v from "valibot";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
-import type { questionAnswerSchema } from "../schemas/QuestionAnswer.ts";
-import type { questionItemSchema } from "../schemas/QuestionItem.ts";
+import type { QuestionAnswer } from "../schemas/QuestionAnswer.ts";
+import type { QuestionItem } from "../schemas/QuestionItem.ts";
 import { createCanUseTool } from "./canUseTool.ts";
-
-export type QuestionItem = v.InferOutput<typeof questionItemSchema>;
-export type QuestionAnswer = v.InferOutput<typeof questionAnswerSchema>;
 
 // エンジンが流す出来事。SDK の語彙はこの外に出さない。
 export type EngineEvent =

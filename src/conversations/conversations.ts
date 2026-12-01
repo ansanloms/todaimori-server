@@ -1,26 +1,25 @@
 import { randomUUID } from "node:crypto";
-import * as v from "valibot";
-import type { Engine, QuestionAnswer } from "../engine/engine.ts";
+import type { Engine } from "../engine/engine.ts";
 import type { EventHub } from "../events/events.ts";
-import type { approvalSchema } from "../schemas/Approval.ts";
+import type { Approval } from "../schemas/Approval.ts";
 import type { Conversation } from "../schemas/Conversation.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
-import type { questionSchema } from "../schemas/Question.ts";
+import type { Question } from "../schemas/Question.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
-import {
-  conversationConfigEntries,
-  conversationConfigSchema,
-} from "../schemas/ConversationConfig.ts";
+import { conversationConfigEntries } from "../schemas/ConversationConfig.ts";
 import type { Collection } from "../store/collection.ts";
-import type { Run } from "./state.ts";
+import type {
+  AnswerApprovalResult,
+  AnswerQuestionResult,
+  ApprovalAnswerInput,
+  ConversationRecord,
+  QuestionAnswerInput,
+  Run,
+} from "./state.ts";
 import { createWaits } from "./waits.ts";
 
-// 保存する記録。sessionId は API に出さない。
-export const conversationRecordSchema = v.object({
-  config: conversationConfigSchema,
-  sessionId: v.optional(v.string()),
-});
-export type ConversationRecord = v.InferOutput<typeof conversationRecordSchema>;
+export { conversationRecordSchema } from "./state.ts";
+export type { ConversationRecord } from "./state.ts";
 
 // 記録が無ければ例外を投げる。
 function requireRecord(
@@ -36,34 +35,6 @@ function requireRecord(
 const configKeys = Object.keys(
   conversationConfigEntries,
 ) as (keyof ConversationConfig)[];
-
-export type Approval = v.InferOutput<typeof approvalSchema>;
-export type Question = v.InferOutput<typeof questionSchema>;
-
-// 承認への答え。comment は deny のときだけ付ける。
-export type ApprovalAnswerInput =
-  | { answer: "allow" | "allowAlways" }
-  | { answer: "deny"; comment?: string };
-// 質問への答え。comment は decline のときだけ付ける。
-export type QuestionAnswerInput =
-  | { answer: "reply"; answers: QuestionAnswer[] }
-  | { answer: "decline"; comment?: string };
-
-// 承認への答えの結果。rulesMissing は、rules の無い承認への allowAlways で、承認は消えない。
-export type AnswerApprovalResult =
-  | { status: "answered" }
-  | { status: "notFound" }
-  | { status: "rulesMissing" };
-// 質問への答えの結果。invalid は reply の中身が合わない場合で、質問は消えない。
-// countMismatch は answers の個数、labelUnknown は options に無い label、
-// selectionInvalid は multiSelect と labels・text の組み合わせの違反である。
-export type AnswerQuestionResult =
-  | { status: "answered" }
-  | { status: "notFound" }
-  | {
-      status: "invalid";
-      reason: "countMismatch" | "labelUnknown" | "selectionInvalid";
-    };
 
 // 会話の作成・設定の置き換えと、入力に対する AI の実行。HTTP を知らない。
 export interface Conversations {

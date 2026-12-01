@@ -3,6 +3,7 @@ import { streamSSE } from "hono/streaming";
 import { describeRoute } from "hono-openapi";
 import type { Conversations } from "../conversations/conversations.ts";
 import type { EventHub } from "../events/events.ts";
+import type { EventStreams } from "../events/streams.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import {
   event_approvalRejected,
@@ -27,66 +28,6 @@ const KEEP_ALIVE_INTERVAL_MS = 15_000;
 // 切るときは stream を abort し、node の応答の socket も破棄する。socket が残ると、server.close の callback が走らない。
 // 古いイベントだけを捨てて接続を保つ形は採らない。切った接続に送れていなかったイベントは届かない。client は繋ぎ直して、接続直後の再現を受け取る。
 export const MAX_PENDING_WRITES = 1000;
-
-// 閉じるのを待つ上限 (ミリ秒)。超えた接続は abort で打ち切り、node の応答があればその socket も破棄する。
-// 流し切りと close は client が読むまで終わらない。読まずに繋いだままの client が 1 つ居ても、shutdown を止めないための上限。
-// stream を abort するだけでは、socket の buffer が埋まった応答は終わらず、server.close の callback が走らない。
-// main.ts の 1 回目の signal の shutdown は、実行の終了を待つ間に上限を持たず、2 回目の signal で即時に止まる。
-// 接続の流し切りは通常は一瞬で終わるので、人が待てる 5 秒にする。
-// この上限の中で保証するのは、Hono の stream が閉じるところまでである。
-// node の応答や socket の buffer に残った分は、shutdown 側の上限 (shutdown.ts の DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS) で切られうる。読むのが遅い client は、末尾の event を失いうる。
-export const DEFAULT_CLOSE_TIMEOUT_MS = 5_000;
-
-// 開いている SSE の接続の一覧。server が止まるとき、全接続を流し切って閉じるために使う。
-export interface EventStreams {
-  // 接続を閉じる処理と、閉じきれないときの打ち切り処理を登録する。戻り値で登録を外す。
-  register(close: () => Promise<void>, abort: () => void): () => void;
-  // 登録済みの全接続を閉じ、全部が閉じ終わるのを待つ。上限を超えた接続は打ち切る。
-  closeAll(): Promise<void>;
-}
-
-export function createEventStreams(
-  options: { closeTimeoutMs?: number } = {},
-): EventStreams {
-  const closeTimeoutMs = options.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS;
-  const closers = new Set<() => Promise<void>>();
-  // 上限付きで閉じる。超えたら abort で打ち切り、その close の完了は待たない。
-  async function closeWithin(
-    close: () => Promise<void>,
-    abort: () => void,
-  ): Promise<void> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<"timeout">((resolve) => {
-      timer = setTimeout(() => resolve("timeout"), closeTimeoutMs);
-    });
-    try {
-      if ((await Promise.race([close(), timedOut])) === "timeout") {
-        abort();
-      }
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  // closeAll が呼ばれた後は、新しい接続を登録せず、その場で閉じる。
-  let closing = false;
-  return {
-    register(close, abort) {
-      if (closing) {
-        closeWithin(close, abort).catch((err: unknown) => console.error(err));
-        return () => {};
-      }
-      const closer = () => closeWithin(close, abort);
-      closers.add(closer);
-      return () => {
-        closers.delete(closer);
-      };
-    },
-    async closeAll() {
-      closing = true;
-      await Promise.allSettled([...closers].map((close) => close()));
-    },
-  };
-}
 
 export function createEventsRoutes(deps: {
   events: EventHub;

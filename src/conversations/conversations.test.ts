@@ -9,11 +9,11 @@ import type {
   Ask,
   Engine,
   EngineEvent,
-  QuestionItem,
   QuestionReply,
 } from "../engine/engine.ts";
 import { createEventHub } from "../events/events.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
+import type { QuestionItem } from "../schemas/QuestionItem.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import { createCollection } from "../store/collection.ts";
 import { openDatabase } from "../store/database.ts";

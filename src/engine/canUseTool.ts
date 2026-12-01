@@ -5,11 +5,11 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import * as v from "valibot";
 import { questionItemsSchema } from "../schemas/Question.ts";
+import type { QuestionAnswer } from "../schemas/QuestionAnswer.ts";
+import type { QuestionItem } from "../schemas/QuestionItem.ts";
 import type {
   ApprovalAnswer,
   Ask,
-  QuestionAnswer,
-  QuestionItem,
   QuestionReply,
   QuestionRequest,
 } from "./engine.ts";

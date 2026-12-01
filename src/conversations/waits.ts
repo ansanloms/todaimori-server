@@ -1,24 +1,28 @@
 import { randomUUID } from "node:crypto";
-import type { Ask, QuestionAnswer, QuestionItem } from "../engine/engine.ts";
+import type { Ask } from "../engine/engine.ts";
+import type { Approval } from "../schemas/Approval.ts";
 import type { Conversation } from "../schemas/Conversation.ts";
+import type { Question } from "../schemas/Question.ts";
+import type { QuestionAnswer } from "../schemas/QuestionAnswer.ts";
+import type { QuestionItem } from "../schemas/QuestionItem.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import type { Collection } from "../store/collection.ts";
-import type {
-  AnswerApprovalResult,
-  AnswerQuestionResult,
-  Approval,
-  ApprovalAnswerInput,
-  ConversationRecord,
-  Question,
-  QuestionAnswerInput,
-} from "./conversations.ts";
 import {
   approvalOf,
   questionOf,
   rejectedEvent,
   requestedEvent,
 } from "./state.ts";
-import type { Entry, EntryBase, Run } from "./state.ts";
+import type {
+  AnswerApprovalResult,
+  AnswerQuestionResult,
+  ApprovalAnswerInput,
+  ConversationRecord,
+  Entry,
+  EntryBase,
+  QuestionAnswerInput,
+  Run,
+} from "./state.ts";
 
 type PublishAll = (
   id: string,
