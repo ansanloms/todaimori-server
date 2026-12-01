@@ -3,7 +3,7 @@ import { validator } from "hono-openapi";
 import * as v from "valibot";
 import { problem } from "./problem.ts";
 
-export const DETAIL_INVALID_ID =
+const DETAIL_INVALID_ID =
   "id は英数字で始まり、英数字と . _ : - だけを含む 128 文字以内の文字列で指定する。";
 
 // path の id は、定期実行も会話も同じ形である。schema は route の operation のものを渡す。

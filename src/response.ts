@@ -9,7 +9,7 @@ import type { ContentlessStatusCode, StatusCode } from "hono/utils/http-status";
 // 制限: body の型が unknown になるのは、今は body を持たない status だけである。
 // 自由な形の JSON (unknown になる schema) を返す応答が定義に入ると、
 // この判定では body 無しの応答と見分けられず、c.json が型で弾かれる。そのときに直す。
-export type OperationResponse<Responses extends Record<string, unknown>> = {
+type OperationResponse<Responses extends Record<string, unknown>> = {
   [Status in keyof Responses & string]: Status extends `${infer Code extends
     StatusCode}`
     ? Code extends ContentlessStatusCode

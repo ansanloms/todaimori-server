@@ -24,29 +24,29 @@ export const conversationRecordSchema = v.object({
   config: conversationConfigSchema,
   sessionId: v.optional(v.string()),
 });
-export type ConversationRecord = v.InferOutput<typeof conversationRecordSchema>;
+type ConversationRecord = v.InferOutput<typeof conversationRecordSchema>;
 
-export type Approval = v.InferOutput<typeof approvalSchema>;
-export type Question = v.InferOutput<typeof questionSchema>;
+type Approval = v.InferOutput<typeof approvalSchema>;
+type Question = v.InferOutput<typeof questionSchema>;
 
 // 承認への答え。comment は deny のときだけ付ける。
-export type ApprovalAnswerInput =
+type ApprovalAnswerInput =
   | { answer: "allow" | "allowAlways" }
   | { answer: "deny"; comment?: string };
 // 質問への答え。comment は decline のときだけ付ける。
-export type QuestionAnswerInput =
+type QuestionAnswerInput =
   | { answer: "reply"; answers: QuestionAnswer[] }
   | { answer: "decline"; comment?: string };
 
 // 承認への答えの結果。rulesMissing は、rules の無い承認への allowAlways で、承認は消えない。
-export type AnswerApprovalResult =
+type AnswerApprovalResult =
   | { status: "answered" }
   | { status: "notFound" }
   | { status: "rulesMissing" };
 // 質問への答えの結果。invalid は reply の中身が合わない場合で、質問は消えない。
 // countMismatch は answers の個数、labelUnknown は options に無い label、
 // selectionInvalid は multiSelect と labels・text の組み合わせの違反である。
-export type AnswerQuestionResult =
+type AnswerQuestionResult =
   | { status: "answered" }
   | { status: "notFound" }
   | {
