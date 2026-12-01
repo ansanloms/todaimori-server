@@ -19,7 +19,7 @@ import {
   postInput,
   putConversation,
   setup,
-} from "./testing.ts";
+} from "../testing/app.ts";
 
 const withRules: ApprovalRequest = {
   toolName: "Bash",

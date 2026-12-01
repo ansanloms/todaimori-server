@@ -9,7 +9,7 @@ import {
   postInput,
   putConversation,
   setup,
-} from "./testing.ts";
+} from "../testing/app.ts";
 
 const INVALID_CONFIG = "config に受け付けられない値または項目がある。";
 const INVALID_INPUT_TEXT =

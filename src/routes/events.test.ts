@@ -12,7 +12,7 @@ import {
   scheduler,
   setup,
   trigger,
-} from "./testing.ts";
+} from "../testing/app.ts";
 
 test("GET /events は 200 と text/event-stream を返す", async () => {
   const { app } = setup();
