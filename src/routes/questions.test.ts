@@ -203,6 +203,17 @@ test("POST /questions/{id}/answer は body が不正なら、質問が無くて�
     "Bad Request",
     ResponseFailure_questionAnswersNotAllowed.detail,
   );
+  // 規則に当たらない不正は、detail を付けず schema の検査に任せる。
+  await assertProblem(
+    await answer(app, "none", { answer: "reply", answers: [] }),
+    400,
+    "Bad Request",
+  );
+  await assertProblem(
+    await answer(app, "none", { answer: "decline", comment: "" }),
+    400,
+    "Bad Request",
+  );
 });
 
 test("reply の中身が質問に合わなければ 400 を返し、質問を消さない", async () => {

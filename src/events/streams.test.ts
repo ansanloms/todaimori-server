@@ -112,6 +112,55 @@ test("EventStreams.closeAll は close が失敗した接続が在っても終わ
   assert.equal(logger.errors()[0]?.context.err, failure);
 });
 
+test("EventStreams.closeAll は closeTimeoutMs を省くと、既定の 5000ms が過ぎたら abort する", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const streams = createEventStreams({ logger: recordingLogger() });
+  let aborted = false;
+  streams.register(
+    () => new Promise<void>(() => {}),
+    () => {
+      aborted = true;
+    },
+  );
+
+  const closing = streams.closeAll();
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(4_999);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(aborted, false);
+
+  t.mock.timers.tick(1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(aborted, true);
+  await closing;
+});
+
+test("EventStreams.closeAll は closeTimeoutMs の指定で、その時間が過ぎたら abort する", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const streams = createEventStreams({
+    closeTimeoutMs: 10,
+    logger: recordingLogger(),
+  });
+  let aborted = false;
+  streams.register(
+    () => new Promise<void>(() => {}),
+    () => {
+      aborted = true;
+    },
+  );
+
+  const closing = streams.closeAll();
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(9);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(aborted, false);
+
+  t.mock.timers.tick(1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(aborted, true);
+  await closing;
+});
+
 test("EventStreams.closeAll は上限を超えた接続の abort が投げても終わり、理由を出力する", async () => {
   const logger = recordingLogger();
   const streams = createEventStreams({ closeTimeoutMs: 10, logger });

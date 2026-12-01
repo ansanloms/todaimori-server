@@ -378,6 +378,28 @@ test("読まない接続に上限を超えて流すと、購読が外れ、reade
   }
 });
 
+test("読まない接続でも、送れていない書き込みが上限ちょうどなら切らず、1 件増えると切る", async () => {
+  const { app, events, subscriptions } = setup();
+  const { reader } = await connect(app);
+  const publish = () =>
+    events.publish({
+      type: "scheduler.triggered",
+      scheduler,
+      trigger: "manual",
+    });
+
+  // 同期に流す間は、書き込みが 1 件も解決しない。
+  for (let i = 0; i < MAX_PENDING_WRITES; i += 1) {
+    publish();
+  }
+  assert.equal(subscriptions(), 1);
+
+  publish();
+  assert.equal(subscriptions(), 0);
+
+  await reader.cancel();
+});
+
 test("読む接続は、上限を超える件数を流しても切れない", async () => {
   const { app, events, subscriptions } = setup();
   const { reader } = await connect(app);

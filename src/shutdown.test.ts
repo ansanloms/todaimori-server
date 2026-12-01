@@ -66,7 +66,12 @@ function setup(
     logger,
     connectionsCloseTimeoutMs: overrides.connectionsCloseTimeoutMs,
   });
-  return { calls, exits, errors, listeners, shutdown };
+  // 保留中の server.close の callback を呼んで、close を終わらせる。保留が無ければ落とす。
+  const finishClose = () => {
+    assert.ok(pendingClose, "保留中の server.close の callback が無い。");
+    pendingClose();
+  };
+  return { calls, exits, errors, listeners, shutdown, finishClose };
 }
 
 describe("createShutdown", () => {
@@ -108,6 +113,66 @@ describe("createShutdown", () => {
       "streams.closeAll",
       "server.closeAllConnections",
     ]);
+    assert.deepEqual(exits, [0]);
+  });
+
+  it("connectionsCloseTimeoutMs の指定は、その値の上限で closeAllConnections を呼ぶ", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const { calls, shutdown, finishClose } = setup({
+      serverClosesCallback: false,
+      connectionsCloseTimeoutMs: 30,
+    });
+    const done = shutdown();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    t.mock.timers.tick(29);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(!calls.includes("server.closeAllConnections"));
+
+    t.mock.timers.tick(1);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(calls.includes("server.closeAllConnections"));
+
+    finishClose();
+    await done;
+  });
+
+  it("connectionsCloseTimeoutMs を省くと、5000ms の上限で closeAllConnections を呼ぶ", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const { calls, shutdown, finishClose } = setup({
+      serverClosesCallback: false,
+    });
+    const done = shutdown();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    t.mock.timers.tick(4_999);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(!calls.includes("server.closeAllConnections"));
+
+    t.mock.timers.tick(1);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(calls.includes("server.closeAllConnections"));
+
+    finishClose();
+    await done;
+  });
+
+  it("上限を超えて closeAllConnections を呼んでも、server.close が終わるまで終わらない", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const { calls, exits, shutdown, finishClose } = setup({
+      serverClosesCallback: false,
+      connectionsCloseTimeoutMs: 30,
+    });
+    const done = shutdown();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    t.mock.timers.tick(30);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(calls.includes("server.closeAllConnections"));
+    assert.deepEqual(exits, []);
+
+    finishClose();
+    await done;
     assert.deepEqual(exits, [0]);
   });
 

@@ -85,6 +85,25 @@ test("once が true の定義は、時刻が来ると消えてからイベント
   assert.equal(received.length, 1);
 });
 
+test("once の定義が発火した後に、同じ内容で定義を作り直すと、もう一度発火する", async (t) => {
+  const { schedulers, received, scheduling } = setup(
+    t,
+    new Date(2026, 0, 1, 7, 59),
+  );
+  const once: Scheduler = { ...daily, once: true };
+  await schedulers.put(once.id, once);
+  scheduling.set(once);
+
+  await advance(t, MINUTE);
+  assert.equal(received.length, 1);
+
+  await schedulers.put(once.id, once);
+  scheduling.set(once);
+  await advance(t, 24 * HOUR);
+
+  assert.equal(received.length, 2);
+});
+
 test("once が false の定義は、発火の後も store に残る", async (t) => {
   const { schedulers, received, scheduling } = setup(
     t,

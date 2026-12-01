@@ -183,7 +183,18 @@ test("createCanUseTool: AskUserQuestion 以外は承認として問い合わせ�
       rules: ["Bash(mkdir -p t4dir)"],
     },
   ]);
-  assert.equal(result?.behavior, "allow");
+  assert.deepEqual(result, {
+    behavior: "allow",
+    updatedInput: { command: "mkdir -p t4dir" },
+    updatedPermissions: [
+      {
+        type: "addRules",
+        rules: [{ toolName: "Bash", ruleContent: "mkdir -p t4dir" }],
+        behavior: "allow",
+        destination: "userSettings",
+      },
+    ],
+  });
 });
 
 test("createCanUseTool: suppressAlwaysAllowRule が true なら rules を付けない", async () => {
@@ -235,6 +246,27 @@ test("createCanUseTool: suppressAlwaysAllowRule が true なら allowAlways で�
     behavior: "allow",
     updatedInput: { command: "mkdir -p t4dir" },
   });
+});
+
+test("createCanUseTool: suppressAlwaysAllowRule が true でも deny は deny のまま返す", async () => {
+  const ask: Ask = {
+    approval: async () => ({ answer: "deny", comment: "だめ" }),
+    question: async () => {
+      throw new Error("使わない。");
+    },
+  };
+
+  const result = await createCanUseTool(ask)(
+    "Bash",
+    { command: "mkdir -p t4dir" },
+    {
+      ...canUseToolOptions(),
+      suggestions: bashSuggestions,
+      suppressAlwaysAllowRule: true,
+    },
+  );
+
+  assert.deepEqual(result, { behavior: "deny", message: "だめ" });
 });
 
 test("createCanUseTool: 空の description と、規則の無い suggestions は項目にしない", async () => {

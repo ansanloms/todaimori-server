@@ -432,6 +432,27 @@ test("stop は実行中の実行を中断し、failure を流さず idle を流�
   assert.deepEqual(await conversations.running(), []);
 });
 
+test("stop は中断した後に engine が例外を投げても、failure を流さない", async () => {
+  const { conversations, events, calls, logger } = setup(
+    async function* (call) {
+      await aborted(call.signal);
+      yield* [] as EngineEvent[];
+      throw new Error("中断の後の失敗");
+    },
+  );
+  await conversations.put("chat:1", config);
+  await conversations.input("chat:1", "1");
+  await until(() => calls.length === 1);
+
+  assert.equal(await conversations.stop("chat:1"), true);
+
+  assert.equal(logger.errors().length, 1);
+  assert.deepEqual(types(events), [
+    "conversation.running",
+    "conversation.idle",
+  ]);
+});
+
 test("stop は待たせた入力を捨て、実行しない", async () => {
   const { conversations, events, calls } = setup(untilAborted);
   await conversations.put("chat:1", config);
@@ -530,7 +551,7 @@ test("stop の後の入力は実行され、sessionId を引き継ぐ", async ()
 });
 
 test("delete は実行中の会話を中断し、idle・failure を流さず、記録を消す", async () => {
-  const { conversations, store, events, calls } = setup(untilAborted);
+  const { conversations, store, events, calls, logger } = setup(untilAborted);
   await conversations.put("chat:1", config);
   await conversations.input("chat:1", "1");
   await conversations.input("chat:1", "2");
@@ -542,6 +563,7 @@ test("delete は実行中の会話を中断し、idle・failure を流さず、�
   assert.equal(calls.length, 1);
   assert.equal(await store.get("chat:1"), undefined);
   assert.deepEqual(await conversations.running(), []);
+  assert.deepEqual(logger.errors(), []);
 });
 
 test("delete は記録の sessionId と、中断した実行が受け取った sessionId で forget を呼ぶ", async () => {
@@ -683,7 +705,7 @@ test("stop の完了を待たずに delete を呼んでも、両方 true を返�
 });
 
 test("実行を始める前に delete が来たら、engine を呼ばず、何も流さない", async () => {
-  const { conversations, store, events, calls } = setup();
+  const { conversations, store, events, calls, logger } = setup();
   await conversations.put("chat:1", config);
   // 実行の最初の publish (store.get の 2 回目) を止め、その間に delete を通す。
   const original = store.get.bind(store);
@@ -709,6 +731,7 @@ test("実行を始める前に delete が来たら、engine を呼ばず、何�
   assert.deepEqual(calls, []);
   assert.deepEqual(types(events), []);
   assert.equal(await original("chat:1"), undefined);
+  assert.deepEqual(logger.errors(), []);
 });
 
 // 承認と質問の待ち。

@@ -777,6 +777,21 @@ test("AggregateError の errors が個数の上限を超えたら、残りは個
   assert.equal(errors[10], "... 15 more errors");
 });
 
+test("AggregateError の errors が個数の上限ちょうどなら、個数の文字列を足さない", () => {
+  const { out, logger } = setup();
+  logger.error("失敗した。", {
+    err: new AggregateError(
+      Array.from({ length: 10 }, (_, i) => new Error(`e${i}`)),
+      "まとめ",
+    ),
+  });
+  const errors = parse(out[0]).attributes[
+    "todaimori.exception.errors"
+  ] as Record<string, unknown>[];
+  assert.equal(errors.length, 10);
+  assert.equal(errors[9]?.message, "e9");
+});
+
 test("Error でない値が err として渡されたら、exception.message に入れる", () => {
   const { out, logger } = setup();
   logger.error("a", { err: "文字列" });
