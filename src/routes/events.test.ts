@@ -26,6 +26,152 @@ test("GET /events は 200 と text/event-stream を返す", async () => {
   await reader.cancel();
 });
 
+test("GET /events は接続で 1 行、切断で 1 行を info で出し、切断の行は 1 回だけ出る", async () => {
+  const { app, logger } = setup();
+  const { reader } = await connect(app);
+
+  assert.equal(logger.lines.length, 1);
+  assert.equal(logger.lines[0]?.level, "info");
+  assert.equal(logger.lines[0]?.msg, "要求を処理した。");
+  assert.equal(logger.lines[0]?.context.path, "/events");
+  assert.equal(logger.lines[0]?.context.status, 200);
+
+  await reader.cancel();
+  // abort の通知を待つ。
+  await waitFor(() => logger.lines.length >= 2);
+  // 二重に出ないことを、少し回してから確かめる。
+  for (let i = 0; i < 5; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  assert.equal(logger.lines.length, 2);
+  const line = logger.lines[1];
+  assert.equal(line?.level, "info");
+  assert.equal(line?.msg, "イベントの購読が切れた。");
+  assert.equal(line?.context.path, "/events");
+  assert.equal(typeof line?.context.durationMs, "number");
+  assert.equal(line?.context.reason, "client");
+});
+
+test("server を止めて閉じた切断の行には、その理由を添える", async () => {
+  const { app, logger, streams } = setup();
+  const { reader } = await connect(app);
+
+  await streams.closeAll();
+  await reader.cancel();
+  const isClosed = (line: { msg: string }) =>
+    line.msg === "イベントの購読が切れた。";
+  await waitFor(() => logger.lines.some(isClosed));
+  // 二重に出ないことを、少し回してから確かめる。
+  for (let i = 0; i < 5; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  const closed = logger.lines.filter(
+    (line) => line.msg === "イベントの購読が切れた。",
+  );
+  assert.equal(closed.length, 1);
+  assert.equal(closed[0]?.context.reason, "server-close");
+});
+
+// 条件が満たされるまで、event loop を回して待つ。回数で打ち切り、時間の絶対値には頼らない。
+async function waitFor(condition: () => boolean) {
+  for (let i = 0; i < 1000 && !condition(); i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.ok(condition());
+}
+
+test("GET /events は再現が失敗すると、失敗を logger に出し、console.error には出さず、接続を閉じる", async (t) => {
+  const consoleError = t.mock.method(console, "error", () => {});
+  const { app, logger, conversations, subscriptions } = setup();
+  const thrown = new Error("再現に失敗した。");
+  // setup の conversations は app と同じ object なので、差し替えが app に届く。
+  conversations.running = async () => {
+    throw thrown;
+  };
+
+  const { reader } = await connect(app);
+  // 接続が閉じれば、body は終わる。
+  assert.equal((await reader.read()).done, true);
+  await waitFor(() => logger.errors().length > 0);
+
+  assert.equal(consoleError.mock.callCount(), 0);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(logger.errors()[0]?.msg, "イベントの購読の再現に失敗した。");
+  assert.equal(logger.errors()[0]?.context.path, "/events");
+  assert.equal(logger.errors()[0]?.context.err, thrown);
+  const closed = logger.lines.filter(
+    (line) => line.msg === "イベントの購読が切れた。",
+  );
+  assert.equal(closed.length, 1);
+  assert.equal(closed[0]?.context.reason, "replay-failed");
+  assert.equal(subscriptions(), 0);
+});
+
+test("GET /events は再現の後に想定しない例外が起きても、後始末をして、失敗と切断を 1 行ずつ出し、接続を閉じる", async (t) => {
+  const consoleError = t.mock.method(console, "error", () => {});
+  const clearIntervalMock = t.mock.method(globalThis, "clearInterval");
+  const { app, logger, conversations, events, streams, subscriptions } =
+    setup();
+  // streams の登録が、後始末で外れるかを数える。
+  let registered = 0;
+  const register = streams.register.bind(streams);
+  t.mock.method(streams, "register", (...args: Parameters<typeof register>) => {
+    const unregister = register(...args);
+    registered += 1;
+    return () => {
+      registered -= 1;
+      unregister();
+    };
+  });
+  // 再現を止めておき、その間に JSON にできない event を流す。再現の後に溜めた分を書くときに投げる。
+  const { promise: gate, resolve: open } = Promise.withResolvers<void>();
+  conversations.running = async () => {
+    await gate;
+    return [];
+  };
+
+  const { reader } = await connect(app);
+  await waitFor(() => subscriptions() === 1);
+  assert.equal(registered, 1);
+  events.publish({ bad: 1n } as never);
+  open();
+  // 接続が閉じれば、body は終わる。
+  assert.equal((await reader.read()).done, true);
+  await waitFor(() => logger.errors().length > 0);
+
+  assert.equal(consoleError.mock.callCount(), 0);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(
+    logger.errors()[0]?.msg,
+    "イベントの購読の処理で想定しない例外が起きた。",
+  );
+  assert.equal(logger.errors()[0]?.context.path, "/events");
+  assert.ok(logger.errors()[0]?.context.err instanceof TypeError);
+  const closed = logger.lines.filter(
+    (line) => line.msg === "イベントの購読が切れた。",
+  );
+  assert.equal(closed.length, 1);
+  assert.equal(closed[0]?.context.reason, "error");
+  // 切断の行が先、失敗の行が後。再現の失敗と同じ順。
+  assert.equal(
+    logger.lines.indexOf(closed[0]!) <
+      logger.lines.indexOf(logger.errors()[0]!),
+    true,
+  );
+  assert.equal(subscriptions(), 0);
+  assert.equal(registered, 0);
+  assert.ok(clearIntervalMock.mock.callCount() >= 1);
+  // 登録が外れているので、closeAll は何も閉じず、切断の行も増えない。
+  await streams.closeAll();
+  assert.equal(
+    logger.lines.filter((line) => line.msg === "イベントの購読が切れた。")
+      .length,
+    1,
+  );
+});
+
 test("HEAD /events は 200 と text/event-stream を返し、購読も timer も残さない", async (t) => {
   const setIntervalMock = t.mock.method(globalThis, "setInterval");
   const { app, subscriptions } = setup();

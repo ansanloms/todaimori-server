@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { describeRoute } from "hono-openapi";
+import type { Logger } from "../logging/logging.ts";
 import type { Conversations } from "../conversations/conversations.ts";
 import type { EventHub } from "../events/events.ts";
 import type { EventStreams } from "../events/streams.ts";
@@ -33,6 +34,7 @@ export function createEventsRoutes(deps: {
   events: EventHub;
   conversations: Conversations;
   streams: EventStreams;
+  logger: Logger;
 }) {
   // Last-Event-ID は読まない。event・id・retry は使わず、data だけを流す。
   // 接続直後に、答えを待っていない実行中の会話の conversation.running と、待っている承認・質問の requested を流す。
@@ -69,114 +71,141 @@ export function createEventsRoutes(deps: {
       if (c.req.method === "HEAD") {
         return c.body(null, 200, { "Content-Type": "text/event-stream" });
       }
+      const connectedAt = performance.now();
+      // callback の例外は、Hono に console.error へ出させず logger で出す。onError は渡さない (client に message が送られる)。
+      // 例外のときは、後始末と切断の行を済ませ、失敗を出してから callback が終わり、Hono が stream を閉じる。
       return streamSSE(c, async (stream) => {
-        // 書き込みは待たない。読まない client が 1 つあっても、他の client と発火の応答を止めない。
-        // 代わりに、送れていない (Promise が解決していない) 書き込みを数え、上限を超えた接続は切る。
-        let pending = 0;
-        let closed = false;
-        // 閉じるときに流し切りを待つため、送れていない書き込みを控える。
-        const inflight = new Set<Promise<unknown>>();
-        // 接続を強制的に切る。stream を abort し、node の server では応答の socket も破棄する。
-        // 無ければ (app.request 等) abort だけ。AppType に env の型を持ち込まないよう、必要な形だけを狭く読む。
-        const forceClose = () => {
-          void stream.abort();
-          const env = c.env as
-            | { outgoing?: { destroy?: () => void } }
-            | undefined;
-          env?.outgoing?.destroy?.();
-        };
-        const track = (written: Promise<unknown>) => {
-          pending += 1;
-          inflight.add(written);
-          const settle = () => {
-            pending -= 1;
-            inflight.delete(written);
-          };
-          written.then(settle, settle);
-          if (pending > MAX_PENDING_WRITES) {
-            // abort は onAbort を呼ぶので、購読の解除と callback の終了もそこで済む。
-            cleanup();
-            forceClose();
-          }
-        };
-        const write = (event: ServerEvent) => {
-          if (closed) {
-            return;
-          }
-          track(stream.writeSSE({ data: JSON.stringify(event) }));
-        };
-        let buffered: ServerEvent[] | undefined = [];
-        const unsubscribe = deps.events.subscribe((event) => {
-          if (buffered === undefined) {
-            write(event);
-          } else {
-            buffered.push(event);
-          }
-        });
-        const timer = setInterval(() => {
-          if (!closed) {
-            track(stream.write(": keep-alive\n\n"));
-          }
-        }, KEEP_ALIVE_INTERVAL_MS);
-        // 登録の戻り値で差し替える。cleanup より前に宣言し、先に呼ばれても落ちないようにする。
-        let unregister = () => {};
-        const cleanup = () => {
-          if (closed) {
-            return;
-          }
-          closed = true;
-          unsubscribe();
-          clearInterval(timer);
-          unregister();
-        };
-
-        // 切断まで callback を終えない。終えると stream が閉じる。
-        const { promise: aborted, resolve: release } =
-          Promise.withResolvers<void>();
-        stream.onAbort(() => {
-          cleanup();
-          release();
-        });
-        // server が止まるときの閉じ方。溜まった書き込みを流し切ってから閉じる。
-        // 読まない client のせいで終わらないときは、上限を超えた時点で abort で打ち切る。
-        unregister = deps.streams.register(
-          async () => {
-            cleanup();
-            try {
-              await Promise.allSettled(inflight);
-              await stream.close();
-            } finally {
-              release();
-            }
-          },
-          () => {
-            cleanup();
-            forceClose();
-            release();
-          },
-        );
-
+        // 本体の中で差し替える。本体が途中で投げても、外側の catch から呼べるようここに置く。
+        let cleanup: (reason?: string) => void = () => {};
         try {
-          for (const conversation of await deps.conversations.running()) {
-            write({ type: "conversation.running", conversation });
+          // 書き込みは待たない。読まない client が 1 つあっても、他の client と発火の応答を止めない。
+          // 代わりに、送れていない (Promise が解決していない) 書き込みを数え、上限を超えた接続は切る。
+          let pending = 0;
+          let closed = false;
+          // 閉じるときに流し切りを待つため、送れていない書き込みを控える。
+          const inflight = new Set<Promise<unknown>>();
+          // 接続を強制的に切る。stream を abort し、node の server では応答の socket も破棄する。
+          // 無ければ (app.request 等) abort だけ。AppType に env の型を持ち込まないよう、必要な形だけを狭く読む。
+          const forceClose = () => {
+            void stream.abort();
+            const env = c.env as
+              | { outgoing?: { destroy?: () => void } }
+              | undefined;
+            env?.outgoing?.destroy?.();
+          };
+          const track = (written: Promise<unknown>) => {
+            pending += 1;
+            inflight.add(written);
+            const settle = () => {
+              pending -= 1;
+              inflight.delete(written);
+            };
+            written.then(settle, settle);
+            if (pending > MAX_PENDING_WRITES) {
+              // abort は onAbort を呼ぶので、購読の解除と callback の終了もそこで済む。
+              cleanup("pending-limit");
+              forceClose();
+            }
+          };
+          const write = (event: ServerEvent) => {
+            if (closed) {
+              return;
+            }
+            track(stream.writeSSE({ data: JSON.stringify(event) }));
+          };
+          let buffered: ServerEvent[] | undefined = [];
+          const unsubscribe = deps.events.subscribe((event) => {
+            if (buffered === undefined) {
+              write(event);
+            } else {
+              buffered.push(event);
+            }
+          });
+          const timer = setInterval(() => {
+            if (!closed) {
+              track(stream.write(": keep-alive\n\n"));
+            }
+          }, KEEP_ALIVE_INTERVAL_MS);
+          // 登録の戻り値で差し替える。cleanup より前に宣言し、先に呼ばれても落ちないようにする。
+          let unregister = () => {};
+          // 理由は呼び出し側が分かる範囲で渡す。後始末は 1 回だけ走るので、切断の行もここで 1 回だけ出す。
+          cleanup = (reason?: string) => {
+            if (closed) {
+              return;
+            }
+            closed = true;
+            try {
+              deps.logger.info("イベントの購読が切れた。", {
+                path: c.req.path,
+                durationMs: Math.round(performance.now() - connectedAt),
+                ...(reason === undefined ? {} : { reason }),
+              });
+            } catch {
+              // 記録の失敗で後始末を止めない。
+            }
+            unsubscribe();
+            clearInterval(timer);
+            unregister();
+          };
+
+          // 切断まで callback を終えない。終えると stream が閉じる。
+          const { promise: aborted, resolve: release } =
+            Promise.withResolvers<void>();
+          stream.onAbort(() => {
+            cleanup("client");
+            release();
+          });
+          // server が止まるときの閉じ方。溜まった書き込みを流し切ってから閉じる。
+          // 読まない client のせいで終わらないときは、上限を超えた時点で abort で打ち切る。
+          unregister = deps.streams.register(
+            async () => {
+              cleanup("server-close");
+              try {
+                await Promise.allSettled(inflight);
+                await stream.close();
+              } finally {
+                release();
+              }
+            },
+            () => {
+              cleanup("server-close");
+              forceClose();
+              release();
+            },
+          );
+
+          try {
+            for (const conversation of await deps.conversations.running()) {
+              write({ type: "conversation.running", conversation });
+            }
+            for (const approval of await deps.conversations.approvals()) {
+              write({ type: "approval.requested", approval });
+            }
+            for (const question of await deps.conversations.questions()) {
+              write({ type: "question.requested", question });
+            }
+          } catch (err) {
+            // 再現できなければ、失敗を記録して callback を終え、切断だけで伝える。
+            cleanup("replay-failed");
+            deps.logger.error("イベントの購読の再現に失敗した。", {
+              path: c.req.path,
+              err,
+            });
+            return;
           }
-          for (const approval of await deps.conversations.approvals()) {
-            write({ type: "approval.requested", approval });
+          const replayed = buffered;
+          buffered = undefined;
+          for (const event of replayed) {
+            write(event);
           }
-          for (const question of await deps.conversations.questions()) {
-            write({ type: "question.requested", question });
-          }
+          await aborted;
         } catch (err) {
-          // 再現できなければ、切断だけで伝える。
-          cleanup();
-          throw err;
+          cleanup("error");
+          deps.logger.error("イベントの購読の処理で想定しない例外が起きた。", {
+            path: c.req.path,
+            err,
+          });
         }
-        const replayed = buffered;
-        buffered = undefined;
-        for (const event of replayed) {
-          write(event);
-        }
-        await aborted;
       });
     },
   );

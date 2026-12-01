@@ -260,3 +260,93 @@ test("AppType の一覧は引数なしで呼べ、json を取る operation は j
     client.schedulers[":id"].$put({ param: { id: "a" } });
   void [notUnknown, callPut];
 });
+
+test("要求ごとに 1 行、method・path・status・durationMs を info で出す", async () => {
+  const { app, logger } = setup();
+
+  const res = await app.request("/schedulers");
+
+  assert.equal(res.status, 200);
+  assert.equal(logger.lines.length, 1);
+  const line = logger.lines[0];
+  assert.equal(line?.level, "info");
+  assert.equal(line?.msg, "要求を処理した。");
+  assert.equal(line?.context.method, "GET");
+  assert.equal(line?.context.path, "/schedulers");
+  assert.equal(line?.context.status, 200);
+  assert.equal(typeof line?.context.durationMs, "number");
+  assert.deepEqual(Object.keys(line?.context ?? {}).sort(), [
+    "durationMs",
+    "method",
+    "path",
+    "status",
+  ]);
+});
+
+test("要求の行の path に query を含めない", async () => {
+  const { app, logger } = setup();
+
+  await app.request("/schedulers?limit=1");
+
+  assert.equal(logger.lines.length, 1);
+  assert.equal(logger.lines[0]?.context.path, "/schedulers");
+});
+
+test("定義に無い path (404) でも要求の行を出す", async () => {
+  const { app, logger } = setup();
+
+  const res = await app.request("/nope");
+
+  assert.equal(res.status, 404);
+  assert.equal(logger.lines.length, 1);
+  assert.equal(logger.lines[0]?.level, "info");
+  assert.equal(logger.lines[0]?.context.path, "/nope");
+  assert.equal(logger.lines[0]?.context.status, 404);
+});
+
+test("不正な body (400) でも要求の行を出す", async () => {
+  const { app, logger } = setup();
+
+  const res = await app.request("/schedulers/a", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+
+  assert.equal(res.status, 400);
+  assert.equal(logger.errors().length, 0);
+  assert.equal(logger.lines.length, 1);
+  assert.equal(logger.lines[0]?.context.method, "PUT");
+  assert.equal(logger.lines[0]?.context.path, "/schedulers/a");
+  assert.equal(logger.lines[0]?.context.status, 400);
+});
+
+test("例外で 500 になった要求は、失敗の行に加えて要求の行も出す", async () => {
+  const schedulers: Collection<Scheduler> = {
+    get: async () => undefined,
+    list: async () => {
+      throw new Error("壊れた。");
+    },
+    put: async () => ({ created: true }),
+    delete: async () => false,
+  };
+  const logger = recordingLogger();
+  const app = createApp({
+    schedulers,
+    events: createEventHub({ logger }),
+    scheduling: { set: () => {}, remove: () => {} },
+    conversations: unusedConversations,
+    streams: createEventStreams({ logger }),
+    logger,
+  });
+
+  const res = await app.request("/schedulers");
+
+  assert.equal(res.status, 500);
+  assert.equal(logger.errors().length, 1);
+  const infos = logger.lines.filter((line) => line.level === "info");
+  assert.equal(infos.length, 1);
+  assert.equal(infos[0]?.msg, "要求を処理した。");
+  assert.equal(infos[0]?.context.path, "/schedulers");
+  assert.equal(infos[0]?.context.status, 500);
+});
