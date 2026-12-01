@@ -16,7 +16,7 @@ import {
 
 // route の describeRoute に書く定義の部品。
 // json()・problem()・empty() の戻り値は responses の宣言になり、handler の戻り値の型も導く (ResponsesOf)。
-export type Examples = Record<string, OpenAPIV3_1.ExampleObject>;
+type Examples = Record<string, OpenAPIV3_1.ExampleObject>;
 
 export const ex = (value: unknown): OpenAPIV3_1.ExampleObject => ({ value });
 
