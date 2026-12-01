@@ -26,11 +26,23 @@ export function createEventStreams(
     abort: () => void,
   ): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let expired = false;
     const timedOut = new Promise<"timeout">((resolve) => {
-      timer = setTimeout(() => resolve("timeout"), closeTimeoutMs);
+      timer = setTimeout(() => {
+        expired = true;
+        resolve("timeout");
+      }, closeTimeoutMs);
     });
     try {
-      if ((await Promise.race([close(), timedOut])) === "timeout") {
+      // close が同期に投げても rejected の promise にする。
+      const closed = new Promise<void>((resolve) => resolve(close()));
+      // 上限を超えた後の失敗は race に拾われないので、ここで出力する。上限内の失敗は race 経由で呼び出し側が出力する。
+      closed.catch((err: unknown) => {
+        if (expired) {
+          console.error(err);
+        }
+      });
+      if ((await Promise.race([closed, timedOut])) === "timeout") {
         abort();
       }
     } finally {
@@ -53,7 +65,16 @@ export function createEventStreams(
     },
     async closeAll() {
       closing = true;
-      await Promise.allSettled([...closers].map((close) => close()));
+      const results = await Promise.allSettled(
+        [...closers].map((close) => close()),
+      );
+      // closeWithin は async なので、close や abort が同期に投げても rejected になる。
+      // 止める処理を止めないよう reject はせず、理由だけ出す。
+      for (const result of results) {
+        if (result.status === "rejected") {
+          console.error(result.reason);
+        }
+      }
     },
   };
 }
