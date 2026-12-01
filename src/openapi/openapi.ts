@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { responseGetEventsSchema } from "../schemas/ResponseGetEvents.ts";
 import { serverEventSchema } from "../schemas/ServerEvent.ts";
+import { createApp } from "../app.ts";
 
 // app の route から OpenAPI の定義を作る。
 export async function generateDefinition(app: Hono) {
@@ -49,4 +50,35 @@ export async function generateDefinition(app: Hono) {
       components: { schemas },
     },
   });
+}
+
+// 定義の生成のように、handler を呼ばない用途へ渡す偽物。呼ばれたら例外を投げる。
+const unused = () => {
+  throw new Error("使わない。");
+};
+const definitionDeps: Parameters<typeof createApp>[0] = {
+  schedulers: {
+    get: unused,
+    list: unused,
+    put: unused,
+    delete: unused,
+  },
+  events: { subscribe: unused, publish: unused },
+  scheduling: { set: unused, remove: unused },
+  conversations: {
+    put: unused,
+    input: unused,
+    stop: unused,
+    delete: unused,
+    running: unused,
+    approvals: unused,
+    questions: unused,
+    answerApproval: unused,
+    answerQuestion: unused,
+  },
+};
+
+// 定義の生成に使う app を組む。handler は呼ばれないので、deps は偽物でよい。
+export function createDefinitionApp(): Hono {
+  return createApp(definitionDeps);
 }

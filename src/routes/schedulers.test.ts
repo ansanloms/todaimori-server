@@ -11,7 +11,7 @@ import {
   scheduler,
   setup,
   trigger,
-} from "./testing.ts";
+} from "../testing/app.ts";
 
 function put(app: ReturnType<typeof createApp>, id: string, body: unknown) {
   return app.request(`/schedulers/${id}`, {
