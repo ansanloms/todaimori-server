@@ -6,6 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import { createApp } from "./app.ts";
 import type { AppType } from "./app.ts";
 import type { Conversations } from "./conversations/conversations.ts";
+import { createEventStreams } from "./routes/events.ts";
 import { createEventHub } from "./events/events.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
 import type { Collection } from "./store/collection.ts";
@@ -16,6 +17,12 @@ const unusedConversations: Conversations = {
     throw new Error("使わない。");
   },
   input: async () => {
+    throw new Error("使わない。");
+  },
+  close: async () => {
+    throw new Error("使わない。");
+  },
+  stopAll: async () => {
     throw new Error("使わない。");
   },
   stop: async () => {
@@ -90,6 +97,7 @@ test("GET /schedulers は store が例外を投げると 500 の Failure を返�
     events: createEventHub(),
     scheduling: { set: () => {}, remove: () => {} },
     conversations: unusedConversations,
+    streams: createEventStreams(),
   });
 
   const logged = mock.method(console, "error", () => {});
@@ -120,6 +128,7 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
     events: createEventHub(),
     scheduling: { set: () => {}, remove: () => {} },
     conversations: unusedConversations,
+    streams: createEventStreams(),
   });
 
   const logged = mock.method(console, "error", () => {});

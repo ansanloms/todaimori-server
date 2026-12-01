@@ -27,9 +27,40 @@ const KEEP_ALIVE_INTERVAL_MS = 15_000;
 // 古いイベントだけを捨てて接続を保つ形は採らない。切った接続に送れていなかったイベントは届かない。client は繋ぎ直して、接続直後の再現を受け取る。
 export const MAX_PENDING_WRITES = 1000;
 
+// 開いている SSE の接続の一覧。server が止まるとき、全接続を流し切って閉じるために使う。
+export interface EventStreams {
+  // 接続を閉じる処理を登録する。戻り値で登録を外す。
+  register(close: () => Promise<void>): () => void;
+  // 登録済みの全接続を閉じ、全部が閉じ終わるのを待つ。
+  closeAll(): Promise<void>;
+}
+
+export function createEventStreams(): EventStreams {
+  const closers = new Set<() => Promise<void>>();
+  // closeAll が呼ばれた後は、新しい接続を登録せず、その場で閉じる。
+  let closing = false;
+  return {
+    register(close) {
+      if (closing) {
+        close().catch((err: unknown) => console.error(err));
+        return () => {};
+      }
+      closers.add(close);
+      return () => {
+        closers.delete(close);
+      };
+    },
+    async closeAll() {
+      closing = true;
+      await Promise.allSettled([...closers].map((close) => close()));
+    },
+  };
+}
+
 export function createEventsRoutes(deps: {
   events: EventHub;
   conversations: Conversations;
+  streams: EventStreams;
 }) {
   // Last-Event-ID は読まない。event・id・retry は使わず、data だけを流す。
   // 接続直後に、答えを待っていない実行中の会話の conversation.running と、待っている承認・質問の requested を流す。
@@ -71,10 +102,14 @@ export function createEventsRoutes(deps: {
         // 代わりに、送れていない (Promise が解決していない) 書き込みを数え、上限を超えた接続は切る。
         let pending = 0;
         let closed = false;
+        // 閉じるときに流し切りを待つため、送れていない書き込みを控える。
+        const inflight = new Set<Promise<unknown>>();
         const track = (written: Promise<unknown>) => {
           pending += 1;
+          inflight.add(written);
           const settle = () => {
             pending -= 1;
+            inflight.delete(written);
           };
           written.then(settle, settle);
           if (pending > MAX_PENDING_WRITES) {
@@ -102,6 +137,8 @@ export function createEventsRoutes(deps: {
             track(stream.write(": keep-alive\n\n"));
           }
         }, KEEP_ALIVE_INTERVAL_MS);
+        // 登録の戻り値で差し替える。cleanup より前に宣言し、先に呼ばれても落ちないようにする。
+        let unregister = () => {};
         const cleanup = () => {
           if (closed) {
             return;
@@ -109,14 +146,27 @@ export function createEventsRoutes(deps: {
           closed = true;
           unsubscribe();
           clearInterval(timer);
+          unregister();
         };
 
         // 切断まで callback を終えない。終えると stream が閉じる。
+        let release!: () => void;
         const aborted = new Promise<void>((resolve) => {
+          release = resolve;
           stream.onAbort(() => {
             cleanup();
             resolve();
           });
+        });
+        // server が止まるときの閉じ方。溜まった書き込みを流し切ってから閉じる。
+        unregister = deps.streams.register(async () => {
+          cleanup();
+          try {
+            await Promise.allSettled(inflight);
+            await stream.close();
+          } finally {
+            release();
+          }
         });
 
         try {

@@ -55,11 +55,18 @@ export interface Conversations {
     id: string,
     config: ConversationConfig,
   ): Promise<{ conversation: Conversation; created: boolean }>;
-  // 会話が無ければ false。あれば待ち行列に積んで true を返し、実行の完了は待たない。
-  input(id: string, text: string): Promise<boolean>;
+  // 会話が無ければ "notFound"。会話が在って close の後なら "closing" を返し、積まず実行も始めない。
+  // それ以外は待ち行列に積んで "accepted" を返し、実行の完了は待たない。
+  input(id: string, text: string): Promise<"accepted" | "notFound" | "closing">;
   // 会話が無ければ false。実行中なら待たせた入力を捨てて中断し、idle を流し終えてから true を返す。
   // 実行中でなければ何も流さずに true を返す。文脈は残す。
   stop(id: string): Promise<boolean>;
+  // 止まる合図を受けた後の graceful 用。以後の input を "closing" で断り、待たせた入力を捨てて、
+  // 実行中の実行が終わるのを待ってから解決する。承認と質問の待ちには触らず、イベントも流さない。
+  // 実行中が無ければすぐ解決する。2 回呼んでもよい。
+  close(): Promise<void>;
+  // 止まる合図をもう一度受けた後の用。全会話に stop と同じ処理を当て、全部の完了を待ってから解決する。
+  stopAll(): Promise<void>;
   // 会話が無ければ false (get の後に記録が消えていた場合も false)。記録を消し、待たせた入力を捨て、
   // 実行中なら中断して、終わるのを待ってから engine の session を消し、true を返す。
   // 待っている承認と質問の打ち切り (approval.rejected・question.rejected、理由 cancelled) は流す。conversation.idle は流さない。
@@ -92,6 +99,10 @@ export function createConversations(deps: {
   answerTimeoutMs: number;
 }): Conversations {
   const runs = new Map<string, Run>();
+  // 始めた drain。close が終わりを待つ。
+  const drains = new Set<Promise<void>>();
+  // close の後は true。
+  let closing = false;
 
   // イベントに載せる会話は、流す時点の記録から作る。
   // 削除した会話の実行は何も流さない (同じ ID で作り直された会話にも流さない)。
@@ -243,6 +254,29 @@ export function createConversations(deps: {
     }
   }
 
+  // stop の中身。会話の有無の確認は呼び出し側が済ませる。
+  async function stopRun(id: string, run: Run): Promise<void> {
+    run.queue.length = 0;
+    // 公開の await の間に実行が進んでも、この実行だけを中断するよう先に控える。
+    const { abort, current } = run;
+    const cancelled = waits.detachAll(run);
+    try {
+      if (cancelled.length > 0) {
+        await publishAll(id, run, (conversation) =>
+          cancelled.map((entry) =>
+            rejectedEvent(entry, conversation, "cancelled"),
+          ),
+        );
+      }
+    } catch (err) {
+      // 待ちは外し済みなので、発行の失敗は呼び出し側へ出さない。
+      console.error(err);
+    } finally {
+      abort.abort();
+    }
+    await current;
+  }
+
   return {
     async put(id, config) {
       const current = await deps.store.get(id);
@@ -268,12 +302,16 @@ export function createConversations(deps: {
     },
     async input(id, text) {
       if ((await deps.store.get(id)) === undefined) {
-        return false;
+        return "notFound";
+      }
+      // この確認から runs の更新までの間に await を挟まない。
+      if (closing) {
+        return "closing";
       }
       const run = runs.get(id);
       if (run !== undefined) {
         run.queue.push(text);
-        return true;
+        return "accepted";
       }
       const started: Run = {
         queue: [text],
@@ -283,8 +321,28 @@ export function createConversations(deps: {
         current: Promise.resolve(),
       };
       runs.set(id, started);
-      void drain(id, started);
-      return true;
+      const draining = drain(id, started);
+      drains.add(draining);
+      void draining.then(
+        () => drains.delete(draining),
+        (err) => {
+          drains.delete(draining);
+          console.error(err);
+        },
+      );
+      return "accepted";
+    },
+    async close() {
+      closing = true;
+      for (const run of runs.values()) {
+        run.queue.length = 0;
+      }
+      await Promise.allSettled(drains);
+    },
+    async stopAll() {
+      await Promise.all(
+        [...runs.entries()].map(([id, run]) => stopRun(id, run)),
+      );
     },
     async stop(id) {
       if ((await deps.store.get(id)) === undefined) {
@@ -294,25 +352,7 @@ export function createConversations(deps: {
       if (run === undefined) {
         return true;
       }
-      run.queue.length = 0;
-      // 公開の await の間に実行が進んでも、この実行だけを中断するよう先に控える。
-      const { abort, current } = run;
-      const cancelled = waits.detachAll(run);
-      try {
-        if (cancelled.length > 0) {
-          await publishAll(id, run, (conversation) =>
-            cancelled.map((entry) =>
-              rejectedEvent(entry, conversation, "cancelled"),
-            ),
-          );
-        }
-      } catch (err) {
-        // 待ちは外し済みなので、発行の失敗は呼び出し側へ出さない。
-        console.error(err);
-      } finally {
-        abort.abort();
-      }
-      await current;
+      await stopRun(id, run);
       return true;
     },
     async delete(id) {

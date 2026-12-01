@@ -181,10 +181,10 @@ test("put は内容が違えば config を丸ごと置き換え、sessionId を�
   ]);
 });
 
-test("input は会話が無ければ false を返し、実行しない", async () => {
+test("input は会話が無ければ notFound を返し、実行しない", async () => {
   const { conversations, events, calls } = setup();
 
-  assert.equal(await conversations.input("chat:1", "こんにちは"), false);
+  assert.equal(await conversations.input("chat:1", "こんにちは"), "notFound");
 
   assert.deepEqual(events, []);
   assert.deepEqual(calls, []);
@@ -195,7 +195,7 @@ test("input は running、message.created、idle の順にイベントを流す"
   await conversations.put("chat:1", config);
   const conversation = { id: "chat:1", config };
 
-  assert.equal(await conversations.input("chat:1", "こんにちは"), true);
+  assert.equal(await conversations.input("chat:1", "こんにちは"), "accepted");
   await until(() => idles(events) === 1);
 
   assert.deepEqual(types(events), [
@@ -562,12 +562,12 @@ test("forget が失敗しても delete は true を返す", async () => {
   assert.equal(await store.get("chat:1"), undefined);
 });
 
-test("delete の後の入力と stop と delete は false を返す", async () => {
+test("delete の後の入力は notFound を、stop と delete は false を返す", async () => {
   const { conversations, calls } = setup();
   await conversations.put("chat:1", config);
   await conversations.delete("chat:1");
 
-  assert.equal(await conversations.input("chat:1", "1"), false);
+  assert.equal(await conversations.input("chat:1", "1"), "notFound");
   assert.equal(await conversations.stop("chat:1"), false);
   assert.equal(await conversations.delete("chat:1"), false);
   assert.deepEqual(calls, []);
@@ -1420,4 +1420,103 @@ test("質問が待っている間に実行が失敗すると、failure、questio
   } finally {
     logged.mock.restore();
   }
+});
+
+test("close の後の input は closing を返し、実行を始めない", async () => {
+  const { conversations, events, calls } = setup();
+  await conversations.put("chat:1", config);
+  await conversations.close();
+
+  assert.equal(await conversations.input("chat:1", "1"), "closing");
+  assert.equal(await conversations.input("chat:2", "1"), "notFound");
+
+  assert.deepEqual(events, []);
+  assert.deepEqual(calls, []);
+});
+
+test("close は実行中が無ければすぐ解決し、2 回呼んでもよい", async () => {
+  const { conversations } = setup();
+  await conversations.put("chat:1", config);
+
+  await conversations.close();
+  await conversations.close();
+});
+
+test("close は待たせた入力を捨て、実行中の実行が終わってから解決する", async () => {
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const { conversations, events, calls } = setup(async function* (call) {
+    await gate;
+    yield { type: "text", text: `echo: ${call.text}` };
+  });
+  await conversations.put("chat:1", config);
+  await conversations.input("chat:1", "1");
+  await conversations.input("chat:1", "2");
+  await until(() => calls.length === 1);
+
+  let closed = false;
+  const closing = conversations.close().then(() => {
+    closed = true;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(closed, false);
+
+  open();
+  await closing;
+
+  assert.equal(closed, true);
+  assert.deepEqual(
+    calls.map((call) => call.text),
+    ["1"],
+  );
+  assert.equal(idles(events), 1);
+  assert.deepEqual(await conversations.running(), []);
+});
+
+test("close の間も、承認に答えられ、実行が続いて終わる", async () => {
+  const answers: ApprovalAnswer[] = [];
+  const { conversations, events } = await startWaiting(askApproval(answers));
+  const [id] = await approvalIds(conversations);
+
+  let closed = false;
+  const closing = conversations.close().then(() => {
+    closed = true;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(closed, false);
+  assert.deepEqual(await approvalIds(conversations), [id]);
+
+  assert.deepEqual(
+    await conversations.answerApproval(id, { answer: "allow" }),
+    { status: "answered" },
+  );
+  await closing;
+
+  assert.deepEqual(answers, [{ answer: "allow" }]);
+  assert.equal(idles(events), 1);
+  assert.ok(
+    events.some(
+      (event) =>
+        event.type === "message.created" && event.message.text === "done",
+    ),
+  );
+});
+
+test("stopAll は全会話の実行を中断し、idle を流し終えてから解決する", async () => {
+  const { conversations, events, calls } = setup(untilAborted);
+  for (const id of ["chat:1", "chat:2", "chat:3"]) {
+    await conversations.put(id, config);
+  }
+  await conversations.input("chat:1", "1");
+  await conversations.input("chat:1", "2");
+  await conversations.input("chat:2", "1");
+  await until(() => calls.length === 2);
+
+  await conversations.stopAll();
+
+  assert.equal(idles(events), 2);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(await conversations.running(), []);
 });

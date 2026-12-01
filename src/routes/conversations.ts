@@ -15,6 +15,7 @@ import {
   ResponseFailure_conversationInvalidConfig,
   ResponseFailure_conversationInvalidInputText,
   ResponseFailure_conversationNotFound,
+  ResponseFailure_serverClosing,
 } from "../examples/ResponseFailure.ts";
 import {
   ResponsePutConversationsId_default,
@@ -38,6 +39,7 @@ const DETAIL_INVALID_CONFIG = "config に受け付けられない値または項
 const DETAIL_INVALID_INPUT_TEXT =
   "text は 1 文字以上の空白以外の文字を含む文字列で指定する。";
 const DETAIL_CONVERSATION_NOT_FOUND = "指定した会話が存在しない。";
+const DETAIL_SERVER_CLOSING = "server が止まる途中である。";
 
 const validateConversationId = validateId(conversationIdSchema);
 const validateConversationBody = validateBody(
@@ -50,6 +52,7 @@ const validateInputBody = validateBody(
 );
 
 const conversationNotFound = ex(ResponseFailure_conversationNotFound);
+const serverClosing = ex(ResponseFailure_serverClosing);
 
 const putConversationsIdResponses = {
   200: json(
@@ -90,6 +93,7 @@ const postConversationsIdInputsResponses = {
     "会話が存在しない場合。ID が不正な場合は、会話が存在しなくても 400 を返す。body が JSON として読めない場合と、Content-Type が `application/json` でない場合と、body の形が不正な場合も、会話が存在しなくても 400 を返す。",
     { conversationNotFound },
   ),
+  503: problemResponse("server が止まる途中の場合。", { serverClosing }),
   500: r500,
 };
 
@@ -163,8 +167,12 @@ export function createConversationsRoutes(deps: {
       ): Promise<ResponsesOf<typeof postConversationsIdInputsResponses>> => {
         const { id } = c.req.valid("param");
         const { text } = c.req.valid("json");
-        if (!(await deps.conversations.input(id, text))) {
+        const result = await deps.conversations.input(id, text);
+        if (result === "notFound") {
           return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
+        }
+        if (result === "closing") {
+          return problem(c, 503, DETAIL_SERVER_CLOSING);
         }
         return c.body(null, 202);
       },

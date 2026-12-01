@@ -5,6 +5,7 @@ import {
   conversationRecordSchema,
 } from "../conversations/conversations.ts";
 import type { Engine, EngineEvent } from "../engine/engine.ts";
+import { createEventStreams } from "../routes/events.ts";
 import { createEventHub } from "../events/events.ts";
 import type { EventHub } from "../events/events.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
@@ -75,6 +76,7 @@ export function setup(answerTimeoutMs = 60_000) {
     "conversations",
     conversationRecordSchema,
   );
+  const streams = createEventStreams();
   const conversations = createConversations({
     store: conversationStore,
     events,
@@ -82,7 +84,8 @@ export function setup(answerTimeoutMs = 60_000) {
     answerTimeoutMs,
   });
   return {
-    app: createApp({ schedulers, events, scheduling, conversations }),
+    app: createApp({ schedulers, events, scheduling, conversations, streams }),
+    streams,
     schedulers,
     gate,
     script,
