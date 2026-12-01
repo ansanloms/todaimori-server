@@ -8,6 +8,11 @@ import { serverEventSchema } from "../schemas/ServerEvent.ts";
 import { createApp } from "../app.ts";
 import { silentLogger } from "../logging/logging.ts";
 
+// 版の正本は package.json である。
+const { version } = JSON.parse(
+  readFileSync(path.join(import.meta.dirname, "../../package.json"), "utf8"),
+);
+
 // app の route から OpenAPI の定義を作る。
 export async function generateDefinition(app: Hono) {
   // route から辿れない schema (ResponseGetEvents と、その contentSchema の ServerEvent) は、先に解いて渡す。
@@ -24,7 +29,7 @@ export async function generateDefinition(app: Hono) {
     documentation: {
       openapi: "3.2.1",
       info: {
-        version: "0.0.1",
+        version,
         title: "todaimori API",
         description: readFileSync(
           path.join(import.meta.dirname, "openapi.md"),
