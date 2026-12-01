@@ -127,6 +127,21 @@ test("remove の後は流れない", async (t) => {
   assert.deepEqual(received, []);
 });
 
+test("stop の後は、立てていた job が発火しない", async (t) => {
+  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  scheduling.set(daily);
+  scheduling.set({ ...daily, id: "other" });
+
+  scheduling.stop();
+  await advance(t, 2 * MINUTE);
+  assert.deepEqual(received, []);
+
+  // 外した定義は、同じ内容でも set し直せば立ち直る。
+  scheduling.set(daily);
+  await advance(t, 24 * HOUR);
+  assert.equal(received.length, 1);
+});
+
 test("start は保存済みの定義を読んで発火させる", async (t) => {
   const { schedulers, received, scheduling } = setup(
     t,
