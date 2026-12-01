@@ -62,6 +62,12 @@ export const ResponseFailure_invalidJson = {
   title: "Bad Request",
   status: 400,
 } satisfies v.InferOutput<typeof responseFailureSchema>;
+export const ResponseFailure_invalidQuery = {
+  type: "about:blank",
+  title: "Bad Request",
+  status: 400,
+  detail: "limit と offset は 0 以上の整数で指定する。",
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 export const ResponseFailure_questionAnswersCountMismatch = {
   type: "about:blank",
   title: "Bad Request",

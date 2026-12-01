@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EngineEvent, QuestionItem, QuestionReply } from "../engine.ts";
 import {
+  ResponseFailure_invalidQuery,
   ResponseFailure_questionAnswersCountMismatch,
   ResponseFailure_questionAnswersMissing,
   ResponseFailure_questionAnswersNotAllowed,
@@ -16,7 +17,7 @@ import {
   postInput,
   putConversation,
   setup,
-} from "./testing.ts";
+} from "../testing/app.ts";
 
 const item: QuestionItem = {
   question: "どちらか。",
@@ -33,11 +34,11 @@ async function questionsOf(
   n: number,
 ): Promise<{ id: string; questions: QuestionItem[] }[]> {
   for (let i = 0; i < 1000; i += 1) {
-    const list = (await (await app.request("/questions")).json()) as {
-      id: string;
-    }[];
-    if (list.length >= n) {
-      return list as never;
+    const { items } = (await (await app.request("/questions")).json()) as {
+      items: { id: string }[];
+    };
+    if (items.length >= n) {
+      return items as never;
     }
     await new Promise((resolve) => setImmediate(resolve));
   }
@@ -83,7 +84,12 @@ test("GET /questions は待っている質問が無ければ空の配列を返�
   const res = await app.request("/questions");
 
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), []);
+  assert.deepEqual(await res.json(), {
+    items: [],
+    limit: 100,
+    offset: 0,
+    count: 0,
+  });
 });
 
 test("GET /questions は待っている質問を、conversation・questions・期限つきで返し、requestedAt の古い順、同時刻は id の昇順に並べる", async () => {
@@ -227,4 +233,61 @@ test("reply の中身が質問に合わなければ 400 を返し、質問を消
 
   assert.equal((await questionsOf(app, 1)).length, 1);
   assert.equal((await reply([{ text: "t" }])).status, 204);
+});
+
+test("GET /questions は limit・offset で items を切り出し、count は総件数のままにする", async () => {
+  const { app } = await start(3);
+
+  const res = await app.request("/questions?limit=1&offset=1");
+
+  assert.equal(res.status, 200);
+  const page = (await res.json()) as { items: unknown[] };
+  assert.equal(page.items.length, 1);
+  assert.deepEqual(page, { items: page.items, limit: 1, offset: 1, count: 3 });
+  const all = (await (await app.request("/questions")).json()) as {
+    items: unknown[];
+  };
+  assert.deepEqual(page.items, [all.items[1]]);
+});
+
+test("GET /questions は limit=0 なら items を空にし、count は総件数のままにする", async () => {
+  const { app } = await start(3);
+
+  const res = await app.request("/questions?limit=0");
+
+  assert.equal(res.status, 200);
+  const page = await res.json();
+  assert.deepEqual(page, { items: [], limit: 0, offset: 0, count: 3 });
+});
+
+test("GET /questions は offset が総件数以上なら items を空にし、count は総件数のままにする", async () => {
+  const { app } = await start(3);
+
+  const res = await app.request("/questions?offset=3");
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {
+    items: [],
+    limit: 100,
+    offset: 3,
+    count: 3,
+  });
+});
+
+test("GET /questions は limit・offset が 0 以上の整数でなければ 400 を返す", async () => {
+  const { app } = setup();
+
+  for (const query of [
+    "limit=-1",
+    "limit=abc",
+    "offset=1.5",
+    "limit=1&limit=2",
+  ]) {
+    await assertProblem(
+      await app.request(`/questions?${query}`),
+      400,
+      "Bad Request",
+      ResponseFailure_invalidQuery.detail,
+    );
+  }
 });

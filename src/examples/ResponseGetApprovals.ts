@@ -2,39 +2,44 @@
 import type * as v from "valibot";
 import type { responseGetApprovalsSchema } from "../schemas/ResponseGetApprovals.ts";
 
-export const ResponseGetApprovals_default = [
-  {
-    id: "a-0001",
-    conversation: {
-      id: "c-0001",
-      config: {
-        model: "opus",
-        effort: "high",
+export const ResponseGetApprovals_default = {
+  items: [
+    {
+      id: "a-0001",
+      conversation: {
+        id: "c-0001",
+        config: {
+          model: "opus",
+          effort: "high",
+        },
       },
-    },
-    toolName: "Bash",
-    input: {
-      command: "npm run build",
-    },
-    description: "ビルドを実行する。",
-    rules: ["Bash(npm run *)"],
-    requestedAt: "2026-11-26T09:00:00Z",
-    expiresAt: "2026-11-26T09:10:00Z",
-  },
-  {
-    id: "a-0002",
-    conversation: {
-      id: "c-0001",
-      config: {
-        model: "opus",
-        effort: "high",
+      toolName: "Bash",
+      input: {
+        command: "npm run build",
       },
+      description: "ビルドを実行する。",
+      rules: ["Bash(npm run *)"],
+      requestedAt: "2026-11-26T09:00:00Z",
+      expiresAt: "2026-11-26T09:10:00Z",
     },
-    toolName: "Bash",
-    input: {
-      command: "rm -rf ./dist",
+    {
+      id: "a-0002",
+      conversation: {
+        id: "c-0001",
+        config: {
+          model: "opus",
+          effort: "high",
+        },
+      },
+      toolName: "Bash",
+      input: {
+        command: "rm -rf ./dist",
+      },
+      requestedAt: "2026-11-26T09:01:00Z",
+      expiresAt: "2026-11-26T09:11:00Z",
     },
-    requestedAt: "2026-11-26T09:01:00Z",
-    expiresAt: "2026-11-26T09:11:00Z",
-  },
-] satisfies v.InferOutput<typeof responseGetApprovalsSchema>;
+  ],
+  limit: 100,
+  offset: 0,
+  count: 2,
+} satisfies v.InferOutput<typeof responseGetApprovalsSchema>;

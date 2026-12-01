@@ -6,7 +6,7 @@ import type { Conversations } from "./conversations.ts";
 import { createEventHub } from "./events.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
 import type { Collection } from "./store/collection.ts";
-import { assertProblem, setup } from "./routes/testing.ts";
+import { assertProblem, setup } from "./testing/app.ts";
 
 const unusedConversations: Conversations = {
   put: async () => {
