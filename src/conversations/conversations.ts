@@ -7,10 +7,12 @@ import type { Conversation } from "../schemas/Conversation.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
 import type { questionSchema } from "../schemas/Question.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
-import { conversationConfigSchema } from "../schemas/ConversationConfig.ts";
+import {
+  conversationConfigEntries,
+  conversationConfigSchema,
+} from "../schemas/ConversationConfig.ts";
 import type { Collection } from "../store/collection.ts";
 import type { Run } from "./state.ts";
-import { rejectedEvent } from "./state.ts";
 import { createWaits } from "./waits.ts";
 
 // 保存する記録。sessionId は API に出さない。
@@ -19,6 +21,21 @@ export const conversationRecordSchema = v.object({
   sessionId: v.optional(v.string()),
 });
 export type ConversationRecord = v.InferOutput<typeof conversationRecordSchema>;
+
+// 記録が無ければ例外を投げる。
+function requireRecord(
+  id: string,
+  record: ConversationRecord | undefined,
+): ConversationRecord {
+  if (record === undefined) {
+    throw new Error(`${id}: 会話の記録が無い。`);
+  }
+  return record;
+}
+
+const configKeys = Object.keys(
+  conversationConfigEntries,
+) as (keyof ConversationConfig)[];
 
 export type Approval = v.InferOutput<typeof approvalSchema>;
 export type Question = v.InferOutput<typeof questionSchema>;
@@ -116,10 +133,8 @@ export function createConversations(deps: {
     if (run.deleted) {
       return;
     }
-    if (record === undefined) {
-      throw new Error(`${id}: 会話の記録が無い。`);
-    }
-    for (const event of make({ id, config: record.config })) {
+    const { config } = requireRecord(id, record);
+    for (const event of make({ id, config })) {
       deps.events.publish(event);
     }
   }
@@ -149,11 +164,9 @@ export function createConversations(deps: {
     if (run.deleted) {
       return;
     }
-    if (record === undefined) {
-      throw new Error(`${id}: 会話の記録が無い。`);
-    }
-    if (record.sessionId !== sessionId) {
-      await deps.store.put(id, { ...record, sessionId });
+    const found = requireRecord(id, record);
+    if (found.sessionId !== sessionId) {
+      await deps.store.put(id, { ...found, sessionId });
     }
   }
 
@@ -172,13 +185,11 @@ export function createConversations(deps: {
       const record = await deps.store.get(id);
       // 始める前に中断が来たら、engine を呼ばずに終える。
       if (!signal.aborted) {
-        if (record === undefined) {
-          throw new Error(`${id}: 会話の記録が無い。`);
-        }
+        const { config, sessionId } = requireRecord(id, record);
         for await (const event of deps.engine.run({
           text,
-          config: record.config,
-          sessionId: record.sessionId,
+          config,
+          sessionId,
           signal,
           ask: waits.askOf(id, run, signal),
         })) {
@@ -214,17 +225,9 @@ export function createConversations(deps: {
       }
     }
     // 待ちが残っていれば (実行の失敗)、failure の後に打ち切る。
-    const leftover = waits.detachAll(run);
-    if (leftover.length > 0) {
-      try {
-        await publishAll(id, run, (conversation) =>
-          leftover.map((entry) =>
-            rejectedEvent(entry, conversation, "cancelled"),
-          ),
-        );
-      } catch (err) {
-        console.error(err);
-      }
+    const cancelling = waits.cancelAll(id, run);
+    if (cancelling !== undefined) {
+      await cancelling;
     }
     try {
       await publish(id, run, (conversation) => ({
@@ -259,21 +262,11 @@ export function createConversations(deps: {
     run.queue.length = 0;
     // 公開の await の間に実行が進んでも、この実行だけを中断するよう先に控える。
     const { abort, current } = run;
-    const cancelled = waits.detachAll(run);
-    try {
-      if (cancelled.length > 0) {
-        await publishAll(id, run, (conversation) =>
-          cancelled.map((entry) =>
-            rejectedEvent(entry, conversation, "cancelled"),
-          ),
-        );
-      }
-    } catch (err) {
-      // 待ちは外し済みなので、発行の失敗は呼び出し側へ出さない。
-      console.error(err);
-    } finally {
-      abort.abort();
+    const cancelling = waits.cancelAll(id, run);
+    if (cancelling !== undefined) {
+      await cancelling;
     }
+    abort.abort();
     await current;
   }
 
@@ -284,10 +277,9 @@ export function createConversations(deps: {
         await deps.store.put(id, { config });
         return { conversation: { id, config }, created: true };
       }
-      const same =
-        current.config.model === config.model &&
-        current.config.effort === config.effort &&
-        current.config.systemPrompt === config.systemPrompt;
+      const same = configKeys.every(
+        (key) => current.config[key] === config[key],
+      );
       if (same) {
         return {
           conversation: { id, config: current.config },
@@ -372,10 +364,12 @@ export function createConversations(deps: {
         run.queue.length = 0;
         runs.delete(id);
         // 打ち切りのイベントには、消す前の会話の内容を載せる。
-        for (const entry of waits.detachAll(run)) {
-          deps.events.publish(
-            rejectedEvent(entry, { id, config: record.config }, "cancelled"),
-          );
+        // 公開の await を挟まず、ここで流す。
+        for (const event of waits.cancelledEvents(waits.detachAll(run), {
+          id,
+          config: record.config,
+        })) {
+          deps.events.publish(event);
         }
         run.abort.abort();
       }

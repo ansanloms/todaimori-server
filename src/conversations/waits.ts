@@ -35,7 +35,11 @@ function checkReply(
     return "countMismatch";
   }
   for (const [index, item] of questions.entries()) {
-    const answer = answers[index]!;
+    const answer = answers[index];
+    // 穴のある配列は個数が合っていても答えが欠けている。
+    if (answer === undefined) {
+      return "countMismatch";
+    }
     const known = new Set(item.options.map((option) => option.label));
     if ((answer.labels ?? []).some((label) => !known.has(label))) {
       return "labelUnknown";
@@ -79,6 +83,30 @@ export function createWaits(deps: {
     return all;
   }
 
+  // 待ちを打ち切る理由 cancelled の拒否のイベント。
+  function cancelledEvents(
+    cancelled: Entry[],
+    conversation: Conversation,
+  ): ServerEvent[] {
+    return cancelled.map((entry) =>
+      rejectedEvent(entry, conversation, "cancelled"),
+    );
+  }
+
+  // その実行の待ちを全部消し、cancelled の拒否を流す。発行の失敗は記録するだけで、呼び出し側へ出さない。
+  // 待ちが無ければ何も流さない。待ちの settle は呼ばない。engine 側の問い合わせは、SDK が close の後に
+  // options.signal を abort して打ち切る (canUseTool.ts)。
+  // 待ちが無ければ undefined を返す。呼び出し側は await を挟まずに先へ進める (stop の中断が 1 tick も遅れない)。
+  function cancelAll(id: string, run: Run): Promise<void> | undefined {
+    const cancelled = detachAll(run);
+    if (cancelled.length === 0) {
+      return undefined;
+    }
+    return publishAll(id, run, (conversation) =>
+      cancelledEvents(cancelled, conversation),
+    ).catch(console.error);
+  }
+
   // 実行を終える。その待ちを reason で、同じ会話のほかの待ちを cancelled で打ち切り、実行を中断する。
   // 待たせた入力は捨てず、実行の終わり (idle) の後に続けて動く。
   async function endRun(
@@ -94,9 +122,7 @@ export function createWaits(deps: {
     try {
       await publishAll(entry.conversationId, run, (conversation) => [
         rejectedEvent(entry, conversation, reason),
-        ...others.map((other) =>
-          rejectedEvent(other, conversation, "cancelled"),
-        ),
+        ...cancelledEvents(others, conversation),
       ]);
     } catch (err) {
       // 中断は適用済みなので、発行の失敗は呼び出し側へ出さない。
@@ -165,6 +191,7 @@ export function createWaits(deps: {
     entry.timer.unref();
     entries.set(entry.id, entry);
     run.pending.add(entry);
+    // 公開は待たない。store は同期で動く前提で、この requested は後続の答えや打ち切りのイベントより先に流れる。
     publishAll(id, run, (conversation) => [
       requestedEvent(entry, conversation),
     ]).catch(console.error);
@@ -195,44 +222,36 @@ export function createWaits(deps: {
     };
   }
 
-  async function approvals() {
+  // 種別が kind の待ちを、古い順に API の形で返す。
+  async function pendingOf<K extends Entry["kind"], T>(
+    kind: K,
+    toApi: (
+      entry: Extract<Entry, { kind: K }>,
+      conversation: Conversation,
+    ) => T,
+  ): Promise<T[]> {
     const list = [...entries.values()]
-      .filter((entry) => entry.kind === "approval")
+      .filter(
+        (entry): entry is Extract<Entry, { kind: K }> => entry.kind === kind,
+      )
       .sort(byRequest);
-    const found: Approval[] = [];
+    const found: T[] = [];
     for (const entry of list) {
       const record = await deps.store.get(entry.conversationId);
       // 取得の間に消えた待ちは含めない。
       if (record !== undefined && entries.get(entry.id) === entry) {
         found.push(
-          approvalOf(entry, {
-            id: entry.conversationId,
-            config: record.config,
-          }),
+          toApi(entry, { id: entry.conversationId, config: record.config }),
         );
       }
     }
     return found;
   }
 
-  async function questions() {
-    const list = [...entries.values()]
-      .filter((entry) => entry.kind === "question")
-      .sort(byRequest);
-    const found: Question[] = [];
-    for (const entry of list) {
-      const record = await deps.store.get(entry.conversationId);
-      if (record !== undefined && entries.get(entry.id) === entry) {
-        found.push(
-          questionOf(entry, {
-            id: entry.conversationId,
-            config: record.config,
-          }),
-        );
-      }
-    }
-    return found;
-  }
+  const approvals = (): Promise<Approval[]> =>
+    pendingOf("approval", approvalOf);
+  const questions = (): Promise<Question[]> =>
+    pendingOf("question", questionOf);
 
   async function answerApproval(
     id: string,
@@ -311,6 +330,8 @@ export function createWaits(deps: {
 
   return {
     detachAll,
+    cancelAll,
+    cancelledEvents,
     askOf,
     approvals,
     questions,

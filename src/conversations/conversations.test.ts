@@ -1077,6 +1077,15 @@ test("reply の中身が合わなければ種別を返し、質問を消さな�
     status: "invalid",
     reason: "countMismatch",
   });
+  // 個数は合うが要素が欠けている配列は、答えが無いので countMismatch。
+  const holey = [undefined, { text: "t" }] as unknown as {
+    labels?: string[];
+    text?: string;
+  }[];
+  assert.deepEqual(await reply(holey), {
+    status: "invalid",
+    reason: "countMismatch",
+  });
   assert.deepEqual(await reply([{ labels: ["x"] }, { text: "t" }]), {
     status: "invalid",
     reason: "labelUnknown",
