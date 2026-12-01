@@ -109,7 +109,7 @@ describe("createShutdown", () => {
     assert.deepEqual(exits, [0]);
   });
 
-  it("3 回目以降の signal は何もしない", async () => {
+  it("3 回目以降の signal は、止める処理を呼ばずに 1 で終わる", async () => {
     const stuck = Promise.withResolvers<void>();
     const { calls, exits, shutdown } = setup({
       closeAll: () => stuck.promise,
@@ -119,9 +119,30 @@ describe("createShutdown", () => {
     await shutdown();
     const before = [...calls];
     await shutdown();
+    assert.deepEqual(calls, before);
+    assert.deepEqual(exits, [0, 1]);
     await shutdown();
     assert.deepEqual(calls, before);
-    assert.deepEqual(exits, [0]);
+    assert.deepEqual(exits, [0, 1, 1]);
+  });
+
+  it("stopAll が終わらなくても、3 回目の signal で待たずに 1 で終わる", async () => {
+    const stuck = Promise.withResolvers<void>();
+    const { calls, exits, shutdown } = setup({
+      closeAll: () => stuck.promise,
+      serverClosesCallback: false,
+      stopAll: () => new Promise<void>(() => {}),
+    });
+    void shutdown();
+    await new Promise((resolve) => setImmediate(resolve));
+    void shutdown();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(exits, []);
+    const before = [...calls];
+
+    await shutdown();
+    assert.deepEqual(exits, [1]);
+    assert.deepEqual(calls, before);
   });
 
   it("止める処理が失敗したら、エラーを記録して 1 で終わる", async () => {
