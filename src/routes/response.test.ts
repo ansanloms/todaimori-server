@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import type { Context } from "hono";
-import { empty, json, problem } from "./routes/responses.ts";
+import { empty, json, problem } from "./responses.ts";
 import type { ResponsesOf } from "./response.ts";
-import { responseGetSchedulersSchema } from "./schemas/ResponseGetSchedulers.ts";
+import { responseGetSchedulersSchema } from "../schemas/ResponseGetSchedulers.ts";
 
 // 応答の宣言。route の describeRoute に書くものと同じ形で、handler の戻り値の型を導く。
 const getSchedulersResponses = {
