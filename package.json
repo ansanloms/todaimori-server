@@ -24,7 +24,7 @@
     "valibot": "1.5.0"
   },
   "devDependencies": {
-    "@ansanloms/redocly-plugins": "github:ansanloms/redocly-plugins#0.2.0",
+    "@ansanloms/redocly-plugins": "github:ansanloms/redocly-plugins#0.5.1",
     "@proofdict/textlint-rule-proofdict": "3.1.2",
     "@redocly/cli": "2.82.0",
     "@textlint-ja/textlint-rule-preset-ai-writing": "1.7.2",
