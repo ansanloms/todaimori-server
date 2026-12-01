@@ -1,4 +1,4 @@
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { deleteSession, query } from "@anthropic-ai/claude-agent-sdk";
 import type {
   EffortLevel,
   Options,
@@ -13,11 +13,15 @@ export type EngineEvent =
 
 // AI の実行 1 回。失敗は throw で表す。
 export interface Engine {
+  // signal が abort されたら実行を中断する。中断は例外にせず、event の列が正常に終わる。
   run(input: {
     text: string;
     config: ConversationConfig;
     sessionId?: string;
+    signal: AbortSignal;
   }): AsyncIterable<EngineEvent>;
+  // session を消す。失敗は throw する。
+  forget(sessionId: string): Promise<void>;
 }
 
 // SDK の message の列を EngineEvent に写す。
@@ -110,13 +114,31 @@ export function createClaudeEngine(deps: {
   cwd: string;
   configDir: string;
 }): Engine {
+  // deleteSession は呼んだ process 自身の env を読み、query の options.env は効かない。
+  // 実行が書いた session の置き場と同じ場所を指すように、process の env にも設定する。
+  process.env.CLAUDE_CONFIG_DIR = deps.configDir;
   return {
-    run({ text, config, sessionId }) {
+    async *run({ text, config, sessionId, signal }) {
       const messages = query({
         prompt: text,
         options: buildQueryOptions(deps, { config, sessionId }),
       });
-      return toEngineEvents(messages, sessionId);
+      // close の後、SDK の列は例外も result も出さずに正常に終わる。
+      // その時点で子 process が 1〜2 秒生きていることがあるが、待たない。
+      const close = () => messages.close();
+      if (signal.aborted) {
+        close();
+      } else {
+        signal.addEventListener("abort", close, { once: true });
+      }
+      try {
+        yield* toEngineEvents(messages, sessionId);
+      } finally {
+        signal.removeEventListener("abort", close);
+      }
+    },
+    forget(sessionId) {
+      return deleteSession(sessionId, { dir: deps.cwd });
     },
   };
 }
