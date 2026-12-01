@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { createEventHub } from "../events/events.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
@@ -9,6 +9,7 @@ import { createScheduling, isValidSchedule } from "./scheduling.ts";
 import { createCollection } from "../store/collection.ts";
 import type { Collection } from "../store/collection.ts";
 import { openDatabase } from "../store/database.ts";
+import { recordingLogger } from "../testing/logger.ts";
 
 const daily: Scheduler = {
   id: "daily",
@@ -22,12 +23,13 @@ function setup(t: TestContext, from: Date) {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: from.getTime() });
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
-  const events = createEventHub();
+  const logger = recordingLogger();
+  const events = createEventHub({ logger });
   const received: ServerEvent[] = [];
   events.subscribe((event) => received.push(event));
-  const scheduling = createScheduling({ schedulers, events });
+  const scheduling = createScheduling({ schedulers, events, logger });
   t.after(() => scheduling.stop());
-  return { schedulers, events, received, scheduling };
+  return { schedulers, events, received, scheduling, logger };
 }
 
 // 30 秒刻みで ms だけ進める。刻みごとに microtask を流して、callback の中の await の続きを走らせる。
@@ -177,7 +179,7 @@ test("曜日の名前を使った式 (0 8 * * MON) も発火する", async (t) =
 });
 
 test("解釈できない式は記録して飛ばし、決して来ない式は発火せず、他の定義は発火する", async (t) => {
-  const { schedulers, received, scheduling } = setup(
+  const { schedulers, received, scheduling, logger } = setup(
     t,
     new Date(2026, 0, 1, 7, 59),
   );
@@ -188,16 +190,16 @@ test("解釈できない式は記録して飛ばし、決して来ない式は�
     schedule: "0 0 31 2 *",
   });
   await schedulers.put(daily.id, daily);
-  const logged = mock.method(console, "error", () => {});
 
-  try {
-    await scheduling.start();
-    await advance(t, MINUTE);
-  } finally {
-    logged.mock.restore();
-  }
+  await scheduling.start();
+  await advance(t, MINUTE);
 
-  assert.equal(logged.mock.callCount(), 1);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(
+    logger.errors()[0]?.msg,
+    "schedule を解釈できない。job を立てずに続ける。",
+  );
+  assert.equal(logger.errors()[0]?.context.schedulerId, "broken");
   assert.deepEqual(
     received.map(
       (event) => event.type === "scheduler.triggered" && event.scheduler.id,
@@ -207,7 +209,7 @@ test("解釈できない式は記録して飛ばし、決して来ない式は�
 });
 
 test("once の削除が失敗すると、流れず、記録され、次の時刻でやり直す", async (t) => {
-  const { schedulers, events, received } = setup(
+  const { schedulers, events, received, logger } = setup(
     t,
     new Date(2026, 0, 1, 7, 59),
   );
@@ -221,24 +223,28 @@ test("once の削除が失敗すると、流れず、記録され、次の時刻
       return schedulers.delete(id);
     },
   };
-  const scheduling = createScheduling({ schedulers: flaky, events });
+  const scheduling = createScheduling({ schedulers: flaky, events, logger });
   t.after(() => scheduling.stop());
   const once: Scheduler = { ...daily, once: true };
   await schedulers.put(once.id, once);
   scheduling.set(once);
-  const logged = mock.method(console, "error", () => {});
 
-  try {
-    await advance(t, MINUTE);
-    assert.deepEqual(received, []);
-    assert.equal(logged.mock.callCount(), 1);
-    assert.deepEqual(await schedulers.get(once.id), once);
+  await advance(t, MINUTE);
+  assert.deepEqual(received, []);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(
+    logger.errors()[0]?.msg,
+    "once の定義を消せず、発火を見送る。次に一致した時刻でやり直す。",
+  );
+  assert.equal(logger.errors()[0]?.context.schedulerId, once.id);
+  assert.equal(
+    (logger.errors()[0].context.err as Error).message,
+    "delete failed",
+  );
+  assert.deepEqual(await schedulers.get(once.id), once);
 
-    failing = false;
-    await advance(t, 24 * HOUR);
-  } finally {
-    logged.mock.restore();
-  }
+  failing = false;
+  await advance(t, 24 * HOUR);
 
   assert.equal(received.length, 1);
   assert.equal(await schedulers.get(once.id), undefined);
@@ -292,7 +298,7 @@ test("once だけが違う set も作り直され、新しい定義で一度だ�
 });
 
 test("start は list が失敗しても例外を投げず、記録して job を立てない", async (t) => {
-  const { schedulers, events, received } = setup(
+  const { schedulers, events, received, logger } = setup(
     t,
     new Date(2026, 0, 1, 7, 59),
   );
@@ -302,18 +308,21 @@ test("start は list が失敗しても例外を投げず、記録して job を
       throw new Error("list failed");
     },
   };
-  const scheduling = createScheduling({ schedulers: broken, events });
+  const scheduling = createScheduling({ schedulers: broken, events, logger });
   t.after(() => scheduling.stop());
-  const logged = mock.method(console, "error", () => {});
 
-  try {
-    await scheduling.start();
-    await advance(t, MINUTE);
-  } finally {
-    logged.mock.restore();
-  }
+  await scheduling.start();
+  await advance(t, MINUTE);
 
-  assert.equal(logged.mock.callCount(), 1);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(
+    logger.errors()[0]?.msg,
+    "保存済みの定義を読めない。job を立てずに続ける。",
+  );
+  assert.equal(
+    (logger.errors()[0].context.err as Error).message,
+    "list failed",
+  );
   assert.deepEqual(received, []);
 });
 

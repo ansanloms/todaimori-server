@@ -12,6 +12,7 @@ import type {
   QuestionReply,
 } from "../engine/engine.ts";
 import { createEventHub } from "../events/events.ts";
+import { recordingLogger } from "../testing/logger.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
 import type { QuestionItem } from "../schemas/QuestionItem.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
@@ -81,7 +82,8 @@ function setup(
     "conversations",
     conversationRecordSchema,
   );
-  const hub = createEventHub();
+  const logger = recordingLogger();
+  const hub = createEventHub({ logger });
   const events: ServerEvent[] = [];
   hub.subscribe((event) => events.push(event));
   const calls: Call[] = [];
@@ -104,8 +106,9 @@ function setup(
     events: hub,
     engine,
     answerTimeoutMs,
+    logger,
   });
-  return { conversations, store, events, calls, forgotten, forget };
+  return { conversations, store, events, calls, forgotten, forget, logger };
 }
 
 // 何も流さず、中断されたら終わる実行。
@@ -251,24 +254,23 @@ test("複数の入力は 1 件ずつ直列に実行し、idle の後に次の ru
 
 test("失敗すると failure、idle の順に流し、原因を出さず、待ち行列を続ける", async () => {
   const thrown = new Error("secret");
-  const { conversations, events, calls } = setup(async function* (call) {
-    if (call.text === "1") {
-      throw thrown;
-    }
-    yield { type: "text", text: "ok" };
-  });
+  const { conversations, events, calls, logger } = setup(
+    async function* (call) {
+      if (call.text === "1") {
+        throw thrown;
+      }
+      yield { type: "text", text: "ok" };
+    },
+  );
   await conversations.put("chat:1", config);
 
-  const logged = mock.method(console, "error", () => {});
-  try {
-    await conversations.input("chat:1", "1");
-    await conversations.input("chat:1", "2");
-    await until(() => idles(events) === 2);
-    assert.equal(logged.mock.callCount(), 1);
-    assert.equal(logged.mock.calls[0].arguments[0], thrown);
-  } finally {
-    logged.mock.restore();
-  }
+  await conversations.input("chat:1", "1");
+  await conversations.input("chat:1", "2");
+  await until(() => idles(events) === 2);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(logger.errors()[0].msg, "会話の実行に失敗した。");
+  assert.equal(logger.errors()[0].context.conversationId, "chat:1");
+  assert.equal(logger.errors()[0].context.err, thrown);
 
   assert.deepEqual(types(events), [
     "conversation.running",
@@ -545,18 +547,18 @@ test("delete は sessionId が無ければ forget を呼ばない", async () => 
 });
 
 test("forget が失敗しても delete は true を返す", async () => {
-  const { conversations, store, forgotten, forget } = setup();
+  const { conversations, store, forgotten, forget, logger } = setup();
   await conversations.put("chat:1", config);
   await store.put("chat:1", { config, sessionId: "session-1" });
   forget.fail = true;
 
-  const logged = mock.method(console, "error", () => {});
-  try {
-    assert.equal(await conversations.delete("chat:1"), true);
-    assert.equal(logged.mock.callCount(), 1);
-  } finally {
-    logged.mock.restore();
-  }
+  assert.equal(await conversations.delete("chat:1"), true);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(
+    logger.errors()[0].msg,
+    "engine の session を消すのに失敗した。",
+  );
+  assert.equal(logger.errors()[0].context.conversationId, "chat:1");
 
   assert.deepEqual(forgotten, ["session-1"]);
   assert.equal(await store.get("chat:1"), undefined);
@@ -1259,30 +1261,29 @@ test("delete は待ちを cancelled で打ち切り、消す前の会話を載�
 
 test("待ちが在る間に実行が失敗すると、failure、cancelled、idle の順に流す", async () => {
   const thrown = new Error("secret");
-  const logged = mock.method(console, "error", () => {});
-  try {
-    const { events } = await startWaiting(
-      async function* (call) {
-        void call.ask.approval(tool);
-        void call.ask.question({ questions: [item] });
-        await new Promise((resolve) => setImmediate(resolve));
-        await new Promise((resolve) => setImmediate(resolve));
-        yield* [] as EngineEvent[];
-        throw thrown;
-      },
-      { requested: 2 },
-    );
-    await until(() => idles(events) === 1);
+  const { events, logger } = await startWaiting(
+    async function* (call) {
+      void call.ask.approval(tool);
+      void call.ask.question({ questions: [item] });
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
+      yield* [] as EngineEvent[];
+      throw thrown;
+    },
+    { requested: 2 },
+  );
+  await until(() => idles(events) === 1);
 
-    assert.deepEqual(kinds(events).slice(3), [
-      "failure",
-      "approval.rejected:cancelled",
-      "question.rejected:cancelled",
-      "conversation.idle",
-    ]);
-  } finally {
-    logged.mock.restore();
-  }
+  assert.deepEqual(kinds(events).slice(3), [
+    "failure",
+    "approval.rejected:cancelled",
+    "question.rejected:cancelled",
+    "conversation.idle",
+  ]);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(logger.errors()[0].msg, "会話の実行に失敗した。");
+  assert.equal(logger.errors()[0].context.conversationId, "chat:1");
+  assert.equal(logger.errors()[0].context.err, thrown);
 });
 
 test("approvals と questions は全会話の待ちを requestedAt の古い順、同時刻は id のバイト列の昇順で返す", async (t) => {
@@ -1325,10 +1326,11 @@ test("一覧の conversation は返す時点の内容で、config を置き換�
 });
 
 test("答えを適用した後にイベントの発行が失敗しても、answered を返し、engine に答えが渡る", async () => {
-  mock.method(console, "error", () => {});
   try {
     const answers: ApprovalAnswer[] = [];
-    const { conversations, store } = await startWaiting(askApproval(answers));
+    const { conversations, store, logger } = await startWaiting(
+      askApproval(answers),
+    );
     const [id] = await approvalIds(conversations);
     mock.method(store, "get", async () => {
       throw new Error("読み取りの失敗");
@@ -1339,15 +1341,26 @@ test("答えを適用した後にイベントの発行が失敗しても、answe
     assert.deepEqual(result, { status: "answered" });
     await until(() => answers.length === 1);
     assert.deepEqual(answers, [{ answer: "allow" }]);
+    const failed = logger
+      .errors()
+      .filter(
+        (line) =>
+          line.msg ===
+          "答えのイベントを流すのに失敗した。答えは適用済みで続ける。",
+      );
+    assert.equal(failed.length, 1);
+    assert.equal(failed[0].context.conversationId, "chat:1");
+    assert.equal(failed[0].context.approvalId, id);
   } finally {
     mock.restoreAll();
   }
 });
 
 test("理由の無い拒否は、発行が失敗しても、実行を中断して answered を返す", async () => {
-  mock.method(console, "error", () => {});
   try {
-    const { conversations, store, calls } = await startWaiting(askApproval([]));
+    const { conversations, store, calls, logger } = await startWaiting(
+      askApproval([]),
+    );
     const [id] = await approvalIds(conversations);
     mock.method(store, "get", async () => {
       throw new Error("読み取りの失敗");
@@ -1360,6 +1373,16 @@ test("理由の無い拒否は、発行が失敗しても、実行を中断し�
       },
     );
     assert.equal(calls[0].signal.aborted, true);
+    const failed = logger
+      .errors()
+      .filter(
+        (line) =>
+          line.msg ===
+          "拒否と、ほかの待ちの打ち切りのイベントを流すのに失敗した。中断は適用済みで続ける。",
+      );
+    assert.equal(failed.length, 1);
+    assert.equal(failed[0].context.conversationId, "chat:1");
+    assert.equal(failed[0].context.approvalId, id);
   } finally {
     mock.restoreAll();
   }
@@ -1411,24 +1434,22 @@ test("質問が待っている間の delete は question.rejected を cancelled 
 });
 
 test("質問が待っている間に実行が失敗すると、failure、question.rejected、idle の順に流す", async () => {
-  const logged = mock.method(console, "error", () => {});
-  try {
-    const { events } = await startWaiting(async function* (call) {
-      void call.ask.question({ questions: [item] });
-      await new Promise((resolve) => setImmediate(resolve));
-      yield* [] as EngineEvent[];
-      throw new Error("secret");
-    });
-    await until(() => idles(events) === 1);
+  const { events, logger } = await startWaiting(async function* (call) {
+    void call.ask.question({ questions: [item] });
+    await new Promise((resolve) => setImmediate(resolve));
+    yield* [] as EngineEvent[];
+    throw new Error("secret");
+  });
+  await until(() => idles(events) === 1);
 
-    assert.deepEqual(kinds(events).slice(2), [
-      "failure",
-      "question.rejected:cancelled",
-      "conversation.idle",
-    ]);
-  } finally {
-    logged.mock.restore();
-  }
+  assert.deepEqual(kinds(events).slice(2), [
+    "failure",
+    "question.rejected:cancelled",
+    "conversation.idle",
+  ]);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(logger.errors()[0].msg, "会話の実行に失敗した。");
+  assert.equal(logger.errors()[0].context.conversationId, "chat:1");
 });
 
 test("close の後の input は closing を返し、実行を始めない", async () => {

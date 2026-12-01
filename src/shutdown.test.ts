@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createEventStreams } from "./events/streams.ts";
 import { createShutdown } from "./shutdown.ts";
+import { silentLogger } from "./logging/logging.ts";
 import { listenWithStalledClient, scheduler } from "./testing/app.ts";
+import { recordingLogger } from "./testing/logger.ts";
 
 function setup(
   overrides: {
@@ -18,7 +19,9 @@ function setup(
 ) {
   const calls: string[] = [];
   const exits: number[] = [];
-  const errors: unknown[] = [];
+  const logger = recordingLogger();
+  // 出た行。
+  const errors = logger.lines;
   const listeners = new Map<string, () => void>();
   let pendingClose: (() => void) | undefined;
   const server = {
@@ -60,7 +63,7 @@ function setup(
     },
     exit: (code) => void exits.push(code),
     on: (signal, listener) => void listeners.set(signal, listener),
-    logError: (err) => void errors.push(err),
+    logger,
     connectionsCloseTimeoutMs: overrides.connectionsCloseTimeoutMs,
   });
   return { calls, exits, errors, listeners, shutdown };
@@ -135,7 +138,7 @@ describe("createShutdown", () => {
       streams: { closeAll: async () => {} },
       exit: (code) => void exits.push(code),
       on() {},
-      logError() {},
+      logger: silentLogger,
     });
     await shutdown();
     assert.deepEqual(exits, [0]);
@@ -152,7 +155,7 @@ describe("createShutdown", () => {
       streams: { closeAll: async () => {} },
       exit: (code) => void exits.push(code),
       on() {},
-      logError() {},
+      logger: silentLogger,
       connectionsCloseTimeoutMs,
     });
     const started = Date.now();
@@ -175,7 +178,7 @@ describe("createShutdown", () => {
       streams: { closeAll: async () => {} },
       exit: (code) => void exits.push(code),
       on() {},
-      logError() {},
+      logger: silentLogger,
       connectionsCloseTimeoutMs: 60_000,
     });
     const done = shutdown();
@@ -267,7 +270,13 @@ describe("createShutdown", () => {
       close: () => Promise.reject(failure),
     });
     await shutdown();
-    assert.deepEqual(errors, [failure]);
+    assert.deepEqual(errors, [
+      {
+        level: "error",
+        msg: "server を止める処理に失敗した。",
+        context: { err: failure },
+      },
+    ]);
     assert.deepEqual(exits, [1]);
     assert.ok(!calls.includes("server.close"));
   });
@@ -282,7 +291,13 @@ describe("createShutdown", () => {
     });
     void shutdown();
     await shutdown();
-    assert.deepEqual(errors, [failure]);
+    assert.deepEqual(errors, [
+      {
+        level: "error",
+        msg: "server を止める処理に失敗した。",
+        context: { err: failure },
+      },
+    ]);
     assert.deepEqual(exits, [1]);
   });
 
@@ -299,10 +314,10 @@ describe("createShutdown", () => {
 const STREAMS_CLOSE_TIMEOUT_MS = 200;
 
 async function realShutdown(connectionsCloseTimeoutMs: number) {
-  const streams = createEventStreams({
+  const ctx = await listenWithStalledClient({
     closeTimeoutMs: STREAMS_CLOSE_TIMEOUT_MS,
   });
-  const ctx = await listenWithStalledClient(streams);
+  const { streams } = ctx;
   const exits: { code: number; at: number }[] = [];
   let closeAllMs = 0;
   let closeAllConnectionsAt: number | undefined;
@@ -330,7 +345,7 @@ async function realShutdown(connectionsCloseTimeoutMs: number) {
     },
     exit: (code) => void exits.push({ code, at: Date.now() - started }),
     on() {},
-    logError() {},
+    logger: ctx.logger,
     connectionsCloseTimeoutMs,
   });
   return {

@@ -1,3 +1,4 @@
+import type { Logger } from "../logging/logging.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 
 // server からのイベントを、繋がっている全 listener へ流す。HTTP を知らない。
@@ -7,7 +8,7 @@ export interface EventHub {
   publish(event: ServerEvent): void;
 }
 
-export function createEventHub(): EventHub {
+export function createEventHub(deps: { logger: Logger }): EventHub {
   const listeners = new Set<(event: ServerEvent) => void>();
 
   return {
@@ -24,7 +25,10 @@ export function createEventHub(): EventHub {
         try {
           listener(event);
         } catch (err) {
-          console.error(err);
+          deps.logger.error(
+            "イベントの listener が例外を投げた。残りの listener へは流し続ける。",
+            { err },
+          );
         }
       }
     },

@@ -8,8 +8,8 @@ import {
   conversationRecordSchema,
 } from "../conversations/conversations.ts";
 import type { Engine, EngineEvent } from "../engine/engine.ts";
+import { recordingLogger } from "./logger.ts";
 import { createEventStreams } from "../events/streams.ts";
-import type { EventStreams } from "../events/streams.ts";
 import { createEventHub } from "../events/events.ts";
 import type { EventHub } from "../events/events.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
@@ -26,14 +26,16 @@ export const scheduler: Scheduler = {
 };
 
 // answerTimeoutMs は承認と質問の期限。既定は、テストの間に切れない長さにする。
-// streams は SSE の接続の一覧。既定は上限を既定値にしたもの。
+// streams は SSE の接続の一覧で、返す logger で作る。closeTimeoutMs で上限を変えられる (既定は streams の既定値)。
 export function setup(
   answerTimeoutMs = 60_000,
-  streams: EventStreams = createEventStreams(),
+  streamOptions: { closeTimeoutMs?: number } = {},
 ) {
+  const logger = recordingLogger();
+  const streams = createEventStreams({ ...streamOptions, logger });
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
-  const hub = createEventHub();
+  const hub = createEventHub({ logger });
   // 今生きている購読の数を読めるように、hub を包む。
   let subscriptions = 0;
   const events: EventHub = {
@@ -89,10 +91,19 @@ export function setup(
     events,
     engine,
     answerTimeoutMs,
+    logger,
   });
   return {
-    app: createApp({ schedulers, events, scheduling, conversations, streams }),
+    app: createApp({
+      schedulers,
+      events,
+      scheduling,
+      conversations,
+      streams,
+      logger,
+    }),
     streams,
+    logger,
     schedulers,
     gate,
     script,
@@ -201,9 +212,9 @@ export function jsonEvents(reader: ReadableStreamDefaultReader<Uint8Array>) {
 // 実際の node の server を立て、/events に繋いだ後に読むのを止めた client を作る。
 // server は port 0 で待ち受ける。dispose で server と socket を必ず閉じる。
 export async function listenWithStalledClient(
-  streams: EventStreams = createEventStreams(),
+  streamOptions: { closeTimeoutMs?: number } = {},
 ) {
-  const ctx = setup(undefined, streams);
+  const ctx = setup(undefined, streamOptions);
   const server = serve({
     fetch: ctx.app.fetch,
     port: 0,

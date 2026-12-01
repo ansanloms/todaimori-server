@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import { hc } from "hono/client";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { HTTPException } from "hono/http-exception";
@@ -8,6 +8,7 @@ import type { AppType } from "./appType.ts";
 import type { Conversations } from "./conversations/conversations.ts";
 import { createEventStreams } from "./events/streams.ts";
 import { createEventHub } from "./events/events.ts";
+import { recordingLogger } from "./testing/logger.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
 import type { Collection } from "./store/collection.ts";
 import { assertProblem, setup } from "./testing/app.ts";
@@ -92,24 +93,23 @@ test("GET /schedulers は store が例外を投げると 500 の Failure を返�
     put: async () => ({ created: true }),
     delete: async () => false,
   };
+  const logger = recordingLogger();
   const app = createApp({
     schedulers,
-    events: createEventHub(),
+    events: createEventHub({ logger }),
     scheduling: { set: () => {}, remove: () => {} },
     conversations: unusedConversations,
-    streams: createEventStreams(),
+    streams: createEventStreams({ logger }),
+    logger,
   });
 
-  const logged = mock.method(console, "error", () => {});
-  let res: Response;
-  try {
-    res = await app.request("/schedulers");
-  } finally {
-    logged.mock.restore();
-  }
+  const res = await app.request("/schedulers");
 
-  assert.equal(logged.mock.callCount(), 1);
-  assert.equal(logged.mock.calls[0].arguments[0], thrown);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(logger.errors()[0]?.msg, "要求の処理で想定しない例外が起きた。");
+  assert.equal(logger.errors()[0]?.context.err, thrown);
+  assert.equal(logger.errors()[0]?.context.method, "GET");
+  assert.equal(logger.errors()[0]?.context.path, "/schedulers");
   await assertProblem(res, 500, "Internal Server Error");
 });
 
@@ -123,24 +123,27 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
     put: async () => ({ created: true }),
     delete: async () => false,
   };
+  const logger = recordingLogger();
   const app = createApp({
     schedulers,
-    events: createEventHub(),
+    events: createEventHub({ logger }),
     scheduling: { set: () => {}, remove: () => {} },
     conversations: unusedConversations,
-    streams: createEventStreams(),
+    streams: createEventStreams({ logger }),
+    logger,
   });
 
-  const logged = mock.method(console, "error", () => {});
-  let res: Response;
-  try {
-    res = await app.request("/schedulers");
-  } finally {
-    logged.mock.restore();
-  }
+  const res = await app.request("/schedulers");
 
-  assert.equal(logged.mock.callCount(), 1);
-  assert.equal(logged.mock.calls[0].arguments[0], thrown);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(
+    logger.errors()[0]?.msg,
+    "要求の処理で 5xx の HTTPException が起きた。",
+  );
+  assert.equal(logger.errors()[0]?.context.err, thrown);
+  assert.equal(logger.errors()[0]?.context.method, "GET");
+  assert.equal(logger.errors()[0]?.context.path, "/schedulers");
+  assert.equal(logger.errors()[0]?.context.status, 503);
   await assertProblem(res, 503, "Service Unavailable");
 });
 

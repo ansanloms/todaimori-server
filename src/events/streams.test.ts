@@ -7,6 +7,7 @@ import {
   scheduler,
   setup,
 } from "../testing/app.ts";
+import { recordingLogger } from "../testing/logger.ts";
 import { createEventStreams } from "./streams.ts";
 
 test("EventStreams.closeAll は流したイベントを読ませてから接続を閉じ、購読を外す", async () => {
@@ -57,10 +58,9 @@ test("EventStreams.closeAll の後に繋いだ接続は、その場で閉じら�
 
 test("EventStreams.closeAll は読まない接続が居ても、上限で打ち切って終わり、購読を外す", async () => {
   // 上限を短くした一覧を使う。
-  const { app, events, streams, subscriptions } = setup(
-    undefined,
-    createEventStreams({ closeTimeoutMs: 50 }),
-  );
+  const { app, events, streams, subscriptions } = setup(undefined, {
+    closeTimeoutMs: 50,
+  });
   // 繋いだまま読まない。流し切りも close も、読まれるまで終わらない。
   const { reader } = await connect(app);
   events.publish({
@@ -87,9 +87,9 @@ test("EventStreams.closeAll は読まない接続が居ても、上限で打ち�
   }
 });
 
-test("EventStreams.closeAll は close が失敗した接続が在っても終わり、理由を出力し、ほかの接続は閉じる", async (t) => {
-  const error = t.mock.method(console, "error", () => {});
-  const streams = createEventStreams();
+test("EventStreams.closeAll は close が失敗した接続が在っても終わり、理由を出力し、ほかの接続は閉じる", async () => {
+  const logger = recordingLogger();
+  const streams = createEventStreams({ logger });
   const closed: string[] = [];
   const failure = new Error("close 失敗");
   streams.register(
@@ -107,13 +107,14 @@ test("EventStreams.closeAll は close が失敗した接続が在っても終わ
   await streams.closeAll();
 
   assert.deepEqual(closed, ["ok"]);
-  assert.equal(error.mock.callCount(), 1);
-  assert.equal(error.mock.calls[0]?.arguments[0], failure);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(logger.errors()[0]?.msg, "SSE の接続を閉じる処理に失敗した。");
+  assert.equal(logger.errors()[0]?.context.err, failure);
 });
 
-test("EventStreams.closeAll は上限を超えた接続の abort が投げても終わり、理由を出力する", async (t) => {
-  const error = t.mock.method(console, "error", () => {});
-  const streams = createEventStreams({ closeTimeoutMs: 10 });
+test("EventStreams.closeAll は上限を超えた接続の abort が投げても終わり、理由を出力する", async () => {
+  const logger = recordingLogger();
+  const streams = createEventStreams({ closeTimeoutMs: 10, logger });
   const failure = new Error("abort 失敗");
   streams.register(
     () => new Promise<void>(() => {}),
@@ -124,13 +125,14 @@ test("EventStreams.closeAll は上限を超えた接続の abort が投げても
 
   await streams.closeAll();
 
-  assert.equal(error.mock.callCount(), 1);
-  assert.equal(error.mock.calls[0]?.arguments[0], failure);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(logger.errors()[0]?.msg, "SSE の接続を閉じる処理に失敗した。");
+  assert.equal(logger.errors()[0]?.context.err, failure);
 });
 
-test("EventStreams.closeAll は close が同期に投げる接続が在っても終わり、理由を出力する", async (t) => {
-  const error = t.mock.method(console, "error", () => {});
-  const streams = createEventStreams();
+test("EventStreams.closeAll は close が同期に投げる接続が在っても終わり、理由を出力する", async () => {
+  const logger = recordingLogger();
+  const streams = createEventStreams({ logger });
   const failure = new Error("close 同期失敗");
   streams.register(
     () => {
@@ -141,13 +143,14 @@ test("EventStreams.closeAll は close が同期に投げる接続が在っても
 
   await streams.closeAll();
 
-  assert.equal(error.mock.callCount(), 1);
-  assert.equal(error.mock.calls[0]?.arguments[0], failure);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(logger.errors()[0]?.msg, "SSE の接続を閉じる処理に失敗した。");
+  assert.equal(logger.errors()[0]?.context.err, failure);
 });
 
-test("EventStreams.closeAll は上限を超えて abort された後に close が失敗したら、理由を 1 回出力する", async (t) => {
-  const error = t.mock.method(console, "error", () => {});
-  const streams = createEventStreams({ closeTimeoutMs: 10 });
+test("EventStreams.closeAll は上限を超えて abort された後に close が失敗したら、理由を 1 回出力する", async () => {
+  const logger = recordingLogger();
+  const streams = createEventStreams({ closeTimeoutMs: 10, logger });
   const failure = new Error("遅れた close 失敗");
   let fail: (err: Error) => void = () => {};
   let aborted = false;
@@ -163,17 +166,21 @@ test("EventStreams.closeAll は上限を超えて abort された後に close �
 
   await streams.closeAll();
   assert.equal(aborted, true);
-  assert.equal(error.mock.callCount(), 0);
+  assert.equal(logger.errors().length, 0);
   fail(failure);
   await new Promise((resolve) => setImmediate(resolve));
 
-  assert.equal(error.mock.callCount(), 1);
-  assert.equal(error.mock.calls[0]?.arguments[0], failure);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(
+    logger.errors()[0]?.msg,
+    "SSE の接続を閉じる処理が、上限を超えた後に失敗した。",
+  );
+  assert.equal(logger.errors()[0]?.context.err, failure);
 });
 
-test("EventStreams.closeAll は上限内に close が失敗したら、理由を 1 回だけ出力する", async (t) => {
-  const error = t.mock.method(console, "error", () => {});
-  const streams = createEventStreams({ closeTimeoutMs: 50 });
+test("EventStreams.closeAll は上限内に close が失敗したら、理由を 1 回だけ出力する", async () => {
+  const logger = recordingLogger();
+  const streams = createEventStreams({ closeTimeoutMs: 50, logger });
   const failure = new Error("上限内の close 失敗");
   streams.register(
     () => Promise.reject(failure),
@@ -184,6 +191,27 @@ test("EventStreams.closeAll は上限内に close が失敗したら、理由を
   // 上限を過ぎるまで待っても、二重に出ない。
   await new Promise((resolve) => setTimeout(resolve, 100));
 
-  assert.equal(error.mock.callCount(), 1);
-  assert.equal(error.mock.calls[0]?.arguments[0], failure);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(logger.errors()[0]?.msg, "SSE の接続を閉じる処理に失敗した。");
+  assert.equal(logger.errors()[0]?.context.err, failure);
+});
+
+test("EventStreams.register は closeAll の後に来た接続の close が失敗したら、理由を出力する", async () => {
+  const logger = recordingLogger();
+  const streams = createEventStreams({ logger });
+  const failure = new Error("close 失敗");
+  await streams.closeAll();
+
+  streams.register(
+    () => Promise.reject(failure),
+    () => {},
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(logger.errors().length, 1);
+  assert.equal(
+    logger.errors()[0]?.msg,
+    "server を止める間に来た SSE の接続を閉じる処理に失敗した。",
+  );
+  assert.equal(logger.errors()[0]?.context.err, failure);
 });
