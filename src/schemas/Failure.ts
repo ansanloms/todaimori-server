@@ -30,7 +30,9 @@ export const failureSchema = v.pipe(
     instance: v.optional(
       v.pipe(
         v.string(),
-        v.description("今回起きた問題を識別する URI reference。"),
+        v.description(
+          "今回起きた問題を識別する URI reference。この server はこの欄に値を入れない。",
+        ),
         v.metadata({ format: "uri-reference" }),
       ),
     ),
