@@ -14,12 +14,62 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    config: {
+                        model: string;
+                        effort: string;
+                        systemPrompt?: string | undefined;
+                    };
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 400;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    config: {
+                        model: string;
+                        effort: string;
+                        systemPrompt?: string | undefined;
+                    };
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 500;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    config: {
+                        model: string;
+                        effort: string;
+                        systemPrompt?: string | undefined;
+                    };
                 };
             };
         } | {
@@ -34,12 +84,16 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 200;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    config: {
+                        model: string;
+                        effort: string;
+                        systemPrompt?: string | undefined;
+                    };
                 };
             };
         } | {
@@ -54,50 +108,16 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 201;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
                 };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 400;
-            input: {
-                param?: {} | undefined;
             } & {
-                json?: unknown;
-            } & {
-                param: {
-                    id: string;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 500;
-            input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
-                param: {
-                    id: string;
+                json: {
+                    config: {
+                        model: string;
+                        effort: string;
+                        systemPrompt?: string | undefined;
+                    };
                 };
             };
         };
@@ -109,12 +129,12 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "body";
             status: 202;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    text: string;
                 };
             };
         } | {
@@ -128,12 +148,12 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    text: string;
                 };
             };
         } | {
@@ -147,12 +167,12 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    text: string;
                 };
             };
         } | {
@@ -166,12 +186,12 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 404;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    text: string;
                 };
             };
         } | {
@@ -185,12 +205,12 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    text: string;
                 };
             };
         } | {
@@ -204,12 +224,12 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 503;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    text: string;
                 };
             };
         };
@@ -221,8 +241,6 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "body";
             status: 204;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -238,8 +256,6 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -255,8 +271,6 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 404;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -272,8 +286,6 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -287,8 +299,6 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "body";
             status: 204;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -304,8 +314,6 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -321,8 +329,6 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 404;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -338,8 +344,6 @@ export declare function createConversationsRoutes(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };

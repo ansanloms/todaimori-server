@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { hc } from "hono/client";
-import type { InferResponseType } from "hono/client";
+import type { InferRequestType, InferResponseType } from "hono/client";
 import { HTTPException } from "hono/http-exception";
 import { createApp } from "./app.ts";
 import type { AppType } from "./app.ts";
@@ -188,4 +188,72 @@ test("AppType から questions の応答の型が引ける", () => {
   // @ts-expect-error count は number。
   const wrong: string = probe.count;
   void [count, wrong];
+});
+
+test("AppType から approvals の回答の要求の型が引ける", () => {
+  type Request = InferRequestType<
+    (typeof client.approvals)[":id"]["answer"]["$post"]
+  >;
+  const probe: Request["json"] = { answer: "deny", comment: "c" };
+  const answer: "allow" | "allowAlways" | "deny" = probe.answer;
+  // @ts-expect-error 定義に無い answer は渡せない。
+  const wrong: Request["json"] = { answer: "unknown" };
+  void [answer, wrong];
+});
+
+test("AppType から要求の json と query は unknown にならず、body を省くと型エラーになる", () => {
+  type Request = InferRequestType<
+    (typeof client.approvals)[":id"]["answer"]["$post"]
+  >;
+  // json が unknown なら true になる。
+  const notUnknown: unknown extends Request["json"] ? false : true = true;
+  void notUnknown;
+  // 型だけを見るので、呼び出しは実行しない。
+  const call = () =>
+    // @ts-expect-error json が必須で、省くと渡せない。
+    client.approvals[":id"].answer.$post({ param: { id: "a" } });
+  void call;
+});
+
+test("AppType から一覧の query に limit と offset が出る", () => {
+  type Request = InferRequestType<typeof client.approvals.$get>;
+  const probe: Request = { query: { limit: "1", offset: "0" } };
+  const limit: string | string[] | undefined = probe.query?.limit;
+  // @ts-expect-error 定義に無い query は渡せない。
+  const wrong: Request = { query: { unknown: "1" } };
+  void [limit, wrong];
+});
+
+test("AppType から 204 と 4xx の応答の型が引ける", () => {
+  type Answer = (typeof client.approvals)[":id"]["answer"]["$post"];
+  type NoContent = InferResponseType<Answer, 204>;
+  type BadRequest = InferResponseType<Answer, 400>;
+  const noContent: NoContent = null;
+  const badRequest: BadRequest = {
+    type: "about:blank",
+    title: "Bad Request",
+    status: 400,
+  };
+  // @ts-expect-error 204 の応答に body は無い。
+  const wrongNoContent: NoContent = { status: 204 };
+  // @ts-expect-error status は number。
+  const wrongStatus: BadRequest = { ...badRequest, status: "400" };
+  void [noContent, wrongNoContent, wrongStatus];
+});
+
+test("AppType の一覧は引数なしで呼べ、json を取る operation は json が必須のまま", () => {
+  // 型だけを見るので、呼び出しは実行しない。
+  const call = () => [
+    client.schedulers.$get(),
+    client.approvals.$get(),
+    client.questions.$get(),
+    client.schedulers.$get({ query: { limit: "10" } }),
+  ];
+  void call;
+  type Put = InferRequestType<(typeof client.schedulers)[":id"]["$put"]>;
+  const notUnknown: unknown extends Put["json"] ? false : true = true;
+  const callPut = () =>
+    // @ts-expect-error json が必須で、省くと渡せない。
+    client.schedulers[":id"].$put({ param: { id: "a" } });
+  void [notUnknown, callPut];
 });
