@@ -115,102 +115,98 @@ const postConversationsIdStopResponses = {
 
 export function createConversationsRoutes(deps: {
   conversations: Conversations;
-}): Hono {
-  const app = new Hono();
-
-  app.put(
-    "/conversations/:id",
-    validateConversationId,
-    requireJson,
-    validateConversationBody,
-    describeRoute({
-      operationId: "putConversationsId",
-      summary: "会話の作成または設定の置き換え。",
-      tags: ["conversations"],
-      description: operationDescription("putConversationsId"),
-      requestBody: body(requestPutConversationsIdSchema, {
-        default: ex(RequestPutConversationsId_default),
-        systemPrompt: ex(RequestPutConversationsId_systemPrompt),
+}) {
+  return new Hono()
+    .put(
+      "/conversations/:id",
+      validateConversationId,
+      requireJson,
+      validateConversationBody,
+      describeRoute({
+        operationId: "putConversationsId",
+        summary: "会話の作成または設定の置き換え。",
+        tags: ["conversations"],
+        description: operationDescription("putConversationsId"),
+        requestBody: body(requestPutConversationsIdSchema, {
+          default: ex(RequestPutConversationsId_default),
+          systemPrompt: ex(RequestPutConversationsId_systemPrompt),
+        }),
+        responses: putConversationsIdResponses,
       }),
-      responses: putConversationsIdResponses,
-    }),
-    async (c): Promise<ResponsesOf<typeof putConversationsIdResponses>> => {
-      const { id } = c.req.valid("param");
-      const { config } = c.req.valid("json");
-      const { conversation, created } = await deps.conversations.put(
-        id,
-        config,
-      );
-      return created ? c.json(conversation, 201) : c.json(conversation, 200);
-    },
-  );
-
-  app.post(
-    "/conversations/:id/inputs",
-    validateConversationId,
-    requireJson,
-    validateInputBody,
-    describeRoute({
-      operationId: "postConversationsIdInputs",
-      summary: "入力の送信。",
-      tags: ["conversations"],
-      description: operationDescription("postConversationsIdInputs"),
-      requestBody: body(requestPostConversationsIdInputsSchema, {
-        default: ex(RequestPostConversationsIdInputs_default),
+      async (c): Promise<ResponsesOf<typeof putConversationsIdResponses>> => {
+        const { id } = c.req.valid("param");
+        const { config } = c.req.valid("json");
+        const { conversation, created } = await deps.conversations.put(
+          id,
+          config,
+        );
+        return created ? c.json(conversation, 201) : c.json(conversation, 200);
+      },
+    )
+    .post(
+      "/conversations/:id/inputs",
+      validateConversationId,
+      requireJson,
+      validateInputBody,
+      describeRoute({
+        operationId: "postConversationsIdInputs",
+        summary: "入力の送信。",
+        tags: ["conversations"],
+        description: operationDescription("postConversationsIdInputs"),
+        requestBody: body(requestPostConversationsIdInputsSchema, {
+          default: ex(RequestPostConversationsIdInputs_default),
+        }),
+        responses: postConversationsIdInputsResponses,
       }),
-      responses: postConversationsIdInputsResponses,
-    }),
-    async (
-      c,
-    ): Promise<ResponsesOf<typeof postConversationsIdInputsResponses>> => {
-      const { id } = c.req.valid("param");
-      const { text } = c.req.valid("json");
-      if (!(await deps.conversations.input(id, text))) {
-        return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
-      }
-      return c.body(null, 202);
-    },
-  );
-
-  app.delete(
-    "/conversations/:id",
-    validateConversationId,
-    describeRoute({
-      operationId: "deleteConversationsId",
-      summary: "会話の削除。",
-      tags: ["conversations"],
-      description: operationDescription("deleteConversationsId"),
-      responses: deleteConversationsIdResponses,
-    }),
-    async (c): Promise<ResponsesOf<typeof deleteConversationsIdResponses>> => {
-      const { id } = c.req.valid("param");
-      if (!(await deps.conversations.delete(id))) {
-        return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
-      }
-      return c.body(null, 204);
-    },
-  );
-
-  app.post(
-    "/conversations/:id/stop",
-    validateConversationId,
-    describeRoute({
-      operationId: "postConversationsIdStop",
-      summary: "実行の停止。",
-      tags: ["conversations"],
-      description: operationDescription("postConversationsIdStop"),
-      responses: postConversationsIdStopResponses,
-    }),
-    async (
-      c,
-    ): Promise<ResponsesOf<typeof postConversationsIdStopResponses>> => {
-      const { id } = c.req.valid("param");
-      if (!(await deps.conversations.stop(id))) {
-        return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
-      }
-      return c.body(null, 204);
-    },
-  );
-
-  return app;
+      async (
+        c,
+      ): Promise<ResponsesOf<typeof postConversationsIdInputsResponses>> => {
+        const { id } = c.req.valid("param");
+        const { text } = c.req.valid("json");
+        if (!(await deps.conversations.input(id, text))) {
+          return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
+        }
+        return c.body(null, 202);
+      },
+    )
+    .delete(
+      "/conversations/:id",
+      validateConversationId,
+      describeRoute({
+        operationId: "deleteConversationsId",
+        summary: "会話の削除。",
+        tags: ["conversations"],
+        description: operationDescription("deleteConversationsId"),
+        responses: deleteConversationsIdResponses,
+      }),
+      async (
+        c,
+      ): Promise<ResponsesOf<typeof deleteConversationsIdResponses>> => {
+        const { id } = c.req.valid("param");
+        if (!(await deps.conversations.delete(id))) {
+          return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
+        }
+        return c.body(null, 204);
+      },
+    )
+    .post(
+      "/conversations/:id/stop",
+      validateConversationId,
+      describeRoute({
+        operationId: "postConversationsIdStop",
+        summary: "実行の停止。",
+        tags: ["conversations"],
+        description: operationDescription("postConversationsIdStop"),
+        responses: postConversationsIdStopResponses,
+      }),
+      async (
+        c,
+      ): Promise<ResponsesOf<typeof postConversationsIdStopResponses>> => {
+        const { id } = c.req.valid("param");
+        if (!(await deps.conversations.stop(id))) {
+          return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
+        }
+        return c.body(null, 204);
+      },
+    );
 }

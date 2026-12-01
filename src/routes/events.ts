@@ -26,16 +26,14 @@ const KEEP_ALIVE_INTERVAL_MS = 15_000;
 export function createEventsRoutes(deps: {
   events: EventHub;
   conversations: Conversations;
-}): Hono {
-  const app = new Hono();
-
+}) {
   // Last-Event-ID は読まない。event・id・retry は使わず、data だけを流す。
   // 接続直後に、答えを待っていない実行中の会話の conversation.running と、待っている承認・質問の requested を流す。
   // scheduler.triggered は再現に含めない。
   // 再現と購読の間でイベントを取りこぼさないよう、先に購読して再現を書き終えるまで溜め、その後に溜めた分を流す。
   // Hono は HEAD を GET の handler で処理して body を捨てる。stream は cancel されず
   // onAbort も呼ばれないので、HEAD では購読も timer も作らず body 無しで返す。
-  app.get(
+  return new Hono().get(
     "/events",
     describeRoute({
       operationId: "getEvents",
@@ -117,6 +115,4 @@ export function createEventsRoutes(deps: {
       });
     },
   );
-
-  return app;
 }
