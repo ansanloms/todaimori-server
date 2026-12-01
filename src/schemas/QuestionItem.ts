@@ -12,6 +12,8 @@ export const questionItemSchema = v.pipe(
     ),
     options: v.pipe(
       v.array(questionOptionSchema),
+      v.minLength(2),
+      v.maxLength(4),
       v.description(
         "選択肢。自由入力は必ず受け付けるので、「その他」の選択肢は含めない。",
       ),

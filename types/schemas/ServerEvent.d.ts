@@ -823,7 +823,13 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
                 description: string;
             }, {
                 readonly ref: "QuestionOption";
-            }>]>, undefined>, v.DescriptionAction<{
+            }>]>, undefined>, v.MinLengthAction<{
+                label: string;
+                description: string;
+            }[], 2, undefined>, v.MaxLengthAction<{
+                label: string;
+                description: string;
+            }[], 4, undefined>, v.DescriptionAction<{
                 label: string;
                 description: string;
             }[], "選択肢。自由入力は必ず受け付けるので、「その他」の選択肢は含めない。">]>;
@@ -846,7 +852,23 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
             multiSelect: boolean;
         }, {
             readonly ref: "QuestionItem";
-        }>]>, undefined>, v.DescriptionAction<{
+        }>]>, undefined>, v.MinLengthAction<{
+            question: string;
+            header: string;
+            options: {
+                label: string;
+                description: string;
+            }[];
+            multiSelect: boolean;
+        }[], 1, undefined>, v.MaxLengthAction<{
+            question: string;
+            header: string;
+            options: {
+                label: string;
+                description: string;
+            }[];
+            multiSelect: boolean;
+        }[], 4, undefined>, v.DescriptionAction<{
             question: string;
             header: string;
             options: {
@@ -1011,7 +1033,13 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
                 description: string;
             }, {
                 readonly ref: "QuestionOption";
-            }>]>, undefined>, v.DescriptionAction<{
+            }>]>, undefined>, v.MinLengthAction<{
+                label: string;
+                description: string;
+            }[], 2, undefined>, v.MaxLengthAction<{
+                label: string;
+                description: string;
+            }[], 4, undefined>, v.DescriptionAction<{
                 label: string;
                 description: string;
             }[], "選択肢。自由入力は必ず受け付けるので、「その他」の選択肢は含めない。">]>;
@@ -1034,7 +1062,23 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
             multiSelect: boolean;
         }, {
             readonly ref: "QuestionItem";
-        }>]>, undefined>, v.DescriptionAction<{
+        }>]>, undefined>, v.MinLengthAction<{
+            question: string;
+            header: string;
+            options: {
+                label: string;
+                description: string;
+            }[];
+            multiSelect: boolean;
+        }[], 1, undefined>, v.MaxLengthAction<{
+            question: string;
+            header: string;
+            options: {
+                label: string;
+                description: string;
+            }[];
+            multiSelect: boolean;
+        }[], 4, undefined>, v.DescriptionAction<{
             question: string;
             header: string;
             options: {
@@ -1106,7 +1150,13 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
         text?: string | undefined;
     }, {
         readonly ref: "QuestionAnswer";
-    }>]>, undefined>, v.DescriptionAction<{
+    }>]>, undefined>, v.MinLengthAction<{
+        labels?: string[] | undefined;
+        text?: string | undefined;
+    }[], 1, undefined>, v.MaxLengthAction<{
+        labels?: string[] | undefined;
+        text?: string | undefined;
+    }[], 4, undefined>, v.DescriptionAction<{
         labels?: string[] | undefined;
         text?: string | undefined;
     }[], "確定した答え。`question` の `questions` と同じ順序・同じ個数である。">]>;
@@ -1227,7 +1277,13 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
                 description: string;
             }, {
                 readonly ref: "QuestionOption";
-            }>]>, undefined>, v.DescriptionAction<{
+            }>]>, undefined>, v.MinLengthAction<{
+                label: string;
+                description: string;
+            }[], 2, undefined>, v.MaxLengthAction<{
+                label: string;
+                description: string;
+            }[], 4, undefined>, v.DescriptionAction<{
                 label: string;
                 description: string;
             }[], "選択肢。自由入力は必ず受け付けるので、「その他」の選択肢は含めない。">]>;
@@ -1250,7 +1306,23 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
             multiSelect: boolean;
         }, {
             readonly ref: "QuestionItem";
-        }>]>, undefined>, v.DescriptionAction<{
+        }>]>, undefined>, v.MinLengthAction<{
+            question: string;
+            header: string;
+            options: {
+                label: string;
+                description: string;
+            }[];
+            multiSelect: boolean;
+        }[], 1, undefined>, v.MaxLengthAction<{
+            question: string;
+            header: string;
+            options: {
+                label: string;
+                description: string;
+            }[];
+            multiSelect: boolean;
+        }[], 4, undefined>, v.DescriptionAction<{
             question: string;
             header: string;
             options: {
@@ -1367,10 +1439,10 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
 }>]>, v.SchemaWithPipe<readonly [v.ObjectSchema<{
     readonly type: v.SchemaWithPipe<readonly [v.LiteralSchema<"scheduler.triggered", undefined>, v.DescriptionAction<"scheduler.triggered", "イベントの種別。">]>;
     readonly scheduler: v.SchemaWithPipe<readonly [v.ObjectSchema<{
-        readonly id: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.MinLengthAction<string, 1, undefined>, v.MaxLengthAction<string, 128, undefined>, v.RegexAction<string, undefined>, v.DescriptionAction<string, string>]>;
-        readonly input: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.MinLengthAction<string, 1, undefined>, v.RegexAction<string, undefined>, v.DescriptionAction<string, string>]>;
-        readonly schedule: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.MinLengthAction<string, 1, undefined>, v.DescriptionAction<string, string>]>;
-        readonly once: v.SchemaWithPipe<readonly [v.BooleanSchema<undefined>, v.DescriptionAction<boolean, "true なら、時刻が来た時点で定義を消す。受け取る client が居なくても消える。手で発火しても消えない。">]>;
+        id: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.MinLengthAction<string, 1, undefined>, v.MaxLengthAction<string, 128, undefined>, v.RegexAction<string, undefined>, v.DescriptionAction<string, string>]>;
+        input: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.MinLengthAction<string, 1, undefined>, v.RegexAction<string, undefined>, v.DescriptionAction<string, string>]>;
+        schedule: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.MinLengthAction<string, 1, undefined>, v.DescriptionAction<string, string>]>;
+        once: v.SchemaWithPipe<readonly [v.BooleanSchema<undefined>, v.DescriptionAction<boolean, "true なら、時刻が来た時点で定義を消す。受け取る client が居なくても消える。手で発火しても消えない。">]>;
     }, undefined>, v.DescriptionAction<{
         id: string;
         input: string;
@@ -1408,7 +1480,7 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
 }, {
     readonly ref: "ServerEventSchedulerTriggered";
 }>]>], undefined>, v.DescriptionAction<{
-    type: "conversation.updated";
+    type: "conversation.idle";
     conversation: {
         id: string;
         config: {
@@ -1418,28 +1490,22 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
         };
     };
 } | {
-    type: "approval.rejected";
-    approval: {
+    type: "failure";
+    conversation: {
         id: string;
-        conversation: {
-            id: string;
-            config: {
-                model: string;
-                effort: string;
-                systemPrompt?: string | undefined;
-            };
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
         };
-        toolName: string;
-        input: {
-            [x: string]: unknown;
-        };
-        description?: string | undefined;
-        rules?: string[] | undefined;
-        requestedAt: string;
-        expiresAt: string;
     };
-    reason: "cancelled" | "declined" | "expired";
-    comment?: string | undefined;
+    failure: {
+        type: string;
+        title: string;
+        status: number;
+        detail?: string | undefined;
+        instance?: string | undefined;
+    };
 } | {
     type: "conversation.running";
     conversation: {
@@ -1451,7 +1517,7 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
         };
     };
 } | {
-    type: "conversation.idle";
+    type: "conversation.updated";
     conversation: {
         id: string;
         config: {
@@ -1473,23 +1539,6 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
     message: {
         id: string;
         text: string;
-    };
-} | {
-    type: "failure";
-    conversation: {
-        id: string;
-        config: {
-            model: string;
-            effort: string;
-            systemPrompt?: string | undefined;
-        };
-    };
-    failure: {
-        type: string;
-        title: string;
-        status: number;
-        detail?: string | undefined;
-        instance?: string | undefined;
     };
 } | {
     type: "approval.requested";
@@ -1533,6 +1582,29 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
         requestedAt: string;
         expiresAt: string;
     };
+} | {
+    type: "approval.rejected";
+    approval: {
+        id: string;
+        conversation: {
+            id: string;
+            config: {
+                model: string;
+                effort: string;
+                systemPrompt?: string | undefined;
+            };
+        };
+        toolName: string;
+        input: {
+            [x: string]: unknown;
+        };
+        description?: string | undefined;
+        rules?: string[] | undefined;
+        requestedAt: string;
+        expiresAt: string;
+    };
+    reason: "cancelled" | "declined" | "expired";
+    comment?: string | undefined;
 } | {
     type: "question.requested";
     question: {
@@ -1621,7 +1693,7 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
     };
     trigger: "manual" | "schedule";
 }, string>, v.MetadataAction<{
-    type: "conversation.updated";
+    type: "conversation.idle";
     conversation: {
         id: string;
         config: {
@@ -1631,28 +1703,22 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
         };
     };
 } | {
-    type: "approval.rejected";
-    approval: {
+    type: "failure";
+    conversation: {
         id: string;
-        conversation: {
-            id: string;
-            config: {
-                model: string;
-                effort: string;
-                systemPrompt?: string | undefined;
-            };
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
         };
-        toolName: string;
-        input: {
-            [x: string]: unknown;
-        };
-        description?: string | undefined;
-        rules?: string[] | undefined;
-        requestedAt: string;
-        expiresAt: string;
     };
-    reason: "cancelled" | "declined" | "expired";
-    comment?: string | undefined;
+    failure: {
+        type: string;
+        title: string;
+        status: number;
+        detail?: string | undefined;
+        instance?: string | undefined;
+    };
 } | {
     type: "conversation.running";
     conversation: {
@@ -1664,7 +1730,7 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
         };
     };
 } | {
-    type: "conversation.idle";
+    type: "conversation.updated";
     conversation: {
         id: string;
         config: {
@@ -1686,23 +1752,6 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
     message: {
         id: string;
         text: string;
-    };
-} | {
-    type: "failure";
-    conversation: {
-        id: string;
-        config: {
-            model: string;
-            effort: string;
-            systemPrompt?: string | undefined;
-        };
-    };
-    failure: {
-        type: string;
-        title: string;
-        status: number;
-        detail?: string | undefined;
-        instance?: string | undefined;
     };
 } | {
     type: "approval.requested";
@@ -1746,6 +1795,29 @@ export declare const serverEventSchema: v.SchemaWithPipe<readonly [v.VariantSche
         requestedAt: string;
         expiresAt: string;
     };
+} | {
+    type: "approval.rejected";
+    approval: {
+        id: string;
+        conversation: {
+            id: string;
+            config: {
+                model: string;
+                effort: string;
+                systemPrompt?: string | undefined;
+            };
+        };
+        toolName: string;
+        input: {
+            [x: string]: unknown;
+        };
+        description?: string | undefined;
+        rules?: string[] | undefined;
+        requestedAt: string;
+        expiresAt: string;
+    };
+    reason: "cancelled" | "declined" | "expired";
+    comment?: string | undefined;
 } | {
     type: "question.requested";
     question: {

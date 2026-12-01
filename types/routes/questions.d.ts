@@ -14,10 +14,7 @@ export declare function createQuestionsRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                query?: {
-                    limit?: string | string[] | undefined;
-                    offset?: string | string[] | undefined;
-                } | undefined;
+                query?: { [K in keyof import("valibot").InferInput<typeof import("../parameters/Page.ts").pageSchema>]?: string | string[]; };
             };
         } | {
             output: {
@@ -30,10 +27,7 @@ export declare function createQuestionsRoutes(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                query?: {
-                    limit?: string | string[] | undefined;
-                    offset?: string | string[] | undefined;
-                } | undefined;
+                query?: { [K in keyof import("valibot").InferInput<typeof import("../parameters/Page.ts").pageSchema>]?: string | string[]; };
             };
         } | {
             output: {
@@ -66,10 +60,7 @@ export declare function createQuestionsRoutes(deps: {
             outputFormat: "json";
             status: 200;
             input: {
-                query?: {
-                    limit?: string | string[] | undefined;
-                    offset?: string | string[] | undefined;
-                } | undefined;
+                query?: { [K in keyof import("valibot").InferInput<typeof import("../parameters/Page.ts").pageSchema>]?: string | string[]; };
             };
         };
     };

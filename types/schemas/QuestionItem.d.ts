@@ -13,7 +13,13 @@ export declare const questionItemSchema: v.SchemaWithPipe<readonly [v.ObjectSche
         description: string;
     }, {
         readonly ref: "QuestionOption";
-    }>]>, undefined>, v.DescriptionAction<{
+    }>]>, undefined>, v.MinLengthAction<{
+        label: string;
+        description: string;
+    }[], 2, undefined>, v.MaxLengthAction<{
+        label: string;
+        description: string;
+    }[], 4, undefined>, v.DescriptionAction<{
         label: string;
         description: string;
     }[], "選択肢。自由入力は必ず受け付けるので、「その他」の選択肢は含めない。">]>;

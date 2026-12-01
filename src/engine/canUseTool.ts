@@ -3,6 +3,8 @@ import type {
   PermissionResult,
   PermissionUpdate,
 } from "@anthropic-ai/claude-agent-sdk";
+import * as v from "valibot";
+import { questionItemsSchema } from "../schemas/Question.ts";
 import type {
   ApprovalAnswer,
   Ask,
@@ -159,7 +161,14 @@ async function askQuestion(
   ask: Ask,
   input: Record<string, unknown>,
 ): Promise<PermissionResult> {
-  // 形は検査せず、そのまま流す。
+  // input.questions を定義 (questionItemsSchema) の全体に当てて検査する。個数のほか、空の question や label 等も弾く。合わなければ質問を作らずに deny を返す。通ったら input.questions をそのまま流す。
+  const result = v.safeParse(questionItemsSchema, input.questions);
+  if (!result.success) {
+    return {
+      behavior: "deny",
+      message: `AskUserQuestion の入力が定義に合わない。\n${v.summarize(result.issues)}`,
+    };
+  }
   const request: QuestionRequest = {
     questions: input.questions as QuestionItem[],
   };
