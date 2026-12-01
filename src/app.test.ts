@@ -147,6 +147,33 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
   await assertProblem(res, 503, "Service Unavailable");
 });
 
+test("GET /schedulers は store が 500 の HTTPException を投げると原因を記録して返す", async () => {
+  const thrown = new HTTPException(500);
+  const schedulers: Collection<Scheduler> = {
+    get: async () => undefined,
+    list: async () => {
+      throw thrown;
+    },
+    put: async () => ({ created: true }),
+    delete: async () => false,
+  };
+  const logger = recordingLogger();
+  const app = createApp({
+    schedulers,
+    events: createEventHub({ logger }),
+    scheduling: { set: () => {}, remove: () => {} },
+    conversations: unusedConversations,
+    streams: createEventStreams({ logger }),
+    logger,
+  });
+
+  const res = await app.request("/schedulers");
+
+  assert.equal(logger.errors().length, 1);
+  assert.equal(logger.errors()[0]?.context["http.response.status_code"], 500);
+  await assertProblem(res, 500, "Internal Server Error");
+});
+
 // AppType から引いた応答の型が空 (any・unknown・never) に戻ると、
 // 誤った型への代入に付けた @ts-expect-error が未使用になり、型検査が落ちる。
 const client = hc<AppType>("http://localhost");

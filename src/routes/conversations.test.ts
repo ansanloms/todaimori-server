@@ -144,7 +144,7 @@ test("POST /conversations/{id}/inputs は検査の順序を守り、会話が無
     "Bad Request",
     INVALID_ID,
   );
-  for (const body of [{}, { text: "" }, { text: " \n" }, { text: 1 }]) {
+  for (const body of [null, {}, { text: "" }, { text: " \n" }, { text: 1 }]) {
     await assertProblem(
       await postInput(app, "chat:1", body),
       400,
