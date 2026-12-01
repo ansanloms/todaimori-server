@@ -141,6 +141,51 @@ describe("createShutdown", () => {
     assert.deepEqual(exits, [0]);
   });
 
+  it("closeAllConnections を持たない server で、server.close が上限内に終わらなければ、closed を待たずに 0 で終わる", async () => {
+    const exits: number[] = [];
+    const connectionsCloseTimeoutMs = 30;
+    const shutdown = createShutdown({
+      // callback を呼ばない。close が終わらない。
+      server: { close() {} },
+      scheduling: { stop() {} },
+      conversations: { close: async () => {}, stopAll: async () => {} },
+      streams: { closeAll: async () => {} },
+      exit: (code) => void exits.push(code),
+      on() {},
+      logError() {},
+      connectionsCloseTimeoutMs,
+    });
+    const started = Date.now();
+    await shutdown();
+    assert.ok(Date.now() - started >= connectionsCloseTimeoutMs - 5);
+    assert.deepEqual(exits, [0]);
+  });
+
+  it("closeAllConnections を持たない server でも、server.close が上限内に終われば、上限の timer が発火する前に 0 で終わる", async (t) => {
+    // timer を進めない。上限まで待つ形なら exit に届かない。
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const exits: number[] = [];
+    const closed = Promise.withResolvers<void>();
+    const shutdown = createShutdown({
+      server: {
+        close: (callback) => void closed.promise.then(() => callback?.()),
+      },
+      scheduling: { stop() {} },
+      conversations: { close: async () => {}, stopAll: async () => {} },
+      streams: { closeAll: async () => {} },
+      exit: (code) => void exits.push(code),
+      on() {},
+      logError() {},
+      connectionsCloseTimeoutMs: 60_000,
+    });
+    const done = shutdown();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(exits, []);
+    closed.resolve();
+    await done;
+    assert.deepEqual(exits, [0]);
+  });
+
   it("signal の受け口から shutdown が動く", async () => {
     const { calls, exits, listeners } = setup();
     listeners.get("SIGTERM")!();

@@ -21,7 +21,9 @@ export const DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS = 5_000;
 
 // 1 回目の signal で graceful に止まる。実行が終わるのを待ち (上限なし)、そのイベントを流して接続を閉じる。
 // 流し切りは接続ごとに上限 (streams.ts の DEFAULT_CLOSE_TIMEOUT_MS) があり、超えた接続は未送信を捨てて打ち切る。
-// その後、server.close の完了を上限 (DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS) まで待つ。超えたら残りの接続を閉じる。
+// その後、server.close の完了を上限 (DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS) まで待つ。
+// 超えたら、残りの接続を閉じる口 (closeAllConnections) が在れば、残りの接続を閉じて server.close の完了を待ってから終わる。
+// 口を持たない server は、残りの接続を閉じずに、server.close の完了を待たず終わる。
 // graceful の間にもう 1 回受けたら、実行を中断し、流し切りを待たずにすぐ止まる。
 // 3 回目以降は、実行の中断の待ちが終わっていなくても、何も待たずに 1 で終わる。
 // graceful になるのは、server の process だけに signal が届く止め方 (`kill <PID>` 等) に限る。
@@ -33,14 +35,16 @@ export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
     deps.connectionsCloseTimeoutMs ?? DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS;
   let signals = 0;
 
-  // HTTP/1 の server だけが持つ。
-  function closeAllConnections(): void {
+  // HTTP/1 の server だけが持つ。閉じる口が在って呼んだら true、無ければ何もせず false。
+  function closeAllConnections(): boolean {
     if (
       "closeAllConnections" in server &&
       typeof server.closeAllConnections === "function"
     ) {
       server.closeAllConnections();
+      return true;
     }
+    return false;
   }
 
   function exitNow(): void {
@@ -70,6 +74,7 @@ export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
         // 上限内に終われば、読んでいる client と処理中の要求は最後まで終われるので、何も切らない。
         // 超えたら、残りの接続を閉じて終わらせる。その接続の未送信と処理中の要求は失われる。
         // 例えば、読まない client の未送信が少ないと stream の close は終わるが、node の応答は drain を待ち続け、socket が残る。
+        // 閉じる口を持たない server では、上限までは待つが、上限が来ても何も閉じられず closed がいつ終わるか分からないので、待たずに残りの接続を閉じないまま終わる。
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timedOut = new Promise<"timeout">((resolve) => {
           timer = setTimeout(
@@ -79,8 +84,12 @@ export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
           timer.unref();
         });
         try {
-          if ((await Promise.race([closed, timedOut])) === "timeout") {
-            closeAllConnections();
+          if (
+            (await Promise.race([closed, timedOut])) === "timeout" &&
+            !closeAllConnections()
+          ) {
+            exit(0);
+            return;
           }
         } finally {
           clearTimeout(timer);
