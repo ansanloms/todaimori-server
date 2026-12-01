@@ -52,9 +52,9 @@ const scheduling = createScheduling({ schedulers, events });
 await scheduling.start();
 const app = createApp({ schedulers, events, scheduling, conversations });
 
-// API に認証を定義しないため、既定は loopback だけで待ち受ける (HOST が空文字でも既定に落とす)。
+// API に認証を定義しないため、既定は loopback だけで待ち受ける (HOST・PORT が空文字でも既定に落とす)。
 serve({
   fetch: app.fetch,
-  port: Number(process.env.PORT ?? 3000),
+  port: Number(process.env.PORT || 3000),
   hostname: process.env.HOST || "127.0.0.1",
 });
