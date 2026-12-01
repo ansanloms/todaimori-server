@@ -19,7 +19,10 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                query?: {} | undefined;
+                query?: {
+                    limit?: string | string[] | undefined;
+                    offset?: string | string[] | undefined;
+                } | undefined;
             };
         } | {
             output: {
@@ -32,7 +35,10 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                query?: {} | undefined;
+                query?: {
+                    limit?: string | string[] | undefined;
+                    offset?: string | string[] | undefined;
+                } | undefined;
             };
         } | {
             output: {
@@ -49,7 +55,10 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 200;
             input: {
-                query?: {} | undefined;
+                query?: {
+                    limit?: string | string[] | undefined;
+                    offset?: string | string[] | undefined;
+                } | undefined;
             };
         };
     };
@@ -66,8 +75,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -83,8 +90,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 404;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -100,8 +105,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -116,8 +119,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 200;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -137,12 +138,14 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
                 };
             };
         } | {
@@ -156,12 +159,14 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
                 };
             };
         } | {
@@ -175,12 +180,14 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
                 };
             };
         } | {
@@ -193,12 +200,14 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 200;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
                 };
             };
         } | {
@@ -211,12 +220,14 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 201;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
                 };
             };
         };
@@ -228,8 +239,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "body";
             status: 204;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -245,8 +254,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -262,8 +269,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 404;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -279,8 +284,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -294,8 +297,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "body";
             status: 204;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -311,8 +312,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -328,8 +327,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 404;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };
@@ -345,8 +342,6 @@ export declare function createSchedulersRoutes(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                param?: {} | undefined;
-            } & {
                 param: {
                     id: string;
                 };

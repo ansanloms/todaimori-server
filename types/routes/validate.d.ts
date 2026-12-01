@@ -1,42 +1,44 @@
+import type { Env, MiddlewareHandler } from "hono";
+import type { ParsedFormValue } from "hono/types";
+import type { InferInput } from "hono/validator";
 import * as v from "valibot";
-export declare function validateId(schema: v.GenericSchema<unknown, {
+export declare function validateId<S extends v.GenericSchema<unknown, {
     id: string;
-}>): import("hono").MiddlewareHandler<import("hono").Env, string, {
-    in: {
-        param?: {} | undefined;
+}>>(schema: S): MiddlewareHandler<Env, string, {
+    in: (undefined extends import("@standard-schema/spec").StandardSchemaV1.InferInput<S> ? true : false) extends true ? {
+        param?: ([import("@standard-schema/spec").StandardSchemaV1.InferInput<S>] extends [Record<string, string>] ? import("@standard-schema/spec").StandardSchemaV1.InferInput<S> : InferInput<import("@standard-schema/spec").StandardSchemaV1.InferInput<S>, "param", ParsedFormValue>) | undefined;
+    } : {
+        param: [import("@standard-schema/spec").StandardSchemaV1.InferInput<S>] extends [Record<string, string>] ? import("@standard-schema/spec").StandardSchemaV1.InferInput<S> : InferInput<import("@standard-schema/spec").StandardSchemaV1.InferInput<S>, "param", ParsedFormValue>;
     };
     out: {
-        param: {
-            id: string;
-        };
+        param: import("@standard-schema/spec").StandardSchemaV1.InferOutput<S>;
     };
 }>;
-export declare function validatePage(schema: v.GenericSchema<unknown, {
+export declare function validatePage<S extends v.GenericSchema<unknown, {
     limit: number;
     offset: number;
-}>): import("hono").MiddlewareHandler<import("hono").Env, string, {
+}>>(schema: S): MiddlewareHandler<Env, string, {
     in: {
-        query?: {} | undefined;
+        query?: InferInput<v.InferInput<S>, "query", ParsedFormValue>;
     };
     out: {
-        query: {
-            limit: number;
-            offset: number;
-        };
+        query: v.InferOutput<S>;
     };
 }>;
-export declare const requireJson: import("hono").MiddlewareHandler<any, string, {}, Response | (Response & import("hono").TypedResponse<{
+export declare const requireJson: MiddlewareHandler<any, string, {}, Response | (Response & import("hono").TypedResponse<{
     type: string;
     title: string;
     status: number;
     detail?: string | undefined;
     instance?: string | undefined;
 }, 400, "json">)>;
-export declare function validateBody<Output>(schema: v.GenericSchema<unknown, Output>, detail: string | ((input: unknown) => string | undefined), check?: (body: Output) => string | undefined): import("hono").MiddlewareHandler<import("hono").Env, string, {
-    in: {
-        json?: unknown;
+export declare function validateBody<S extends v.GenericSchema>(schema: S, detail: string | ((input: unknown) => string | undefined), check?: (body: v.InferOutput<S>) => string | undefined): MiddlewareHandler<Env, string, {
+    in: (undefined extends import("@standard-schema/spec").StandardSchemaV1.InferInput<S> ? true : false) extends true ? {
+        json?: ([import("@standard-schema/spec").StandardSchemaV1.InferInput<S>] extends [any] ? import("@standard-schema/spec").StandardSchemaV1.InferInput<S> : InferInput<import("@standard-schema/spec").StandardSchemaV1.InferInput<S>, "json", ParsedFormValue>) | undefined;
+    } : {
+        json: [import("@standard-schema/spec").StandardSchemaV1.InferInput<S>] extends [any] ? import("@standard-schema/spec").StandardSchemaV1.InferInput<S> : InferInput<import("@standard-schema/spec").StandardSchemaV1.InferInput<S>, "json", ParsedFormValue>;
     };
     out: {
-        json: Output;
+        json: import("@standard-schema/spec").StandardSchemaV1.InferOutput<S>;
     };
 }>;

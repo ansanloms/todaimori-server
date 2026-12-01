@@ -14,7 +14,10 @@ export declare function createQuestionsRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                query?: {} | undefined;
+                query?: {
+                    limit?: string | string[] | undefined;
+                    offset?: string | string[] | undefined;
+                } | undefined;
             };
         } | {
             output: {
@@ -27,7 +30,10 @@ export declare function createQuestionsRoutes(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                query?: {} | undefined;
+                query?: {
+                    limit?: string | string[] | undefined;
+                    offset?: string | string[] | undefined;
+                } | undefined;
             };
         } | {
             output: {
@@ -60,7 +66,10 @@ export declare function createQuestionsRoutes(deps: {
             outputFormat: "json";
             status: 200;
             input: {
-                query?: {} | undefined;
+                query?: {
+                    limit?: string | string[] | undefined;
+                    offset?: string | string[] | undefined;
+                } | undefined;
             };
         };
     };
@@ -71,13 +80,22 @@ export declare function createQuestionsRoutes(deps: {
             outputFormat: "body";
             status: 204;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
                 };
+            } & {
+                json: {
+                    answer: "decline" | "reply";
+                } & ({
+                    answer: "reply";
+                    answers: {
+                        labels?: string[] | undefined;
+                        text?: string | undefined;
+                    }[];
+                } | {
+                    answer: "decline";
+                    comment?: string | undefined;
+                });
             };
         } | {
             output: {
@@ -90,13 +108,22 @@ export declare function createQuestionsRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
                 };
+            } & {
+                json: {
+                    answer: "decline" | "reply";
+                } & ({
+                    answer: "reply";
+                    answers: {
+                        labels?: string[] | undefined;
+                        text?: string | undefined;
+                    }[];
+                } | {
+                    answer: "decline";
+                    comment?: string | undefined;
+                });
             };
         } | {
             output: {
@@ -109,13 +136,22 @@ export declare function createQuestionsRoutes(deps: {
             outputFormat: "json";
             status: 400;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
                 };
+            } & {
+                json: {
+                    answer: "decline" | "reply";
+                } & ({
+                    answer: "reply";
+                    answers: {
+                        labels?: string[] | undefined;
+                        text?: string | undefined;
+                    }[];
+                } | {
+                    answer: "decline";
+                    comment?: string | undefined;
+                });
             };
         } | {
             output: {
@@ -128,13 +164,22 @@ export declare function createQuestionsRoutes(deps: {
             outputFormat: "json";
             status: 404;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
                 };
+            } & {
+                json: {
+                    answer: "decline" | "reply";
+                } & ({
+                    answer: "reply";
+                    answers: {
+                        labels?: string[] | undefined;
+                        text?: string | undefined;
+                    }[];
+                } | {
+                    answer: "decline";
+                    comment?: string | undefined;
+                });
             };
         } | {
             output: {
@@ -147,13 +192,22 @@ export declare function createQuestionsRoutes(deps: {
             outputFormat: "json";
             status: 500;
             input: {
-                param?: {} | undefined;
-            } & {
-                json?: unknown;
-            } & {
                 param: {
                     id: string;
                 };
+            } & {
+                json: {
+                    answer: "decline" | "reply";
+                } & ({
+                    answer: "reply";
+                    answers: {
+                        labels?: string[] | undefined;
+                        text?: string | undefined;
+                    }[];
+                } | {
+                    answer: "decline";
+                    comment?: string | undefined;
+                });
             };
         };
     };
