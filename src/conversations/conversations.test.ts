@@ -23,6 +23,7 @@ const config: ConversationConfig = { model: "haiku", effort: "low" };
 
 type Call = {
   text: string;
+  files?: readonly { mediaType: string; data: string }[];
   config: ConversationConfig;
   sessionId?: string;
   signal: AbortSignal;
@@ -211,6 +212,27 @@ test("input は running、message.created、idle の順にイベントを流す"
   assert.deepEqual(created.conversation, conversation);
   assert.equal(created.message.text, "echo: こんにちは");
   assert.ok(created.message.id.length > 0);
+});
+
+test("input の files は engine に渡り、待たせた入力でも入力ごとに保たれる", async () => {
+  const { conversations, events, calls } = setup();
+  await conversations.put("chat:1", config);
+  const png = [{ mediaType: "image/png", data: "AAAA" }];
+  const pdf = [{ mediaType: "application/pdf", data: "BBBB" }];
+
+  await conversations.input("chat:1", "1", png);
+  await conversations.input("chat:1", "2");
+  await conversations.input("chat:1", "3", pdf);
+  await until(() => idles(events) === 3);
+
+  assert.deepEqual(
+    calls.map((call) => [call.text, call.files]),
+    [
+      ["1", png],
+      ["2", []],
+      ["3", pdf],
+    ],
+  );
 });
 
 test("text は 1 件ごとに message.created になり、id が異なる", async () => {

@@ -364,6 +364,77 @@ test("run: 実行中に abort されると messages.close() が呼ばれ、event
   ]);
 });
 
+test("run: files が無ければ query の prompt は string で、あれば user message 1 件の AsyncIterable になる", async (t) => {
+  t.after(() => fakeSdk.query.mock.resetCalls());
+  const controller = new AbortController();
+  const closed = () => {
+    const messages = fakeQuery();
+    messages.close();
+    return messages;
+  };
+  fakeSdk.query.mock.mockImplementationOnce(closed);
+  await drain(createClaudeEngine(deps).run(runInput(controller.signal)));
+  const plain = fakeSdk.query.mock.calls[0]!.arguments[0] as {
+    prompt: unknown;
+  };
+  assert.equal(plain.prompt, "こんにちは");
+
+  fakeSdk.query.mock.mockImplementationOnce(closed);
+  await drain(
+    createClaudeEngine(deps).run({
+      ...runInput(controller.signal),
+      files: [],
+    }),
+  );
+  const empty = fakeSdk.query.mock.calls[1]!.arguments[0] as {
+    prompt: unknown;
+  };
+  assert.equal(empty.prompt, "こんにちは");
+
+  fakeSdk.query.mock.mockImplementationOnce(closed);
+  await drain(
+    createClaudeEngine(deps).run({
+      ...runInput(controller.signal),
+      files: [
+        { mediaType: "application/pdf", data: "PPPP" },
+        { mediaType: "image/png", data: "IIII" },
+      ],
+    }),
+  );
+  const { prompt } = fakeSdk.query.mock.calls[2]!.arguments[0] as {
+    prompt: AsyncIterable<unknown>;
+  };
+  assert.notEqual(typeof prompt, "string");
+  const sent: unknown[] = [];
+  for await (const message of prompt) {
+    sent.push(message);
+  }
+  assert.deepEqual(sent, [
+    {
+      type: "user",
+      message: {
+        role: "user",
+        content: [
+          {
+            type: "document",
+            source: {
+              type: "base64",
+              media_type: "application/pdf",
+              data: "PPPP",
+            },
+          },
+          {
+            type: "image",
+            source: { type: "base64", media_type: "image/png", data: "IIII" },
+          },
+          { type: "text", text: "こんにちは" },
+        ],
+      },
+      parent_tool_use_id: null,
+    },
+  ]);
+});
+
 test("run: 開始前に abort 済みなら、listener を足さずにすぐ messages.close() を呼ぶ", async (t) => {
   t.after(() => fakeSdk.query.mock.resetCalls());
   const messages = fakeQuery();

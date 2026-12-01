@@ -14,7 +14,17 @@ import {
 const INVALID_CONFIG = "config に受け付けられない値または項目がある。";
 const INVALID_INPUT_TEXT =
   "text は 1 文字以上の空白以外の文字を含む文字列で指定する。";
+const INVALID_INPUT_FILES =
+  "files は mediaType と data を文字列で持つ要素の配列で指定する。どちらも 1 文字以上にする。";
 const CONVERSATION_NOT_FOUND = "指定した会話が存在しない。";
+
+// 条件が満ちるまで、イベントループを回して待つ。
+async function until(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 1000 && !condition(); i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.ok(condition(), "条件が満ちなかった。");
+}
 
 test("PUT /conversations/{id} は作成で 201、置き換えで 200 を返す", async () => {
   const { app } = setup();
@@ -149,6 +159,70 @@ test("POST /conversations/{id}/inputs は検査の順序を守り、会話が無
     body: JSON.stringify({ text: "こんにちは" }),
   });
   await assertProblem(res, 400, "Bad Request");
+});
+
+test("POST /conversations/{id}/inputs は files 付きで 202 を返し、engine に files が届く", async () => {
+  const { app, runs } = setup();
+  await putConversation(app, "chat:1", { config });
+  const files = [
+    { mediaType: "image/png", data: "AAAA" },
+    { mediaType: "application/pdf", data: "BBBB" },
+  ];
+
+  const res = await postInput(app, "chat:1", { text: "これは何か", files });
+
+  assert.equal(res.status, 202);
+  await until(() => runs.length === 1);
+  assert.equal(runs[0]!.text, "これは何か");
+  assert.deepEqual(runs[0]!.files, files);
+});
+
+test("POST /conversations/{id}/inputs は files の形が不正なら 400 と files の detail を返す", async () => {
+  const { app } = setup();
+
+  for (const files of [
+    "x",
+    [{}],
+    [{ mediaType: "image/png" }],
+    [{ mediaType: "", data: "AAAA" }],
+    [{ mediaType: "image/png", data: 1 }],
+    [{ mediaType: "image/png", data: "AAAA", extra: 1 }],
+  ]) {
+    await assertProblem(
+      await postInput(app, "chat:1", { text: "こんにちは", files }),
+      400,
+      "Bad Request",
+      INVALID_INPUT_FILES,
+    );
+  }
+  // text と files が有効で、未知の key だけが不正な body には detail を付けない。
+  for (const body of [
+    { text: "こんにちは", extra: 1 },
+    {
+      text: "こんにちは",
+      files: [{ mediaType: "image/png", data: "AAAA" }],
+      extra: 1,
+    },
+  ]) {
+    await assertProblem(
+      await postInput(app, "chat:1", body),
+      400,
+      "Bad Request",
+    );
+  }
+});
+
+test("POST /conversations/{id}/inputs は上限を超える body に 413 の problem+json を返す", async () => {
+  const { app, runs } = setup();
+  await putConversation(app, "chat:1", { config });
+
+  const res = await postInput(app, "chat:1", {
+    text: "こんにちは",
+    files: [{ mediaType: "image/png", data: "A".repeat(32 * 1024 * 1024) }],
+  });
+
+  await assertProblem(res, 413, "Payload Too Large");
+  assert.deepEqual(runs, []);
 });
 
 test("入力を送ると running、message.created、idle の順に流れる", async () => {

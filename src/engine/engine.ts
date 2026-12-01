@@ -3,6 +3,7 @@ import type {
   EffortLevel,
   Options,
   SDKMessage,
+  SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
 import type { QuestionAnswer } from "../schemas/QuestionAnswer.ts";
@@ -42,8 +43,10 @@ export type Ask = {
 export interface Engine {
   // signal が abort されたら実行を中断する。中断は例外にせず、event の列が正常に終わる。
   // 承認と質問は ask で問い合わせる。中断した実行の問い合わせの答えは使われない。
+  // files は入力に添えた画像と PDF。mediaType が application/pdf なら PDF、それ以外は画像として渡す。
   run(input: {
     text: string;
+    files?: readonly { mediaType: string; data: string }[];
     config: ConversationConfig;
     sessionId?: string;
     signal: AbortSignal;
@@ -140,6 +143,34 @@ export function buildQueryOptions(
   };
 }
 
+// files があるときの prompt。file の block を先に、本文を最後に並べた user message 1 件を流して終わる。
+// mediaType は検査せず、受けた文字列をそのまま渡す (対応外の扱いは server では定めない。AI が読めなかった旨を応答で伝えることがある)。
+async function* userMessageOf(
+  text: string,
+  files: readonly { mediaType: string; data: string }[],
+): AsyncGenerator<SDKUserMessage> {
+  const blocks = files.map(({ mediaType, data }) =>
+    mediaType === "application/pdf"
+      ? ({
+          type: "document",
+          source: { type: "base64", media_type: "application/pdf", data },
+        } as const)
+      : ({
+          type: "image",
+          source: {
+            type: "base64",
+            media_type: mediaType as "image/png",
+            data,
+          },
+        } as const),
+  );
+  yield {
+    type: "user",
+    message: { role: "user", content: [...blocks, { type: "text", text }] },
+    parent_tool_use_id: null,
+  };
+}
+
 // SDK を呼ぶ Engine。入力 1 件ごとに query を 1 回呼び、文脈は resume で引き継ぐ。
 export function createClaudeEngine(deps: {
   cwd: string;
@@ -149,9 +180,9 @@ export function createClaudeEngine(deps: {
   // 実行が書いた session の置き場と同じ場所を指すように、process の env にも設定する。
   process.env.CLAUDE_CONFIG_DIR = deps.configDir;
   return {
-    async *run({ text, config, sessionId, signal, ask }) {
+    async *run({ text, files = [], config, sessionId, signal, ask }) {
       const messages = query({
-        prompt: text,
+        prompt: files.length === 0 ? text : userMessageOf(text, files),
         options: {
           ...buildQueryOptions(deps, { config, sessionId }),
           canUseTool: createCanUseTool(ask),

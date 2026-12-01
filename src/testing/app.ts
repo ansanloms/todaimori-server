@@ -61,8 +61,11 @@ export function setup(
   const script: {
     run?: (input: Parameters<Engine["run"]>[0]) => AsyncIterable<EngineEvent>;
   } = {};
+  // engine に届いた入力。test が text・files を読む。
+  const runs: Parameters<Engine["run"]>[0][] = [];
   const engine: Engine = {
     run(input) {
+      runs.push(input);
       return script.run === undefined ? echo(input) : script.run(input);
     },
     forget: async () => {},
@@ -107,6 +110,7 @@ export function setup(
     schedulers,
     gate,
     script,
+    runs,
     conversations,
     events,
     calls,

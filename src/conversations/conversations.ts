@@ -5,6 +5,7 @@ import type { Logger } from "../logging/logging.ts";
 import type { Approval } from "../schemas/Approval.ts";
 import type { Conversation } from "../schemas/Conversation.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
+import type { InputFile } from "../schemas/InputFile.ts";
 import type { Question } from "../schemas/Question.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import { conversationConfigEntries } from "../schemas/ConversationConfig.ts";
@@ -46,7 +47,11 @@ export interface Conversations {
   ): Promise<{ conversation: Conversation; created: boolean }>;
   // 会話が無ければ "notFound"。会話が在って close の後なら "closing" を返し、積まず実行も始めない。
   // それ以外は待ち行列に積んで "accepted" を返し、実行の完了は待たない。
-  input(id: string, text: string): Promise<"accepted" | "notFound" | "closing">;
+  input(
+    id: string,
+    text: string,
+    files?: InputFile[],
+  ): Promise<"accepted" | "notFound" | "closing">;
   // 会話が無ければ false。実行中なら待たせた入力を捨てて中断し、idle を流し終えてから true を返す。
   // 実行中でなければ何も流さずに true を返す。文脈は残す。
   stop(id: string): Promise<boolean>;
@@ -148,7 +153,7 @@ export function createConversations(deps: {
   async function execute(
     id: string,
     run: Run,
-    text: string,
+    input: { text: string; files: InputFile[] },
     signal: AbortSignal,
   ): Promise<void> {
     try {
@@ -161,7 +166,7 @@ export function createConversations(deps: {
       if (!signal.aborted) {
         const { config, sessionId } = requireRecord(id, record);
         for await (const event of deps.engine.run({
-          text,
+          ...input,
           config,
           sessionId,
           signal,
@@ -225,12 +230,12 @@ export function createConversations(deps: {
   // 待ち行列の先頭から 1 件ずつ実行する。実行の終わりごとに idle が流れる。
   async function drain(id: string, run: Run): Promise<void> {
     try {
-      for (let text = run.queue.shift(); text !== undefined;) {
+      for (let input = run.queue.shift(); input !== undefined;) {
         // 取り出しと同時に controller と current を置く。stop・delete はこの間に割り込めない。
         run.abort = new AbortController();
-        run.current = execute(id, run, text, run.abort.signal);
+        run.current = execute(id, run, input, run.abort.signal);
         await run.current;
-        text = run.queue.shift();
+        input = run.queue.shift();
       }
     } finally {
       // 削除して作り直された会話の状態を消さない。
@@ -275,7 +280,7 @@ export function createConversations(deps: {
       deps.events.publish({ type: "conversation.updated", conversation });
       return { conversation, created: false };
     },
-    async input(id, text) {
+    async input(id, text, files = []) {
       if ((await deps.store.get(id)) === undefined) {
         return "notFound";
       }
@@ -285,11 +290,11 @@ export function createConversations(deps: {
       }
       const run = runs.get(id);
       if (run !== undefined) {
-        run.queue.push(text);
+        run.queue.push({ text, files });
         return "accepted";
       }
       const started: Run = {
-        queue: [text],
+        queue: [{ text, files }],
         pending: new Set(),
         abort: new AbortController(),
         deleted: false,

@@ -33,6 +33,13 @@ export const ResponseFailure_conversationInvalidConfig = {
   status: 400,
   detail: "config に受け付けられない値または項目がある。",
 } satisfies v.InferOutput<typeof responseFailureSchema>;
+export const ResponseFailure_conversationInvalidInputFiles = {
+  type: "about:blank",
+  title: "Bad Request",
+  status: 400,
+  detail:
+    "files は mediaType と data を文字列で持つ要素の配列で指定する。どちらも 1 文字以上にする。",
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 export const ResponseFailure_conversationInvalidInputText = {
   type: "about:blank",
   title: "Bad Request",
@@ -67,6 +74,11 @@ export const ResponseFailure_invalidQuery = {
   title: "Bad Request",
   status: 400,
   detail: "limit と offset は 0 以上の整数で指定する。",
+} satisfies v.InferOutput<typeof responseFailureSchema>;
+export const ResponseFailure_payloadTooLarge = {
+  type: "about:blank",
+  title: "Payload Too Large",
+  status: 413,
 } satisfies v.InferOutput<typeof responseFailureSchema>;
 export const ResponseFailure_questionAnswersCountMismatch = {
   type: "about:blank",
