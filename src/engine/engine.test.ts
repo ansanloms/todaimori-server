@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { registerHooks } from "node:module";
+import { mock, test } from "node:test";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { buildQueryOptions, toEngineEvents } from "./engine.ts";
 import type { EngineEvent } from "./engine.ts";
@@ -271,4 +272,170 @@ test("buildQueryOptions: cwd・model・effort・権限・env を渡し、canUseT
   )!;
   assert.equal(options.env?.[key], value);
   assert.equal("canUseTool" in options, false);
+});
+
+// SDK を差し替えた createClaudeEngine。
+// mock.module は実験の flag が要るので、解決の hook で SDK を偽物に向けて、query 付きの別 instance として読む。
+const SDK = "@anthropic-ai/claude-agent-sdk";
+// 偽物の export は、engine.ts が SDK から値として import するもの (query・deleteSession) に合わせる。
+// engine.ts が別の値を import すると、この偽物に無い export として読み込みで落ちる。
+const fakeSdk = {
+  query: mock.fn((_args: unknown): unknown => {
+    throw new Error("query が設定されていない");
+  }),
+  deleteSession: mock.fn(async (_sessionId: string, _options: unknown) => {}),
+};
+(globalThis as Record<string, unknown>).__fakeSdk = fakeSdk;
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return specifier === SDK
+      ? { url: "fake-sdk:claude-agent-sdk", shortCircuit: true }
+      : nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    return url === "fake-sdk:claude-agent-sdk"
+      ? {
+          format: "module",
+          shortCircuit: true,
+          source:
+            "export const query = (...a) => globalThis.__fakeSdk.query(...a);" +
+            "export const deleteSession = (...a) => globalThis.__fakeSdk.deleteSession(...a);",
+        }
+      : nextLoad(url, context);
+  },
+});
+const { createClaudeEngine } = (await import(
+  new URL("./engine.ts?fake-sdk", import.meta.url).href
+)) as typeof import("./engine.ts");
+hooks.deregister();
+
+// close されるまで終わらない message の列を持つ、query の戻り値。
+function fakeQuery(...messages: SDKMessage[]) {
+  const closed = Promise.withResolvers<void>();
+  const close = mock.fn(() => closed.resolve());
+  return {
+    close,
+    async *[Symbol.asyncIterator]() {
+      yield* messages;
+      await closed.promise;
+    },
+  };
+}
+
+const ask = {
+  approval: async () => ({ answer: "allow" as const }),
+  question: async () => ({ answer: "decline" as const }),
+};
+const runInput = (signal: AbortSignal) => ({
+  text: "こんにちは",
+  config: baseConfig,
+  signal,
+  ask,
+});
+
+async function drain(events: AsyncIterable<EngineEvent>) {
+  const out: EngineEvent[] = [];
+  for await (const event of events) {
+    out.push(event);
+  }
+  return out;
+}
+
+test("run: 実行中に abort されると messages.close() が呼ばれ、event の列が正常に終わる", async (t) => {
+  t.after(() => fakeSdk.query.mock.resetCalls());
+  const messages = fakeQuery(assistant([text("途中")]));
+  fakeSdk.query.mock.mockImplementationOnce(() => messages);
+  const controller = new AbortController();
+  const engine = createClaudeEngine(deps);
+
+  const events: EngineEvent[] = [];
+  for await (const event of engine.run(runInput(controller.signal))) {
+    events.push(event);
+    if (event.type === "text") {
+      assert.equal(messages.close.mock.callCount(), 0);
+      controller.abort();
+    }
+  }
+
+  assert.equal(messages.close.mock.callCount(), 1);
+  assert.deepEqual(events, [
+    { type: "session", sessionId: "s1" },
+    { type: "text", text: "途中" },
+  ]);
+});
+
+test("run: 開始前に abort 済みなら、listener を足さずにすぐ messages.close() を呼ぶ", async (t) => {
+  t.after(() => fakeSdk.query.mock.resetCalls());
+  const messages = fakeQuery();
+  fakeSdk.query.mock.mockImplementationOnce(() => messages);
+  const controller = new AbortController();
+  controller.abort();
+  const add = mock.method(controller.signal, "addEventListener");
+
+  const events = await drain(
+    createClaudeEngine(deps).run(runInput(controller.signal)),
+  );
+
+  assert.deepEqual(events, []);
+  assert.equal(messages.close.mock.callCount(), 1);
+  assert.equal(add.mock.callCount(), 0);
+});
+
+test("run: 終わった後は abort の listener が外れ、abort しても messages.close() は呼ばれない", async (t) => {
+  t.after(() => fakeSdk.query.mock.resetCalls());
+  const messages = fakeQuery(result(success));
+  // 列が自分で終わるように、最初から close 済みにする。
+  messages.close();
+  messages.close.mock.resetCalls();
+  fakeSdk.query.mock.mockImplementationOnce(() => messages);
+  const controller = new AbortController();
+  const add = mock.method(controller.signal, "addEventListener");
+  const remove = mock.method(controller.signal, "removeEventListener");
+
+  await drain(createClaudeEngine(deps).run(runInput(controller.signal)));
+
+  assert.equal(add.mock.callCount(), 1);
+  assert.equal(remove.mock.callCount(), 1);
+  assert.equal(add.mock.calls[0]!.arguments[0], "abort");
+  assert.equal(
+    remove.mock.calls[0]!.arguments[1],
+    add.mock.calls[0]!.arguments[1],
+  );
+  controller.abort();
+  assert.equal(messages.close.mock.callCount(), 0);
+});
+
+test("run: 列が失敗して終わっても abort の listener が外れる", async (t) => {
+  t.after(() => fakeSdk.query.mock.resetCalls());
+  const messages = fakeQuery(
+    result({ subtype: "error_during_execution", errors: ["壊れた"] }),
+  );
+  messages.close();
+  fakeSdk.query.mock.mockImplementationOnce(() => messages);
+  const controller = new AbortController();
+  const remove = mock.method(controller.signal, "removeEventListener");
+
+  await assert.rejects(
+    drain(createClaudeEngine(deps).run(runInput(controller.signal))),
+    /error_during_execution/,
+  );
+
+  assert.equal(remove.mock.callCount(), 1);
+});
+
+test("forget: session ID と cwd を deleteSession に渡し、失敗はそのまま throw する", async (t) => {
+  t.after(() => fakeSdk.deleteSession.mock.resetCalls());
+  const engine = createClaudeEngine(deps);
+
+  await engine.forget("s9");
+  assert.deepEqual(fakeSdk.deleteSession.mock.calls[0]!.arguments, [
+    "s9",
+    { dir: "/work" },
+  ]);
+
+  const failure = new Error("delete failed");
+  fakeSdk.deleteSession.mock.mockImplementationOnce(async () => {
+    throw failure;
+  });
+  await assert.rejects(engine.forget("s9"), failure);
 });

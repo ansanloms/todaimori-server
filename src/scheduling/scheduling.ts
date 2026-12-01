@@ -1,5 +1,6 @@
 import { Cron } from "croner";
 import type { EventHub } from "../events/events.ts";
+import { schedulerEntries } from "../schemas/Scheduler.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import type { Collection } from "../store/collection.ts";
 
@@ -10,6 +11,9 @@ export interface Scheduling {
   // その ID の job を止めて外す。無ければ何もしない。
   remove(id: string): void;
 }
+
+// 定義の field。schema の key から取るので、field が増えても比較から漏れない。
+const schedulerKeys = Object.keys(schedulerEntries) as Array<keyof Scheduler>;
 
 // 定義 1 つにつき croner の job を 1 つ持つ。時間帯は渡さず、process のものに任せる。
 export function createScheduling(deps: {
@@ -56,9 +60,7 @@ export function createScheduling(deps: {
     const current = jobs.get(scheduler.id)?.scheduler;
     if (
       current !== undefined &&
-      current.schedule === scheduler.schedule &&
-      current.input === scheduler.input &&
-      current.once === scheduler.once
+      schedulerKeys.every((key) => current[key] === scheduler[key])
     ) {
       // 同じ内容。作り直すと、発火の直前なら次の時刻が先に送られて、その回が失われる。
       return;
