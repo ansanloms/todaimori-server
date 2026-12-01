@@ -60,8 +60,10 @@ export interface Conversations {
         conversation: Conversation;
         created: boolean;
     }>;
-    input(id: string, text: string): Promise<boolean>;
+    input(id: string, text: string): Promise<"accepted" | "notFound" | "closing">;
     stop(id: string): Promise<boolean>;
+    close(): Promise<void>;
+    stopAll(): Promise<void>;
     delete(id: string): Promise<boolean>;
     running(): Promise<Conversation[]>;
     approvals(): Promise<Approval[]>;

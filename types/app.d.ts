@@ -1,6 +1,7 @@
 import type { Scheduler } from "./schemas/Scheduler.ts";
 import type { Conversations } from "./conversations/conversations.ts";
 import type { EventHub } from "./events/events.ts";
+import type { EventStreams } from "./routes/events.ts";
 import type { Scheduling } from "./scheduling/scheduling.ts";
 import type { Collection } from "./store/collection.ts";
 export declare function createApp(deps: {
@@ -8,6 +9,7 @@ export declare function createApp(deps: {
     events: EventHub;
     scheduling: Scheduling;
     conversations: Conversations;
+    streams: EventStreams;
 }): import("hono/hono-base").HonoBase<import("hono/types").BlankEnv, import("hono/types").BlankSchema | import("hono/types").MergeSchemaPath<{
     "/events": {
         $get: {
@@ -509,6 +511,25 @@ export declare function createApp(deps: {
             };
             outputFormat: "json";
             status: 500;
+            input: {
+                param?: {} | undefined;
+            } & {
+                json?: unknown;
+            } & {
+                param: {
+                    id: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 503;
             input: {
                 param?: {} | undefined;
             } & {

@@ -193,6 +193,25 @@ export declare function createConversationsRoutes(deps: {
                     id: string;
                 };
             };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 503;
+            input: {
+                param?: {} | undefined;
+            } & {
+                json?: unknown;
+            } & {
+                param: {
+                    id: string;
+                };
+            };
         };
     };
 } & {

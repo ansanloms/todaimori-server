@@ -237,3 +237,22 @@ test("DELETE /conversations/{id} は無い会話に 404、不正な ID に 400 �
     INVALID_ID,
   );
 });
+
+test("POST /conversations/{id}/inputs は止まる途中なら 503 を返し、会話が無ければ止まる途中でも 404 を返す", async () => {
+  const { app, conversations } = setup();
+  await putConversation(app, "chat:1", { config });
+  await conversations.close();
+
+  await assertProblem(
+    await postInput(app, "chat:1", { text: "こんにちは" }),
+    503,
+    "Service Unavailable",
+    "server が止まる途中である。",
+  );
+  await assertProblem(
+    await postInput(app, "chat:2", { text: "こんにちは" }),
+    404,
+    "Not Found",
+    CONVERSATION_NOT_FOUND,
+  );
+});

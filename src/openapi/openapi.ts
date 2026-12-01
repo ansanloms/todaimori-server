@@ -65,9 +65,12 @@ const definitionDeps: Parameters<typeof createApp>[0] = {
   },
   events: { subscribe: unused, publish: unused },
   scheduling: { set: unused, remove: unused },
+  streams: { register: unused, closeAll: unused },
   conversations: {
     put: unused,
     input: unused,
+    close: unused,
+    stopAll: unused,
     stop: unused,
     delete: unused,
     running: unused,

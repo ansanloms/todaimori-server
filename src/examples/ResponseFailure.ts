@@ -130,3 +130,9 @@ export const ResponseFailure_schedulerNotFound = {
   status: 404,
   detail: "指定した定期実行が存在しない。",
 } satisfies v.InferOutput<typeof responseFailureSchema>;
+export const ResponseFailure_serverClosing = {
+  type: "about:blank",
+  title: "Service Unavailable",
+  status: 503,
+  detail: "server が止まる途中である。",
+} satisfies v.InferOutput<typeof responseFailureSchema>;

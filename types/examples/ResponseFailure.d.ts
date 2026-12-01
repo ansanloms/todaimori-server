@@ -122,3 +122,9 @@ export declare const ResponseFailure_schedulerNotFound: {
     status: number;
     detail: string;
 };
+export declare const ResponseFailure_serverClosing: {
+    type: string;
+    title: string;
+    status: number;
+    detail: string;
+};

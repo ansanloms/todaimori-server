@@ -8,6 +8,7 @@ import {
 } from "./conversations/conversations.ts";
 import { createClaudeEngine } from "./engine/engine.ts";
 import { createEventHub } from "./events/events.ts";
+import { createEventStreams } from "./routes/events.ts";
 import { schedulerSchema } from "./schemas/Scheduler.ts";
 import { createScheduling } from "./scheduling/scheduling.ts";
 import { createCollection } from "./store/collection.ts";
@@ -55,11 +56,60 @@ const conversations = createConversations({
 const scheduling = createScheduling({ schedulers, events });
 // 保存済みの定義の job を作ってから待ち受ける。
 await scheduling.start();
-const app = createApp({ schedulers, events, scheduling, conversations });
+const streams = createEventStreams();
+const app = createApp({
+  schedulers,
+  events,
+  scheduling,
+  conversations,
+  streams,
+});
 
 // API に認証を定義しないため、既定は loopback だけで待ち受ける (HOST・PORT が空文字でも既定に落とす)。
-serve({
+const server = serve({
   fetch: app.fetch,
   port: Number(process.env.PORT || 3000),
   hostname: process.env.HOST || "127.0.0.1",
 });
+
+// 1 回目の signal で graceful に止まる。実行が終わるのを待ち (上限なし)、そのイベントを流し切ってから接続を閉じる。
+// graceful の間にもう 1 回受けたら、実行を中断し、流し切りを待たずにすぐ止まる。3 回目以降は何もしない。
+// graceful になるのは、server の process だけに signal が届く止め方 (`kill <PID>` 等) に限る。
+// 端末の Ctrl-C は、同じ process group に居る子 process (claude) にも届くので、1 回で実行が打ち切られる。
+let signals = 0;
+function exitNow(): void {
+  server.close();
+  // serve の戻り値の型は HTTP/2 の server も含む。HTTP/1 の server だけが持つ。
+  if ("closeAllConnections" in server) {
+    server.closeAllConnections();
+  }
+  process.exit(0);
+}
+async function shutdown(): Promise<void> {
+  signals += 1;
+  if (signals > 2) {
+    return;
+  }
+  try {
+    if (signals === 1) {
+      scheduling.stop();
+      await conversations.close();
+      // 新しい接続を止め、開いている接続を流し切って閉じ、全部が終わるのを待つ。
+      // 待っている間に 2 回目の signal が来たら、そちらの経路 (exitNow) で抜ける。
+      const closed = new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      });
+      await streams.closeAll();
+      await closed;
+      process.exit(0);
+    } else {
+      await conversations.stopAll();
+      exitNow();
+    }
+  } catch (err) {
+    console.error(err);
+    process.exit(1);
+  }
+}
+process.on("SIGTERM", () => void shutdown());
+process.on("SIGINT", () => void shutdown());
