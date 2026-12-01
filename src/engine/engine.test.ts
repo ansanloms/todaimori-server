@@ -263,7 +263,7 @@ test("buildQueryOptions: cwd・model・effort・権限・env を渡し、canUseT
   assert.equal(options.cwd, "/work");
   assert.equal(options.model, "m");
   assert.equal(options.effort, "high");
-  assert.deepEqual(options.settingSources, ["user"]);
+  assert.deepEqual(options.settingSources, ["user", "project"]);
   assert.equal(options.permissionMode, "default");
   assert.equal(options.env?.CLAUDE_CONFIG_DIR, "/conf");
   const [key, value] = Object.entries(process.env).find(

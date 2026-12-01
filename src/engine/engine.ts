@@ -136,7 +136,9 @@ export function buildQueryOptions(
         ? {}
         : { append: config.systemPrompt }),
     },
-    settingSources: ["user"],
+    // user は設定用ディレクトリを読む (覚えた許可の規則が在る)。
+    // project は cwd である workspace の CLAUDE.md と .claude/ (rules・skills・settings.json) を読む。
+    settingSources: ["user", "project"],
     permissionMode: "default",
     env: { ...process.env, CLAUDE_CONFIG_DIR: deps.configDir },
   };
