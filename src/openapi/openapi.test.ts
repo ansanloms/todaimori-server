@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApp } from "./app.ts";
+import { createApp } from "../app.ts";
 import { generateDefinition } from "./openapi.ts";
-import { unusedDeps } from "./routes/unused.ts";
+import { unusedDeps } from "../routes/unused.ts";
 
 type Obj = Record<string, any>;
 

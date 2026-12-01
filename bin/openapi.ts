@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { createApp } from "../src/app.ts";
-import { generateDefinition } from "../src/openapi.ts";
+import { generateDefinition } from "../src/openapi/openapi.ts";
 import { unusedDeps } from "../src/routes/unused.ts";
 
 const out = path.join(import.meta.dirname, "../dist/openapi.json");
