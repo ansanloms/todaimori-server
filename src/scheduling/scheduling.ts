@@ -41,7 +41,7 @@ export function createScheduling(deps: {
         } catch (err) {
           deps.logger.error(
             "once の定義を消せず、発火を見送る。次に一致した時刻でやり直す。",
-            { schedulerId: scheduler.id, err },
+            { "todaimori.scheduler.id": scheduler.id, err },
           );
           return;
         }
@@ -57,7 +57,7 @@ export function createScheduling(deps: {
       });
     } catch (err) {
       deps.logger.error("定期実行の発火の処理に失敗した。", {
-        schedulerId: scheduler.id,
+        "todaimori.scheduler.id": scheduler.id,
         err,
       });
     }
@@ -89,7 +89,7 @@ export function createScheduling(deps: {
           mode: "5-part",
           catch: (err) =>
             deps.logger.error("定期実行の job の処理が例外で終わった。", {
-              schedulerId: scheduler.id,
+              "todaimori.scheduler.id": scheduler.id,
               err,
             }),
         },
@@ -98,8 +98,8 @@ export function createScheduling(deps: {
     } catch (err) {
       // croner が解釈できない式。定義は消さない。
       deps.logger.error("schedule を解釈できない。job を立てずに続ける。", {
-        schedulerId: scheduler.id,
-        schedule: scheduler.schedule,
+        "todaimori.scheduler.id": scheduler.id,
+        "todaimori.scheduler.schedule": scheduler.schedule,
         err,
       });
       return;

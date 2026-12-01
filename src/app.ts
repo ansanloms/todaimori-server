@@ -46,9 +46,9 @@ export function createApp(deps: {
       const status = err.status;
       if (status >= 500) {
         deps.logger.error("要求の処理で 5xx の HTTPException が起きた。", {
-          method: c.req.method,
-          path: c.req.path,
-          status,
+          "http.request.method": c.req.method,
+          "url.path": c.req.path,
+          "http.response.status_code": status,
           err,
         });
       }
@@ -60,8 +60,8 @@ export function createApp(deps: {
       return c.json(body, status, PROBLEM_JSON);
     }
     deps.logger.error("要求の処理で想定しない例外が起きた。", {
-      method: c.req.method,
-      path: c.req.path,
+      "http.request.method": c.req.method,
+      "url.path": c.req.path,
       err,
     });
     const body: Failure = {

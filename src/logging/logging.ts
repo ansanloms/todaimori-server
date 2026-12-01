@@ -1,20 +1,36 @@
 import { inspect } from "node:util";
+import { JsonLogsSerializer } from "@opentelemetry/otlp-transformer";
+import {
+  detectResources,
+  resourceFromAttributes,
+  serviceNameEnvDetector,
+} from "@opentelemetry/resources";
+import {
+  LoggerProvider,
+  SimpleLogRecordProcessor,
+} from "@opentelemetry/sdk-logs";
+import type { LogRecordExporter } from "@opentelemetry/sdk-logs";
 
-// server の出力の出口。1 行 1 JSON で、何の処理の失敗かと、どの id で起きたかを残す。
+// server の出力の出口。OTLP の JSON (OpenTelemetry の file exporter の形式) で、1 行に LogsData 1 つ、その中に LogRecord 1 件を出す。
+// 形と属性の名前の正本は Issue #162。
 export interface Logger {
   info(msg: string, context?: Record<string, unknown>): void;
   error(msg: string, context?: Record<string, unknown>): void;
 }
 
-// 書き込み先。process.stdout・process.stderr が当てはまる。
+// 書き込み先。process.stdout が当てはまる。
 // on は stream の error event を受ける口。pipe の読み手が居なくなったときの EPIPE は、write の呼び出しが返った後に error event として届く。
 export interface Output {
   write(text: string): unknown;
   on?(event: "error", listener: (err: unknown) => void): unknown;
 }
 
-// 行の先頭に置く key。文脈に同じ key が在っても、この 3 つを優先して文脈の側を捨てる。
-const RESERVED = new Set(["level", "time", "msg"]);
+// service.name の既定。環境変数 OTEL_SERVICE_NAME があればそちらを使う。scope の名前にも使う。
+const DEFAULT_SERVICE_NAME = "todaimori-server";
+
+// OTLP の severityNumber (INFO は 9、ERROR は 17)。
+const SEVERITY_INFO = 9;
+const SEVERITY_ERROR = 17;
 
 // Error の cause を開く段数の上限。連鎖が長くても、開くのはこの段数までで、それより先の Error は text にする。
 const MAX_CAUSE_DEPTH = 5;
@@ -49,6 +65,10 @@ const MAX_TEXT_LENGTH = 4000;
 // 切るのは後ろ側で、原因に近い先頭が残る。
 const MAX_STRING_LENGTH = 10_000;
 
+// 属性の値。OTLP の AnyValue のうち、ここで使う形 (文字列・数値・真偽値・配列・map)。
+type Primitive = string | number | boolean;
+type Value = Primitive | Value[] | { [key: string]: Value };
+
 // max 文字を超えたら切り、切った文字数を末尾に付ける。
 function truncate(value: string, max: number): string {
   return value.length > max
@@ -79,28 +99,34 @@ function text(value: unknown): string {
   return truncate(result, MAX_TEXT_LENGTH);
 }
 
-// 数値・真偽値・null は JSON のままで、文字列は MAX_STRING_LENGTH で切り、bigint は文字列にして同じく切る。それ以外 (object・関数・symbol) は text にする。
-// undefined は JSON で key ごと出ない。
-function simple(value: unknown): unknown {
+// 属性の値 1 つを写す。
+// 文字列は MAX_STRING_LENGTH で切り、bigint は文字列にして同じく切る。数値と真偽値はそのまま (NaN と Infinity は JSON で null になり、安全な整数の範囲を超える整数は int64 として読めないので、文字列にする)。
+// undefined と null は属性にしない (undefined を返す)。それ以外 (object・関数・symbol) は text にする。
+function simple(value: unknown): Primitive | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
   if (typeof value === "bigint") {
     return truncate(value.toString(), MAX_STRING_LENGTH);
   }
   if (typeof value === "string") {
     return truncate(value, MAX_STRING_LENGTH);
   }
-  if (
-    value === null ||
-    value === undefined ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  ) {
+  if (typeof value === "number") {
+    // 安全な整数の範囲を超える整数は、intValue が指数表記になり int64 として読めないので、文字列にする。
+    return Number.isFinite(value) &&
+      (!Number.isInteger(value) || Number.isSafeInteger(value))
+      ? value
+      : String(value);
+  }
+  if (typeof value === "boolean") {
     return value;
   }
   return text(value);
 }
 
-// 値を読む。読み取りが投げたら、その値だけを置き換えの文字列にする。
-function read(source: object, key: string): unknown {
+// source[key] を読んで simple にする。読み取りが投げたら、その値だけを置き換えの文字列にする。
+function read(source: object, key: string): Primitive | undefined {
   try {
     return simple((source as Record<string, unknown>)[key]);
   } catch (err) {
@@ -108,65 +134,131 @@ function read(source: object, key: string): unknown {
   }
 }
 
-// Error を開く。cause の段数が MAX_CAUSE_DEPTH までなら、Error の cause は同じ形で開く。
-// 自身の列挙可能な property は、値が primitive なら simple (文字列と bigint は MAX_STRING_LENGTH で切る) で、それ以外は text にして載せる。
-function errorValue(err: Error, depth: number): Record<string, unknown> {
-  // 継承した名前 (__proto__・constructor など) と重ならないよう、prototype の無い object に書く。
-  const result: Record<string, unknown> = Object.create(null);
-  for (const key of ["name", "message", "stack"]) {
-    result[key] = read(err, key);
+// 値を文字列にする。Error でない cause と errors の要素に使う。
+// 文字列は MAX_STRING_LENGTH で切り、object・関数・symbol は text、それ以外 (数値・真偽値・null・undefined・bigint) は String にする。
+function stringOf(value: unknown): string {
+  if (typeof value === "string") {
+    return truncate(value, MAX_STRING_LENGTH);
   }
+  if (
+    (typeof value === "object" && value !== null) ||
+    typeof value === "function" ||
+    typeof value === "symbol"
+  ) {
+    return text(value);
+  }
+  return truncate(String(value), MAX_STRING_LENGTH);
+}
+
+// SDK (@opentelemetry/core の attributes の検査) は、constructor という key を持つ map を不正として、属性ごと捨てる。
+// __proto__ は、SDK が map を作り直すときの代入で黙って消える。
+// どちらも map に入れずに、その key だけを落とす。落としたことは出力に残さない (仕組みを増やさない)。
+const DROPPED_KEYS = new Set(["constructor", "__proto__"]);
+
+// map と同じ形を、継承した名前 (__proto__・constructor など) と重ならない prototype の無い object で作る。
+function dict(): Record<string, Value> {
+  return Object.create(null);
+}
+
+// Error 自身の列挙可能な property (code・errno など) の map。値が primitive なら simple、それ以外は text。
+// name・message・stack・cause・AggregateError の errors は別の属性に出るので入れない。property が 1 つも無ければ undefined。
+function properties(err: Error): Record<string, Value> | undefined {
   let own: string[] = [];
   try {
     own = Object.keys(err);
   } catch {
-    // key を列挙できない Error は、name・message・stack だけにする。
+    // key を列挙できない Error は、property 無しにする。
   }
+  const result = dict();
+  let count = 0;
   for (const key of own) {
     if (
+      key === "name" ||
+      key === "message" ||
+      key === "stack" ||
       key === "cause" ||
-      (key === "errors" && err instanceof AggregateError) ||
-      Object.hasOwn(result, key)
+      (key === "errors" && err instanceof AggregateError)
     ) {
       continue;
     }
-    result[key] = read(err, key);
+    if (DROPPED_KEYS.has(key)) {
+      continue;
+    }
+    const value = read(err, key);
+    if (value !== undefined) {
+      result[key] = value;
+      count += 1;
+    }
   }
-  if ("cause" in err) {
-    result.cause = child(err, "cause", depth);
+  return count > 0 ? result : undefined;
+}
+
+// Error を type・message・stacktrace・properties・cause・errors を持つ map にする。
+// depth は err が cause の何段目か (文脈に直接在る Error は 0)。cause と errors の Error は depth が MAX_CAUSE_DEPTH より小さい間だけ開く。
+function errorParts(err: Error, depth: number): Record<string, Value> {
+  const result = dict();
+  const type = read(err, "name");
+  const message = read(err, "message");
+  const stacktrace = read(err, "stack");
+  if (type !== undefined) {
+    result.type = type;
+  }
+  if (message !== undefined) {
+    result.message = message;
+  }
+  if (stacktrace !== undefined) {
+    result.stacktrace = stacktrace;
+  }
+  const props = properties(err);
+  if (props !== undefined) {
+    result.properties = props;
+  }
+  const cause = causeOf(err, depth);
+  if (cause !== undefined) {
+    result.cause = cause;
   }
   if (err instanceof AggregateError) {
-    result.errors = aggregated(err, depth);
+    const errors = aggregated(err, depth);
+    if (errors !== undefined) {
+      result.errors = errors;
+    }
   }
   return result;
 }
 
-// err[key] を、Error で段数の内なら開き、それ以外は simple にする。
-function child(err: Error, key: string, depth: number): unknown {
+// 値が Error で段数の内なら開き、それ以外 (Error でない値と、段数を超えた Error) は文字列にする。
+function open(value: unknown, depth: number): Value {
+  return value instanceof Error && depth < MAX_CAUSE_DEPTH
+    ? errorParts(value, depth + 1)
+    : stringOf(value);
+}
+
+// err の cause。cause が無ければ undefined。
+function causeOf(err: Error, depth: number): Value | undefined {
   try {
-    const value = (err as unknown as Record<string, unknown>)[key];
-    return value instanceof Error && depth < MAX_CAUSE_DEPTH
-      ? errorValue(value, depth + 1)
-      : simple(value);
+    // cause が無い Error と、cause が undefined の Error は、属性を出さない。null は文字列 "null" で残す。
+    if (!("cause" in err)) {
+      return undefined;
+    }
+    // getter でも 1 回だけ読み、判定した値をそのまま出す。
+    const cause = err.cause;
+    return cause === undefined ? undefined : open(cause, depth);
   } catch (thrown) {
     return `[読めない値: ${safeString(thrown)}]`;
   }
 }
 
 // AggregateError の errors。要素が Error なら開き、MAX_AGGREGATED_ERRORS 個まで。
-function aggregated(err: AggregateError, depth: number): unknown {
+// cause の undefined は属性を出さないが、errors の undefined の要素は、配列の位置を保つために文字列で残す。この違いは意図したもの。
+function aggregated(err: AggregateError, depth: number): Value | undefined {
   try {
     const { errors } = err;
     if (!Array.isArray(errors)) {
-      return simple(errors);
+      return stringOf(errors);
     }
-    const items = errors
+    const items: Value[] = errors
       .slice(0, MAX_AGGREGATED_ERRORS)
-      .map((item: unknown) =>
-        item instanceof Error && depth < MAX_CAUSE_DEPTH
-          ? errorValue(item, depth + 1)
-          : simple(item),
-      );
+      .map((item: unknown) => open(item, depth));
     if (errors.length > MAX_AGGREGATED_ERRORS) {
       items.push(`... ${errors.length - MAX_AGGREGATED_ERRORS} more errors`);
     }
@@ -176,77 +268,198 @@ function aggregated(err: AggregateError, depth: number): unknown {
   }
 }
 
-// 文脈の値 1 つを写す。key ごとに独立で、ほかの key の値がどうでも落ちない。
-function contextValue(context: object, key: string): unknown {
-  try {
-    const value = (context as Record<string, unknown>)[key];
-    return value instanceof Error ? errorValue(value, 0) : simple(value);
-  } catch (err) {
-    return `[読めない値: ${safeString(err)}]`;
+// err から作る属性の名前。文脈に同じ名前の key が在っても、err の側が勝つ (文脈の側を捨てる)。
+const EXCEPTION_KEYS = [
+  "exception.type",
+  "exception.message",
+  "exception.stacktrace",
+  "todaimori.exception.properties",
+  "todaimori.exception.cause",
+  "todaimori.exception.errors",
+] as const;
+
+// err の値を exception.* と todaimori.exception.* の属性にする。Error でない値は exception.message に入れる。
+function exceptionAttributes(value: unknown): Record<string, Value> {
+  const result = dict();
+  if (value instanceof Error) {
+    const parts = errorParts(value, 0);
+    const mapping = [
+      parts.type,
+      parts.message,
+      parts.stacktrace,
+      parts.properties,
+      parts.cause,
+      parts.errors,
+    ];
+    EXCEPTION_KEYS.forEach((name, index) => {
+      const part = mapping[index];
+      if (part !== undefined) {
+        result[name] = part;
+      }
+    });
+  } else {
+    const message = simple(value);
+    if (message !== undefined) {
+      result["exception.message"] = message;
+    }
   }
+  return result;
 }
 
-// 1 行にする。投げない。必ず level・time・msg を持つ。
-// 文脈の key を列挙できなければ、level・time・msg だけを出す。
-// 写した値は文字列・数値・真偽値・null と、それらだけを持つ object と配列なので、JSON.stringify は投げない。
-function format(
-  level: string,
-  msg: string,
+// 文脈を属性の map にする。投げない。
+// 文脈の key を列挙できなければ、属性無しにする。key ごとに独立で、ほかの key の値がどうでも落ちない。
+// exception.* と todaimori.exception.* に開くのは、key が err の値だけ。ほかの key に在る Error は、その key の下に text の文字列で載せる。
+// err から属性が 1 つでも作られたら、文脈の exception.* と todaimori.exception.* の key は捨て、err から作った属性を出す。
+// err が無い、または null・undefined などで属性が 1 つも作られなければ、文脈の側は捨てない。
+function attributesOf(
   context: Record<string, unknown> | undefined,
-  now: () => Date,
-): string {
-  let time: string;
-  try {
-    time = now().toISOString();
-  } catch {
-    time = "";
+): Record<string, Value> {
+  const attributes = dict();
+  if (context === undefined) {
+    return attributes;
   }
-  const entries: Record<string, unknown> = Object.create(null);
+  let keys: string[] = [];
   try {
-    for (const key of Object.keys(context ?? {})) {
-      if (!RESERVED.has(key)) {
-        entries[key] = contextValue(context ?? {}, key);
-      }
-    }
+    keys = Object.keys(context);
   } catch {
     // 文脈の key を列挙できない。
   }
-  return `${JSON.stringify({ level, time, msg, ...entries })}\n`;
+  let exception: Record<string, Value> | undefined;
+  for (const key of keys) {
+    try {
+      const value = context[key];
+      if (key === "err") {
+        exception = exceptionAttributes(value);
+      } else if (value instanceof Error) {
+        attributes[key] = text(value);
+      } else {
+        const simpleValue = simple(value);
+        if (simpleValue !== undefined) {
+          attributes[key] = simpleValue;
+        }
+      }
+    } catch (thrown) {
+      const replaced = `[読めない値: ${safeString(thrown)}]`;
+      if (key === "err") {
+        exception = dict();
+        exception["exception.message"] = replaced;
+      } else {
+        attributes[key] = replaced;
+      }
+    }
+  }
+  // err から属性が 1 つも作られなければ (err が無い、null、undefined)、文脈の側は捨てない。
+  if (exception === undefined || Object.keys(exception).length === 0) {
+    return attributes;
+  }
+  for (const name of EXCEPTION_KEYS) {
+    delete attributes[name];
+  }
+  return Object.assign(attributes, exception);
 }
 
-// out は info、err は error の出力先。now は時刻の取り方で、テストから固定できるようにする。
+// exporter が使い回す decoder。
+const decoder = new TextDecoder();
+
+// 1 件ずつ OTLP の JSON にして、末尾に改行を付けて out へ書く exporter。
+// 1 回の export に記録が複数来ても、1 行に 1 件になるように 1 件ずつ serialize する。
+// 失敗 (serialize・write) は握りつぶし、SDK へは成功を返す。出力の失敗を、出力する先が無い。
+function createExporter(out: Output): LogRecordExporter {
+  return {
+    export(logs, resultCallback) {
+      for (const log of logs) {
+        try {
+          const bytes = JsonLogsSerializer.serializeRequest([log]);
+          if (bytes !== undefined) {
+            out.write(`${decoder.decode(bytes)}\n`);
+          }
+        } catch {
+          // この 1 件だけ捨てる。
+        }
+      }
+      // ExportResultCode.SUCCESS は 0。
+      resultCallback({ code: 0 });
+    },
+    shutdown: () => Promise.resolve(),
+    forceFlush: () => Promise.resolve(),
+  };
+}
+
+// service.name の resource。OTEL_SERVICE_NAME が在ればそれ、無ければ serviceName。
+// resource の merge は引数側が勝つ。
+function createResource(serviceName: string) {
+  const base = resourceFromAttributes({ "service.name": serviceName });
+  try {
+    return base.merge(detectResources({ detectors: [serviceNameEnvDetector] }));
+  } catch {
+    return base;
+  }
+}
+
+// 時刻。now が投げる、または不正な Date を返したら undefined にして、SDK に現在時刻を取らせる。
+function timeOf(now: () => Date): Date | undefined {
+  try {
+    const time = now();
+    return Number.isFinite(time.getTime()) ? time : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// out は出力先。serviceName は resource の service.name の既定 (環境変数 OTEL_SERVICE_NAME が優先) と scope の名前。now は時刻の取り方で、テストから固定できるようにする。
 // 出力の失敗で、呼び出し元も process も落とさない。
-// - write が同期に投げた失敗は、ここで握りつぶす。
+// - SDK・serializer・write・now・文脈の読み取りが同期に投げた失敗は、ここで握りつぶす。
 // - 非同期に届く失敗 (EPIPE など) は stream の error event になる。出力が on を持てば、error の listener を 1 度だけ付けて捨てる。
 //   出力の失敗は出力へ書けないので、記録しない。
 export function createLogger(deps: {
   out: Output;
-  err: Output;
+  serviceName?: string;
   now?: () => Date;
 }): Logger {
+  // 空文字は既定の名前に落とす。
+  const serviceName = deps.serviceName || DEFAULT_SERVICE_NAME;
   const now = deps.now ?? (() => new Date());
-  for (const output of new Set([deps.out, deps.err])) {
-    try {
-      output.on?.("error", () => {});
-    } catch {
-      // listener を付けられない出力は、そのまま使う。
-    }
+  try {
+    deps.out.on?.("error", () => {});
+  } catch {
+    // listener を付けられない出力は、そのまま使う。
+  }
+  let sdkLogger: ReturnType<LoggerProvider["getLogger"]> | undefined;
+  try {
+    const provider = new LoggerProvider({
+      resource: createResource(serviceName),
+      processors: [
+        new SimpleLogRecordProcessor({ exporter: createExporter(deps.out) }),
+      ],
+    });
+    sdkLogger = provider.getLogger(serviceName);
+  } catch {
+    // SDK を組めなければ、何も出さない。
   }
   function emit(
-    output: Output,
-    level: string,
+    severityNumber: number,
+    severityText: string,
     msg: string,
     context?: Record<string, unknown>,
   ): void {
     try {
-      output.write(format(level, msg, context, now));
+      const time = timeOf(now);
+      sdkLogger?.emit({
+        severityNumber,
+        severityText,
+        body: msg,
+        attributes: attributesOf(context),
+        ...(time === undefined
+          ? {}
+          : { timestamp: time, observedTimestamp: time }),
+      });
     } catch {
       // 出力の失敗を、出力する先が無い。呼び出し元の処理を止めない。
     }
   }
   return {
-    info: (msg, context) => emit(deps.out, "info", msg, context),
-    error: (msg, context) => emit(deps.err, "error", msg, context),
+    info: (msg, context) => emit(SEVERITY_INFO, "INFO", msg, context),
+    error: (msg, context) => emit(SEVERITY_ERROR, "ERROR", msg, context),
   };
 }
 

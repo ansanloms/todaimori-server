@@ -291,7 +291,10 @@ test("失敗すると failure、idle の順に流し、原因を出さず、待�
   await until(() => idles(events) === 2);
   assert.equal(logger.errors().length, 1);
   assert.equal(logger.errors()[0].msg, "会話の実行に失敗した。");
-  assert.equal(logger.errors()[0].context.conversationId, "chat:1");
+  assert.equal(
+    logger.errors()[0].context["todaimori.conversation.id"],
+    "chat:1",
+  );
   assert.equal(logger.errors()[0].context.err, thrown);
 
   assert.deepEqual(types(events), [
@@ -580,7 +583,10 @@ test("forget が失敗しても delete は true を返す", async () => {
     logger.errors()[0].msg,
     "engine の session を消すのに失敗した。",
   );
-  assert.equal(logger.errors()[0].context.conversationId, "chat:1");
+  assert.equal(
+    logger.errors()[0].context["todaimori.conversation.id"],
+    "chat:1",
+  );
 
   assert.deepEqual(forgotten, ["session-1"]);
   assert.equal(await store.get("chat:1"), undefined);
@@ -1304,7 +1310,10 @@ test("待ちが在る間に実行が失敗すると、failure、cancelled、idle
   ]);
   assert.equal(logger.errors().length, 1);
   assert.equal(logger.errors()[0].msg, "会話の実行に失敗した。");
-  assert.equal(logger.errors()[0].context.conversationId, "chat:1");
+  assert.equal(
+    logger.errors()[0].context["todaimori.conversation.id"],
+    "chat:1",
+  );
   assert.equal(logger.errors()[0].context.err, thrown);
 });
 
@@ -1371,8 +1380,8 @@ test("答えを適用した後にイベントの発行が失敗しても、answe
           "答えのイベントを流すのに失敗した。答えは適用済みで続ける。",
       );
     assert.equal(failed.length, 1);
-    assert.equal(failed[0].context.conversationId, "chat:1");
-    assert.equal(failed[0].context.approvalId, id);
+    assert.equal(failed[0].context["todaimori.conversation.id"], "chat:1");
+    assert.equal(failed[0].context["todaimori.approval.id"], id);
   } finally {
     mock.restoreAll();
   }
@@ -1403,8 +1412,8 @@ test("理由の無い拒否は、発行が失敗しても、実行を中断し�
           "拒否と、ほかの待ちの打ち切りのイベントを流すのに失敗した。中断は適用済みで続ける。",
       );
     assert.equal(failed.length, 1);
-    assert.equal(failed[0].context.conversationId, "chat:1");
-    assert.equal(failed[0].context.approvalId, id);
+    assert.equal(failed[0].context["todaimori.conversation.id"], "chat:1");
+    assert.equal(failed[0].context["todaimori.approval.id"], id);
   } finally {
     mock.restoreAll();
   }
@@ -1471,7 +1480,10 @@ test("質問が待っている間に実行が失敗すると、failure、questio
   ]);
   assert.equal(logger.errors().length, 1);
   assert.equal(logger.errors()[0].msg, "会話の実行に失敗した。");
-  assert.equal(logger.errors()[0].context.conversationId, "chat:1");
+  assert.equal(
+    logger.errors()[0].context["todaimori.conversation.id"],
+    "chat:1",
+  );
 });
 
 test("close の後の input は closing を返し、実行を始めない", async () => {

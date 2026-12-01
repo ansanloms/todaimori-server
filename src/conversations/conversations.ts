@@ -185,7 +185,7 @@ export function createConversations(deps: {
       }
     } catch (err) {
       deps.logger.error("会話の実行に失敗した。", {
-        conversationId: id,
+        "todaimori.conversation.id": id,
         err,
       });
       // 中断した実行と、削除した会話の実行は failure にしない。
@@ -203,7 +203,7 @@ export function createConversations(deps: {
           }));
         } catch (publishErr) {
           deps.logger.error("実行の失敗 (failure) を流すのに失敗した。", {
-            conversationId: id,
+            "todaimori.conversation.id": id,
             err: publishErr,
           });
         }
@@ -221,7 +221,7 @@ export function createConversations(deps: {
       }));
     } catch (err) {
       deps.logger.error("実行の終わり (idle) を流すのに失敗した。", {
-        conversationId: id,
+        "todaimori.conversation.id": id,
         err,
       });
     }
@@ -308,7 +308,7 @@ export function createConversations(deps: {
         (err) => {
           drains.delete(draining);
           deps.logger.error("会話の入力の処理が例外で終わった。", {
-            conversationId: id,
+            "todaimori.conversation.id": id,
             err,
           });
         },
@@ -379,8 +379,8 @@ export function createConversations(deps: {
           await deps.engine.forget(sessionId);
         } catch (err) {
           deps.logger.error("engine の session を消すのに失敗した。", {
-            conversationId: id,
-            sessionId,
+            "todaimori.conversation.id": id,
+            "todaimori.engine.session.id": sessionId,
             err,
           });
         }
