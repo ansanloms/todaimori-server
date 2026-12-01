@@ -13,6 +13,7 @@ import {
   setup,
   trigger,
 } from "../testing/app.ts";
+import { MAX_PENDING_WRITES } from "./events.ts";
 
 test("GET /events は 200 と text/event-stream を返す", async () => {
   const { app } = setup();
@@ -191,5 +192,47 @@ test("GET /events は接続直後に、待っている承認と質問の request
     replayed.find((event) => event.type === "question.requested").question,
     questions[0],
   );
+  await reader.cancel();
+});
+
+test("読まない接続に上限を超えて流すと、購読が外れ、reader は終端に達する", async () => {
+  const { app, events, subscriptions } = setup();
+  const { reader } = await connect(app);
+  assert.equal(subscriptions(), 1);
+
+  for (let i = 0; i <= MAX_PENDING_WRITES + 1; i += 1) {
+    events.publish({
+      type: "scheduler.triggered",
+      scheduler,
+      trigger: "manual",
+    });
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(subscriptions(), 0);
+
+  // 既に流れた分を読むと、終端に達する。溜まっていた残りは届かない。
+  for (;;) {
+    const { done } = await reader.read();
+    if (done) {
+      break;
+    }
+  }
+});
+
+test("読む接続は、上限を超える件数を流しても切れない", async () => {
+  const { app, events, subscriptions } = setup();
+  const { reader } = await connect(app);
+
+  for (let i = 0; i < MAX_PENDING_WRITES * 2; i += 1) {
+    const received = readEvent(reader);
+    events.publish({
+      type: "scheduler.triggered",
+      scheduler,
+      trigger: "manual",
+    });
+    assert.equal(await received, TRIGGERED);
+  }
+  assert.equal(subscriptions(), 1);
+
   await reader.cancel();
 });

@@ -23,6 +23,10 @@ import { operationDescription, r500, sseResponse } from "./responses.ts";
 // イベントを流さない間も、この間隔でコメント行を流す。
 const KEEP_ALIVE_INTERVAL_MS = 15_000;
 
+// 接続ごとに、送れていない書き込みの数の上限。読まない client の分が server のメモリに溜まり続けないよう、超えたら切る。
+// 古いイベントだけを捨てて接続を保つ形は採らない。切った接続に送れていなかったイベントは届かない。client は繋ぎ直して、接続直後の再現を受け取る。
+export const MAX_PENDING_WRITES = 1000;
+
 export function createEventsRoutes(deps: {
   events: EventHub;
   conversations: Conversations;
@@ -66,8 +70,26 @@ export function createEventsRoutes(deps: {
       }
       return streamSSE(c, async (stream) => {
         // 書き込みは待たない。読まない client が 1 つあっても、他の client と発火の応答を止めない。
+        // 代わりに、送れていない (Promise が解決していない) 書き込みを数え、上限を超えた接続は切る。
+        let pending = 0;
+        let closed = false;
+        const track = (written: Promise<unknown>) => {
+          pending += 1;
+          const settle = () => {
+            pending -= 1;
+          };
+          written.then(settle, settle);
+          if (pending > MAX_PENDING_WRITES) {
+            // abort は onAbort を呼ぶので、購読の解除と callback の終了もそこで済む。
+            cleanup();
+            void stream.abort();
+          }
+        };
         const write = (event: ServerEvent) => {
-          void stream.writeSSE({ data: JSON.stringify(event) });
+          if (closed) {
+            return;
+          }
+          track(stream.writeSSE({ data: JSON.stringify(event) }));
         };
         let buffered: ServerEvent[] | undefined = [];
         const unsubscribe = deps.events.subscribe((event) => {
@@ -78,9 +100,15 @@ export function createEventsRoutes(deps: {
           }
         });
         const timer = setInterval(() => {
-          void stream.write(": keep-alive\n\n");
+          if (!closed) {
+            track(stream.write(": keep-alive\n\n"));
+          }
         }, KEEP_ALIVE_INTERVAL_MS);
         const cleanup = () => {
+          if (closed) {
+            return;
+          }
+          closed = true;
           unsubscribe();
           clearInterval(timer);
         };
@@ -108,9 +136,9 @@ export function createEventsRoutes(deps: {
           cleanup();
           throw err;
         }
-        const pending = buffered;
+        const replayed = buffered;
         buffered = undefined;
-        for (const event of pending) {
+        for (const event of replayed) {
           write(event);
         }
         await aborted;
