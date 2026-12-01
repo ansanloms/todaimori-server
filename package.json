@@ -27,14 +27,14 @@
     "types": "t=$(mktemp -d); tsc -p tsconfig.types.json --outDir \"$t/all\" && mkdir \"$t/keep\" && cp -f \"$t/all/index.d.ts\" \"$t/all/appType.d.ts\" \"$t/all/serverEventType.d.ts\" \"$t/keep/\" && rm -rf types && mv -f \"$t/keep\" types; s=$?; rm -rf \"$t\"; exit $s"
   },
   "devDependencies": {
-    "@ansanloms/redocly-plugins": "github:ansanloms/redocly-plugins#0.5.1",
+    "@ansanloms/redocly-plugins": "github:ansanloms/redocly-plugins#0.2.0",
     "@anthropic-ai/claude-agent-sdk": "0.3.332",
     "@hono/node-server": "2.1.11",
     "@opentelemetry/otlp-transformer": "0.301.2",
     "@opentelemetry/resources": "3.1.1",
     "@opentelemetry/sdk-logs": "3.1.1",
     "@proofdict/textlint-rule-proofdict": "3.1.2",
-    "@redocly/cli": "2.82.0",
+    "@redocly/cli": "2.83.0",
     "@textlint-ja/textlint-rule-preset-ai-writing": "1.7.2",
     "@types/node": "26.6.6",
     "@valibot/to-json-schema": "1.8.0",
