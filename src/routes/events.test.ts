@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { EngineEvent } from "../engine.ts";
+import type { EngineEvent } from "../engine/engine.ts";
 import {
   TRIGGERED,
   config,

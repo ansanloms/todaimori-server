@@ -1,7 +1,7 @@
 import { Cron } from "croner";
-import type { EventHub } from "./events.ts";
-import type { Scheduler } from "./schemas/Scheduler.ts";
-import type { Collection } from "./store/collection.ts";
+import type { EventHub } from "../events/events.ts";
+import type { Scheduler } from "../schemas/Scheduler.ts";
+import type { Collection } from "../store/collection.ts";
 
 // 保存されている定期実行の定義を、時刻が来たら発火させる。HTTP を知らない。
 export interface Scheduling {

@@ -4,7 +4,7 @@ import type {
   ApprovalAnswer,
   ApprovalRequest,
   EngineEvent,
-} from "../engine.ts";
+} from "../engine/engine.ts";
 import {
   ResponseFailure_approvalCommentNotAllowed,
   ResponseFailure_approvalInvalidAnswer,

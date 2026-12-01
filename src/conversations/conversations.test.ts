@@ -11,8 +11,8 @@ import type {
   EngineEvent,
   QuestionItem,
   QuestionReply,
-} from "../engine.ts";
-import { createEventHub } from "../events.ts";
+} from "../engine/engine.ts";
+import { createEventHub } from "../events/events.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import { createCollection } from "../store/collection.ts";

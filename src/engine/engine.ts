@@ -1,16 +1,14 @@
 import { deleteSession, query } from "@anthropic-ai/claude-agent-sdk";
 import type {
-  CanUseTool,
   EffortLevel,
   Options,
-  PermissionResult,
-  PermissionUpdate,
   SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import type * as v from "valibot";
-import type { ConversationConfig } from "./schemas/ConversationConfig.ts";
-import type { questionAnswerSchema } from "./schemas/QuestionAnswer.ts";
-import type { questionItemSchema } from "./schemas/QuestionItem.ts";
+import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
+import type { questionAnswerSchema } from "../schemas/QuestionAnswer.ts";
+import type { questionItemSchema } from "../schemas/QuestionItem.ts";
+import { createCanUseTool } from "./canUseTool.ts";
 
 export type QuestionItem = v.InferOutput<typeof questionItemSchema>;
 export type QuestionAnswer = v.InferOutput<typeof questionAnswerSchema>;
@@ -142,160 +140,6 @@ export function buildQueryOptions(
     permissionMode: "default",
     env: { ...process.env, CLAUDE_CONFIG_DIR: deps.configDir },
   };
-}
-
-// suggestions のうち、許可の規則を足すもの。
-function allowRuleUpdates(suggestions: PermissionUpdate[] | undefined) {
-  return (suggestions ?? []).flatMap((suggestion) =>
-    suggestion.type === "addRules" && suggestion.behavior === "allow"
-      ? [suggestion]
-      : [],
-  );
-}
-
-// 「今後は聞かない」で覚える規則の表示用の文字列。ruleContent が在れば `toolName(ruleContent)`、無ければ toolName。
-// 1 つも無ければ undefined を返す。
-export function approvalRules(
-  suggestions: PermissionUpdate[] | undefined,
-): string[] | undefined {
-  const rules = allowRuleUpdates(suggestions).flatMap((suggestion) =>
-    suggestion.rules.map((rule) =>
-      rule.ruleContent === undefined
-        ? rule.toolName
-        : `${rule.toolName}(${rule.ruleContent})`,
-    ),
-  );
-  return rules.length === 0 ? undefined : rules;
-}
-
-// 承認への答えを SDK の PermissionResult に写す。
-// allowAlways は、許可の規則の suggestion を保存先 userSettings にして返す。設定用ディレクトリに残り、別の実行でも効く。
-export function toApprovalResult(
-  answer: ApprovalAnswer,
-  input: Record<string, unknown>,
-  suggestions: PermissionUpdate[] | undefined,
-): PermissionResult {
-  switch (answer.answer) {
-    case "allow":
-      return { behavior: "allow", updatedInput: input };
-    case "allowAlways":
-      return {
-        behavior: "allow",
-        updatedInput: input,
-        updatedPermissions: allowRuleUpdates(suggestions).map((suggestion) => ({
-          ...suggestion,
-          destination: "userSettings" as const,
-        })),
-      };
-    case "deny":
-      return { behavior: "deny", message: answer.comment };
-  }
-}
-
-// 質問の 1 つへの答えを、SDK が受ける文字列にする。選んだ label と自由入力を ", " で繋ぐ。
-function answerText(answer: QuestionAnswer): string {
-  return [
-    ...(answer.labels ?? []),
-    ...(answer.text === undefined ? [] : [answer.text]),
-  ].join(", ");
-}
-
-// 質問への答えを SDK の PermissionResult に写す。answers は質問の文面をキーにする。
-export function toQuestionResult(
-  reply: QuestionReply,
-  input: Record<string, unknown>,
-  request: QuestionRequest,
-): PermissionResult {
-  if (reply.answer === "decline") {
-    return {
-      behavior: "deny",
-      message:
-        reply.comment === undefined
-          ? "利用者は質問に答えるのを断った。"
-          : `利用者は質問に答えるのを断った。理由: ${reply.comment}`,
-    };
-  }
-  const answers: Record<string, string> = {};
-  request.questions.forEach((item, index) => {
-    const answer = reply.answers[index];
-    if (answer !== undefined) {
-      answers[item.question] = answerText(answer);
-    }
-  });
-  return {
-    behavior: "allow",
-    updatedInput: { questions: input.questions, answers },
-  };
-}
-
-// canUseTool を作る。AskUserQuestion は質問、それ以外は承認として ask に問い合わせる。
-// options.signal が abort されたら (close の後)、答えを待たずに deny を返す。中身は使われない。
-export function createCanUseTool(ask: Ask): CanUseTool {
-  return async (toolName, input, options) => {
-    const answered =
-      toolName === "AskUserQuestion"
-        ? askQuestion(ask, input)
-        : askApproval(ask, toolName, input, options);
-    let onAbort = () => {};
-    const aborted = new Promise<PermissionResult>((resolve) => {
-      onAbort = () =>
-        resolve({ behavior: "deny", message: "実行を中断した。" });
-      if (options.signal.aborted) {
-        onAbort();
-      } else {
-        options.signal.addEventListener("abort", onAbort, { once: true });
-      }
-    });
-    try {
-      // race は両方の promise に handler を付けるので、負けた側の reject は未処理にならない。
-      return await Promise.race([answered, aborted]);
-    } finally {
-      options.signal.removeEventListener("abort", onAbort);
-    }
-  };
-}
-
-async function askApproval(
-  ask: Ask,
-  toolName: string,
-  input: Record<string, unknown>,
-  options: {
-    suggestions?: PermissionUpdate[];
-    description?: string;
-    suppressAlwaysAllowRule?: boolean;
-  },
-): Promise<PermissionResult> {
-  // SDK が「常に許可」を出さないよう求めているときは、規則を付けない。
-  const rules = options.suppressAlwaysAllowRule
-    ? undefined
-    : approvalRules(options.suggestions);
-  const answer = await ask.approval({
-    toolName,
-    input,
-    ...(options.description === undefined || options.description === ""
-      ? {}
-      : { description: options.description }),
-    ...(rules === undefined ? {} : { rules }),
-  });
-  // 規則を出していないときの allowAlways は、規則を保存しない許可として写す。
-  return toApprovalResult(
-    options.suppressAlwaysAllowRule && answer.answer === "allowAlways"
-      ? { answer: "allow" }
-      : answer,
-    input,
-    options.suggestions,
-  );
-}
-
-async function askQuestion(
-  ask: Ask,
-  input: Record<string, unknown>,
-): Promise<PermissionResult> {
-  // 形は検査せず、そのまま流す。
-  const request: QuestionRequest = {
-    questions: input.questions as QuestionItem[],
-  };
-  return toQuestionResult(await ask.question(request), input, request);
 }
 
 // SDK を呼ぶ Engine。入力 1 件ごとに query を 1 回呼び、文脈は resume で引き継ぐ。

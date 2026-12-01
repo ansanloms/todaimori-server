@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
-import type { Engine, QuestionAnswer } from "../engine.ts";
-import type { EventHub } from "../events.ts";
+import type { Engine, QuestionAnswer } from "../engine/engine.ts";
+import type { EventHub } from "../events/events.ts";
 import type { approvalSchema } from "../schemas/Approval.ts";
 import type { Conversation } from "../schemas/Conversation.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";

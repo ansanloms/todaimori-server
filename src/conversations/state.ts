@@ -3,7 +3,7 @@ import type {
   ApprovalRequest,
   QuestionReply,
   QuestionRequest,
-} from "../engine.ts";
+} from "../engine/engine.ts";
 import type { Conversation } from "../schemas/Conversation.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import type { Approval, Question } from "./conversations.ts";
