@@ -211,16 +211,14 @@ export function createConversations(deps: {
         }
       }
     } catch (err) {
-      const instance = `urn:uuid:${randomUUID()}`;
       deps.logger.error("会話の実行に失敗した。", {
         "todaimori.conversation.id": id,
-        "todaimori.failure.instance": instance,
         err,
       });
       // 中断した実行と、削除した会話の実行は failure にしない。
       if (!signal.aborted && !run.deleted) {
         try {
-          // 原因の文と、ログと照合する ID を載せる。
+          // 原因の文を載せる。
           // 文には AI の応答の断片が入りうるので、長さを切る。
           const detail = failureDetail(err);
           await publish(id, run, (conversation) => ({
@@ -231,7 +229,6 @@ export function createConversations(deps: {
               title: "Internal Server Error",
               status: 500,
               ...(detail === undefined ? {} : { detail }),
-              instance,
             },
           }));
         } catch (publishErr) {

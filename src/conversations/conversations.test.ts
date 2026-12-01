@@ -21,9 +21,6 @@ import { openDatabase } from "../store/database.ts";
 
 const config: ConversationConfig = { model: "haiku", effort: "low" };
 
-const UUID_URN =
-  /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 // failure イベントの failure を取り出す。
 function failureOf(event: ServerEvent | undefined) {
   assert.equal(event?.type, "failure");
@@ -315,7 +312,6 @@ test("失敗すると failure、idle の順に流し、原因の文と ID を載
     "conversation.idle",
   ]);
   const failure = failureOf(events[1]);
-  assert.match(failure.instance ?? "", UUID_URN);
   assert.deepEqual(events[1], {
     type: "failure",
     conversation: { id: "chat:1", config },
@@ -324,13 +320,9 @@ test("失敗すると failure、idle の順に流し、原因の文と ID を載
       title: "Internal Server Error",
       status: 500,
       detail: "boom",
-      instance: failure.instance,
     },
   });
-  assert.equal(
-    logger.errors()[0].context["todaimori.failure.instance"],
-    failure.instance,
-  );
+  assert.equal("instance" in failure, false);
   assert.equal(calls.length, 2);
 });
 
@@ -374,13 +366,11 @@ test("failure の detail は、Error でない値が投げられたら、その�
 test("failure の detail は、文が空の Error では付けない", async () => {
   const failure = await failWith(new Error(""));
   assert.equal("detail" in failure, false);
-  assert.match(failure.instance ?? "", UUID_URN);
 });
 
 test("failure の detail は、文字列にできない値 (null prototype) が投げられたら付けない", async () => {
   const failure = await failWith(Object.create(null));
   assert.equal("detail" in failure, false);
-  assert.match(failure.instance ?? "", UUID_URN);
 });
 
 test("failure の detail は、toString が例外を投げる値が投げられたら付けない", async () => {
@@ -390,7 +380,6 @@ test("failure の detail は、toString が例外を投げる値が投げられ�
     },
   });
   assert.equal("detail" in failure, false);
-  assert.match(failure.instance ?? "", UUID_URN);
 });
 
 test("failure の detail は、message の getter が例外を投げる Error では付けない", async () => {
@@ -402,7 +391,6 @@ test("failure の detail は、message の getter が例外を投げる Error �
   });
   const failure = await failWith(err);
   assert.equal("detail" in failure, false);
-  assert.match(failure.instance ?? "", UUID_URN);
 });
 
 test("failure の detail は、message が文字列でない Error (undefined) では付けない", async () => {
@@ -410,13 +398,11 @@ test("failure の detail は、message が文字列でない Error (undefined) �
     Object.assign(new Error(), { message: undefined }),
   );
   assert.equal("detail" in failure, false);
-  assert.match(failure.instance ?? "", UUID_URN);
 });
 
 test("failure の detail は、message が文字列でない Error (数値) では付けない", async () => {
   const failure = await failWith(Object.assign(new Error(), { message: 42 }));
   assert.equal("detail" in failure, false);
-  assert.match(failure.instance ?? "", UUID_URN);
 });
 
 test("session を保存し、次の実行へ渡す", async () => {

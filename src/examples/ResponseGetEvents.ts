@@ -108,7 +108,6 @@ export const event_failure = {
     title: "Internal Server Error",
     status: 500,
     detail: "実行が失敗した: assistant message の error: rate_limit",
-    instance: "urn:uuid:3f2b8c1e-5a47-4d9e-8b06-1c7a92d4e0f5",
   },
 } satisfies ServerEvent;
 export const event_messageCreated = {
