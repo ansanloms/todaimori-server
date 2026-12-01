@@ -107,7 +107,7 @@ export const event_failure = {
     type: "about:blank",
     title: "Internal Server Error",
     status: 500,
-    detail: "実行に失敗した。",
+    detail: "実行が失敗した: assistant message の error: rate_limit",
   },
 } satisfies ServerEvent;
 export const event_messageCreated = {

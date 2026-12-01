@@ -23,6 +23,33 @@ import { createWaits } from "./waits.ts";
 export { conversationRecordSchema } from "./state.ts";
 export type { ConversationRecord } from "./state.ts";
 
+// failure の detail の長さの上限 (UTF-16 code unit。切った印を含む)。
+const MAX_FAILURE_DETAIL_LENGTH = 1000;
+
+// 例外の文を detail にする。上限を超えたら切り、切った印 `…` を末尾に付ける。
+// 空文字なら undefined を返す。文字列にできない値が投げられたときや、文を文字列として取り出せないときも undefined を返す。
+// サロゲートペアの途中では切らない。
+function failureDetail(err: unknown): string | undefined {
+  let text: unknown;
+  try {
+    text = err instanceof Error ? err.message : String(err);
+  } catch {
+    return undefined;
+  }
+  if (typeof text !== "string") {
+    return undefined;
+  }
+  if (text.length <= MAX_FAILURE_DETAIL_LENGTH) {
+    return text === "" ? undefined : text;
+  }
+  let end = MAX_FAILURE_DETAIL_LENGTH - 1;
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) {
+    end -= 1;
+  }
+  return `${text.slice(0, end)}…`;
+}
+
 // 記録が無ければ例外を投げる。
 function requireRecord(
   id: string,
@@ -191,7 +218,9 @@ export function createConversations(deps: {
       // 中断した実行と、削除した会話の実行は failure にしない。
       if (!signal.aborted && !run.deleted) {
         try {
-          // 原因は出さない。
+          // 原因の文を載せる。
+          // 文には AI の応答の断片が入りうるので、長さを切る。
+          const detail = failureDetail(err);
           await publish(id, run, (conversation) => ({
             type: "failure",
             conversation,
@@ -199,6 +228,7 @@ export function createConversations(deps: {
               type: "about:blank",
               title: "Internal Server Error",
               status: 500,
+              ...(detail === undefined ? {} : { detail }),
             },
           }));
         } catch (publishErr) {
