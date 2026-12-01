@@ -1,3 +1,5 @@
+import type { Logger } from "../logging/logging.ts";
+
 // 閉じるのを待つ上限 (ミリ秒)。超えた接続は abort で打ち切り、node の応答があればその socket も破棄する。
 // 流し切りと close は client が読むまで終わらない。読まずに繋いだままの client が 1 つ居ても、shutdown を止めないための上限。
 // stream を abort するだけでは、socket の buffer が埋まった応答は終わらず、server.close の callback が走らない。
@@ -15,10 +17,12 @@ export interface EventStreams {
   closeAll(): Promise<void>;
 }
 
-export function createEventStreams(
-  options: { closeTimeoutMs?: number } = {},
-): EventStreams {
+export function createEventStreams(options: {
+  closeTimeoutMs?: number;
+  logger: Logger;
+}): EventStreams {
   const closeTimeoutMs = options.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS;
+  const { logger } = options;
   const closers = new Set<() => Promise<void>>();
   // 上限付きで閉じる。超えたら abort で打ち切り、その close の完了は待たない。
   async function closeWithin(
@@ -39,7 +43,9 @@ export function createEventStreams(
       // 上限を超えた後の失敗は race に拾われないので、ここで出力する。上限内の失敗は race 経由で呼び出し側が出力する。
       closed.catch((err: unknown) => {
         if (expired) {
-          console.error(err);
+          logger.error("SSE の接続を閉じる処理が、上限を超えた後に失敗した。", {
+            err,
+          });
         }
       });
       if ((await Promise.race([closed, timedOut])) === "timeout") {
@@ -54,7 +60,12 @@ export function createEventStreams(
   return {
     register(close, abort) {
       if (closing) {
-        closeWithin(close, abort).catch((err: unknown) => console.error(err));
+        closeWithin(close, abort).catch((err: unknown) =>
+          logger.error(
+            "server を止める間に来た SSE の接続を閉じる処理に失敗した。",
+            { err },
+          ),
+        );
         return () => {};
       }
       const closer = () => closeWithin(close, abort);
@@ -72,7 +83,9 @@ export function createEventStreams(
       // 止める処理を止めないよう reject はせず、理由だけ出す。
       for (const result of results) {
         if (result.status === "rejected") {
-          console.error(result.reason);
+          logger.error("SSE の接続を閉じる処理に失敗した。", {
+            err: result.reason,
+          });
         }
       }
     },

@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { responseGetEventsSchema } from "../schemas/ResponseGetEvents.ts";
 import { serverEventSchema } from "../schemas/ServerEvent.ts";
 import { createApp } from "../app.ts";
+import { silentLogger } from "../logging/logging.ts";
 
 // app の route から OpenAPI の定義を作る。
 export async function generateDefinition(app: Hono) {
@@ -66,6 +67,7 @@ const definitionDeps: Parameters<typeof createApp>[0] = {
   events: { subscribe: unused, publish: unused },
   scheduling: { set: unused, remove: unused },
   streams: { register: unused, closeAll: unused },
+  logger: silentLogger,
   conversations: {
     put: unused,
     input: unused,

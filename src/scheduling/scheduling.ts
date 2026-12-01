@@ -1,5 +1,6 @@
 import { Cron } from "croner";
 import type { EventHub } from "../events/events.ts";
+import type { Logger } from "../logging/logging.ts";
 import { schedulerEntries } from "../schemas/Scheduler.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import type { Collection } from "../store/collection.ts";
@@ -19,6 +20,7 @@ const schedulerKeys = Object.keys(schedulerEntries) as Array<keyof Scheduler>;
 export function createScheduling(deps: {
   schedulers: Collection<Scheduler>;
   events: EventHub;
+  logger: Logger;
 }): Scheduling & { start(): Promise<void>; stop(): void } {
   // job と、その job を作ったときの定義を組で持つ。
   const jobs = new Map<string, { job: Cron; scheduler: Scheduler }>();
@@ -37,7 +39,10 @@ export function createScheduling(deps: {
         try {
           await deps.schedulers.delete(scheduler.id);
         } catch (err) {
-          console.error(err);
+          deps.logger.error(
+            "once の定義を消せず、発火を見送る。次に一致した時刻でやり直す。",
+            { schedulerId: scheduler.id, err },
+          );
           return;
         }
         job.stop();
@@ -51,7 +56,10 @@ export function createScheduling(deps: {
         trigger: "schedule",
       });
     } catch (err) {
-      console.error(err);
+      deps.logger.error("定期実行の発火の処理に失敗した。", {
+        schedulerId: scheduler.id,
+        err,
+      });
     }
   }
 
@@ -77,12 +85,23 @@ export function createScheduling(deps: {
     try {
       job = new Cron(
         scheduler.schedule,
-        { mode: "5-part", catch: (err) => console.error(err) },
+        {
+          mode: "5-part",
+          catch: (err) =>
+            deps.logger.error("定期実行の job の処理が例外で終わった。", {
+              schedulerId: scheduler.id,
+              err,
+            }),
+        },
         (self) => fire(scheduler, self),
       );
     } catch (err) {
       // croner が解釈できない式。定義は消さない。
-      console.error(`${scheduler.id}: schedule を解釈できない。`, err);
+      deps.logger.error("schedule を解釈できない。job を立てずに続ける。", {
+        schedulerId: scheduler.id,
+        schedule: scheduler.schedule,
+        err,
+      });
       return;
     }
     jobs.set(scheduler.id, { job, scheduler });
@@ -97,7 +116,9 @@ export function createScheduling(deps: {
         stored = await deps.schedulers.list();
       } catch (err) {
         // 読めない行が 1 つでもあると list 全体が失敗する。server は止めず、job は立てない。
-        console.error("保存済みの定義を読めない。job を立てずに続ける。", err);
+        deps.logger.error("保存済みの定義を読めない。job を立てずに続ける。", {
+          err,
+        });
         return;
       }
       for (const scheduler of stored) {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Ask } from "../engine/engine.ts";
+import type { Logger } from "../logging/logging.ts";
 import type { Approval } from "../schemas/Approval.ts";
 import type { Conversation } from "../schemas/Conversation.ts";
 import type { Question } from "../schemas/Question.ts";
@@ -64,13 +65,24 @@ const byRequest = (a: Entry, b: Entry) =>
   a.requestedAt - b.requestedAt ||
   Buffer.compare(Buffer.from(a.id), Buffer.from(b.id));
 
+// 待ちを指す id。承認は approvalId、質問は questionId に載せる。
+function idsOf(entry: Entry): Record<string, string> {
+  return {
+    conversationId: entry.conversationId,
+    ...(entry.kind === "approval"
+      ? { approvalId: entry.id }
+      : { questionId: entry.id }),
+  };
+}
+
 // 承認と質問の待ち。
 export function createWaits(deps: {
   store: Collection<ConversationRecord>;
   answerTimeoutMs: number;
   publishAll: PublishAll;
+  logger: Logger;
 }) {
-  const { publishAll } = deps;
+  const { publishAll, logger } = deps;
   // 答えを待っている承認と質問を、ID で引く。承認と質問の ID は混ざらない。
   const entries = new Map<string, Entry>();
 
@@ -108,7 +120,12 @@ export function createWaits(deps: {
     }
     return publishAll(id, run, (conversation) =>
       cancelledEvents(cancelled, conversation),
-    ).catch(console.error);
+    ).catch((err: unknown) =>
+      logger.error("実行の待ち全部の打ち切りのイベントを流すのに失敗した。", {
+        conversationId: id,
+        err,
+      }),
+    );
   }
 
   // 実行を終える。その待ちを reason で、同じ会話のほかの待ちを cancelled で打ち切り、実行を中断する。
@@ -130,7 +147,10 @@ export function createWaits(deps: {
       ]);
     } catch (err) {
       // 中断は適用済みなので、発行の失敗は呼び出し側へ出さない。
-      console.error(err);
+      logger.error(
+        "拒否と、ほかの待ちの打ち切りのイベントを流すのに失敗した。中断は適用済みで続ける。",
+        { ...idsOf(entry), err },
+      );
     } finally {
       abort.abort();
     }
@@ -156,7 +176,10 @@ export function createWaits(deps: {
       ]);
     } catch (err) {
       // 答えは適用済みなので、発行の失敗は呼び出し側へ出さない。
-      console.error(err);
+      logger.error(
+        "答えのイベントを流すのに失敗した。答えは適用済みで続ける。",
+        { ...idsOf(entry), err },
+      );
     } finally {
       settle();
     }
@@ -189,7 +212,12 @@ export function createWaits(deps: {
         expiresAt: now + deps.answerTimeoutMs,
       },
       setTimeout(() => {
-        expire(entry).catch(console.error);
+        expire(entry).catch((err: unknown) =>
+          logger.error("期限切れの承認・質問の処理に失敗した。", {
+            ...idsOf(entry),
+            err,
+          }),
+        );
       }, deps.answerTimeoutMs),
     );
     entry.timer.unref();
@@ -198,7 +226,12 @@ export function createWaits(deps: {
     // 公開は待たない。store は同期で動く前提で、この requested は後続の答えや打ち切りのイベントより先に流れる。
     publishAll(id, run, (conversation) => [
       requestedEvent(entry, conversation),
-    ]).catch(console.error);
+    ]).catch((err: unknown) =>
+      logger.error("承認・質問の要求のイベントを流すのに失敗した。", {
+        ...idsOf(entry),
+        err,
+      }),
+    );
   }
 
   function askOf(id: string, run: Run, signal: AbortSignal): Ask {

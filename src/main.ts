@@ -10,6 +10,7 @@ import {
 import { createClaudeEngine } from "./engine/engine.ts";
 import { createEventHub } from "./events/events.ts";
 import { createEventStreams } from "./events/streams.ts";
+import { createLogger } from "./logging/logging.ts";
 import { schedulerSchema } from "./schemas/Scheduler.ts";
 import { createShutdown } from "./shutdown.ts";
 import { createScheduling } from "./scheduling/scheduling.ts";
@@ -43,23 +44,27 @@ const conversationStore = createCollection(
   "conversations",
   conversationRecordSchema,
 );
-const events = createEventHub();
+// 出力の出口。1 つ作って配る。
+const logger = createLogger({ out: process.stdout, err: process.stderr });
+const events = createEventHub({ logger });
 const conversations = createConversations({
   store: conversationStore,
   events,
   engine: createClaudeEngine({ cwd: workspaceDir, configDir }),
   answerTimeoutMs: answerTimeoutSeconds * 1000,
+  logger,
 });
-const scheduling = createScheduling({ schedulers, events });
+const scheduling = createScheduling({ schedulers, events, logger });
 // 保存済みの定義の job を作ってから待ち受ける。
 await scheduling.start();
-const streams = createEventStreams();
+const streams = createEventStreams({ logger });
 const app = createApp({
   schedulers,
   events,
   scheduling,
   conversations,
   streams,
+  logger,
 });
 
 // API に認証を定義しないため、既定は loopback だけで待ち受ける (HOST・PORT が空文字でも既定に落とす)。
@@ -77,5 +82,5 @@ createShutdown({
   streams,
   exit: (code) => process.exit(code),
   on: (signal, listener) => process.on(signal, listener),
-  logError: (err) => console.error(err),
+  logger,
 });

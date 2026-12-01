@@ -1,3 +1,5 @@
+import type { Logger } from "./logging/logging.ts";
+
 // 止めるときに触る server。serve の戻り値の型は HTTP/2 の server も含むので、必要な口だけを受ける。
 export interface ShutdownServer {
   close(callback?: () => void): unknown;
@@ -11,7 +13,7 @@ export interface ShutdownDeps {
   exit(code: number): void;
   // signal の受け口。process.on を渡す。
   on(signal: "SIGTERM" | "SIGINT", listener: () => void): void;
-  logError(err: unknown): void;
+  logger: Logger;
   // server.close の完了を待つ上限 (ミリ秒)。既定は DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS。
   connectionsCloseTimeoutMs?: number;
 }
@@ -30,7 +32,7 @@ export const DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS = 5_000;
 // 端末の Ctrl-C は、同じ process group に居る子 process (claude) にも届くので、1 回で実行が打ち切られる。
 // process group へ SIGINT を 1 回送って数えたところ、`node src/main.ts`・`npm start`・`npm run dev` のどれでも、server は 1 回と数えた。
 export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
-  const { server, scheduling, conversations, streams, exit, logError } = deps;
+  const { server, scheduling, conversations, streams, exit, logger } = deps;
   const connectionsCloseTimeoutMs =
     deps.connectionsCloseTimeoutMs ?? DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS;
   let signals = 0;
@@ -101,7 +103,7 @@ export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
         exitNow();
       }
     } catch (err) {
-      logError(err);
+      logger.error("server を止める処理に失敗した。", { err });
       exit(1);
     }
   }

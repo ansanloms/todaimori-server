@@ -14,7 +14,6 @@ import {
   setup,
   trigger,
 } from "../testing/app.ts";
-import { createEventStreams } from "../events/streams.ts";
 import { MAX_PENDING_WRITES } from "./events.ts";
 
 test("GET /events は 200 と text/event-stream を返す", async () => {
@@ -246,7 +245,7 @@ const FILL_COUNT = 16;
 test("実際の server でも、読まずに buffer を埋めた client が居て、closeAll の後に server.close が上限内に終わる", async (t) => {
   const closeTimeoutMs = 200;
   const { events, streams, dispose, closesWithin, isStalled } =
-    await listenWithStalledClient(createEventStreams({ closeTimeoutMs }));
+    await listenWithStalledClient({ closeTimeoutMs });
   try {
     // socket の buffer に収まらない量を流し、closeAll の時点で stream の未送信を残す。
     const big = { ...scheduler, input: "x".repeat(FILL_BYTES) };
@@ -280,7 +279,7 @@ test("実際の server でも、読まずに buffer を埋めた client が居�
 
 test("実際の server で、読まない client の未送信が上限を超えて切られた後も、closeAll と server.close が終わる", async () => {
   const { events, streams, subscriptions, dispose, closesWithin } =
-    await listenWithStalledClient(createEventStreams({ closeTimeoutMs: 200 }));
+    await listenWithStalledClient({ closeTimeoutMs: 200 });
   try {
     // 先に大きい event で socket を詰まらせ、node の応答が drain を待つ状態にする。
     // これが無いと、上限を超えて abort しただけで応答が終わり、socket を破棄する処理を入れなくても通ってしまう。

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Engine } from "../engine/engine.ts";
 import type { EventHub } from "../events/events.ts";
+import type { Logger } from "../logging/logging.ts";
 import type { Approval } from "../schemas/Approval.ts";
 import type { Conversation } from "../schemas/Conversation.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
@@ -85,6 +86,7 @@ export function createConversations(deps: {
   engine: Engine;
   // 承認と質問の期限 (ミリ秒)。
   answerTimeoutMs: number;
+  logger: Logger;
 }): Conversations {
   const runs = new Map<string, Run>();
   // 始めた drain。close が終わりを待つ。
@@ -114,6 +116,7 @@ export function createConversations(deps: {
     store: deps.store,
     answerTimeoutMs: deps.answerTimeoutMs,
     publishAll,
+    logger: deps.logger,
   });
 
   function publish(
@@ -176,7 +179,10 @@ export function createConversations(deps: {
         }
       }
     } catch (err) {
-      console.error(err);
+      deps.logger.error("会話の実行に失敗した。", {
+        conversationId: id,
+        err,
+      });
       // 中断した実行と、削除した会話の実行は failure にしない。
       if (!signal.aborted && !run.deleted) {
         try {
@@ -191,7 +197,10 @@ export function createConversations(deps: {
             },
           }));
         } catch (publishErr) {
-          console.error(publishErr);
+          deps.logger.error("実行の失敗 (failure) を流すのに失敗した。", {
+            conversationId: id,
+            err: publishErr,
+          });
         }
       }
     }
@@ -206,7 +215,10 @@ export function createConversations(deps: {
         conversation,
       }));
     } catch (err) {
-      console.error(err);
+      deps.logger.error("実行の終わり (idle) を流すのに失敗した。", {
+        conversationId: id,
+        err,
+      });
     }
   }
 
@@ -290,7 +302,10 @@ export function createConversations(deps: {
         () => drains.delete(draining),
         (err) => {
           drains.delete(draining);
-          console.error(err);
+          deps.logger.error("会話の入力の処理が例外で終わった。", {
+            conversationId: id,
+            err,
+          });
         },
       );
       return "accepted";
@@ -358,7 +373,11 @@ export function createConversations(deps: {
         try {
           await deps.engine.forget(sessionId);
         } catch (err) {
-          console.error(err);
+          deps.logger.error("engine の session を消すのに失敗した。", {
+            conversationId: id,
+            sessionId,
+            err,
+          });
         }
       }
       return true;

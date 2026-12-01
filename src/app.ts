@@ -1,6 +1,7 @@
 import { STATUS_CODES } from "node:http";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import type { Logger } from "./logging/logging.ts";
 import type { Failure } from "./schemas/Failure.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
 import type { Conversations } from "./conversations/conversations.ts";
@@ -21,6 +22,7 @@ export function createApp(deps: {
   scheduling: Scheduling;
   conversations: Conversations;
   streams: EventStreams;
+  logger: Logger;
 }) {
   const app = new Hono()
     .route("/", createSchedulersRoutes(deps))
@@ -39,7 +41,12 @@ export function createApp(deps: {
     if (err instanceof HTTPException) {
       const status = err.status;
       if (status >= 500) {
-        console.error(err);
+        deps.logger.error("要求の処理で 5xx の HTTPException が起きた。", {
+          method: c.req.method,
+          path: c.req.path,
+          status,
+          err,
+        });
       }
       const body: Failure = {
         type: "about:blank",
@@ -48,7 +55,11 @@ export function createApp(deps: {
       };
       return c.json(body, status, PROBLEM_JSON);
     }
-    console.error(err);
+    deps.logger.error("要求の処理で想定しない例外が起きた。", {
+      method: c.req.method,
+      path: c.req.path,
+      err,
+    });
     const body: Failure = {
       type: "about:blank",
       title: "Internal Server Error",

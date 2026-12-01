@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import { createEventHub } from "./events.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
+import { silentLogger } from "../logging/logging.ts";
+import { recordingLogger } from "../testing/logger.ts";
 
 const event: ServerEvent = {
   type: "scheduler.triggered",
@@ -15,7 +17,7 @@ const event: ServerEvent = {
 };
 
 test("購読した listener にイベントが届く", () => {
-  const hub = createEventHub();
+  const hub = createEventHub({ logger: silentLogger });
   const received: ServerEvent[] = [];
   hub.subscribe((e) => received.push(e));
 
@@ -25,7 +27,7 @@ test("購読した listener にイベントが届く", () => {
 });
 
 test("複数の listener に届く", () => {
-  const hub = createEventHub();
+  const hub = createEventHub({ logger: silentLogger });
   const a: ServerEvent[] = [];
   const b: ServerEvent[] = [];
   hub.subscribe((e) => a.push(e));
@@ -38,7 +40,7 @@ test("複数の listener に届く", () => {
 });
 
 test("外した listener には届かない。外す関数を 2 回呼んでも害は無い", () => {
-  const hub = createEventHub();
+  const hub = createEventHub({ logger: silentLogger });
   const removed: ServerEvent[] = [];
   const kept: ServerEvent[] = [];
   const unsubscribe = hub.subscribe((e) => removed.push(e));
@@ -52,9 +54,9 @@ test("外した listener には届かない。外す関数を 2 回呼んでも�
   assert.deepEqual(kept, [event]);
 });
 
-test("listener が例外を投げても残りに届き、console.error に記録する", () => {
-  const hub = createEventHub();
-  const logged = mock.method(console, "error", () => {});
+test("listener が例外を投げても残りに届き、記録する", () => {
+  const logger = recordingLogger();
+  const hub = createEventHub({ logger });
   const received: ServerEvent[] = [];
   const failure = new Error("boom");
   hub.subscribe(() => {
@@ -62,12 +64,12 @@ test("listener が例外を投げても残りに届き、console.error に記録
   });
   hub.subscribe((e) => received.push(e));
 
-  try {
-    hub.publish(event);
-    assert.deepEqual(received, [event]);
-    assert.equal(logged.mock.callCount(), 1);
-    assert.equal(logged.mock.calls[0]?.arguments[0], failure);
-  } finally {
-    logged.mock.restore();
-  }
+  hub.publish(event);
+  assert.deepEqual(received, [event]);
+  assert.equal(logger.errors().length, 1);
+  assert.equal(
+    logger.errors()[0]?.msg,
+    "イベントの listener が例外を投げた。残りの listener へは流し続ける。",
+  );
+  assert.equal(logger.errors()[0]?.context.err, failure);
 });

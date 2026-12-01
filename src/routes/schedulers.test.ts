@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import type { createApp } from "../app.ts";
 import { ResponseFailure_invalidQuery } from "../examples/ResponseFailure.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
@@ -177,17 +177,11 @@ test("PUT /schedulers/{id} は定義に合わない body に 400 を返す", asy
 });
 
 test("PUT /schedulers/{id} は壊れた JSON に detail 無しの 400 を返す", async () => {
-  const { app } = setup();
+  const { app, logger } = setup();
 
-  const logged = mock.method(console, "error", () => {});
-  let res: Response;
-  try {
-    res = await put(app, "a", "{");
-  } finally {
-    logged.mock.restore();
-  }
+  const res = await put(app, "a", "{");
 
-  assert.equal(logged.mock.callCount(), 0);
+  assert.equal(logger.errors().length, 0);
   await assertProblem(res, 400, "Bad Request");
 });
 
