@@ -73,7 +73,7 @@ export const requireJson = createMiddleware(async (c, next) => {
 });
 
 // schema に合わなければ detail を付けて 400 を返す。detail が関数なら、検査前の入力から選ぶ (undefined なら detail 無し)。check は schema の外の検査で、問題があれば detail を返す。
-// hook の result.data は成功のときも検査前の入力なので、check へは schema の出力を渡すために、もう一度 schema を通す。
+// hook の result.data は成功のときも検査前の入力なので、check へは schema の出力を渡すために、もう一度 schema を通す。検査を通った同じ入力なので、2 回目は失敗しない。
 // validator を 1 つの middleware のまま返すのは、describeRoute が validator の持つ requestBody の定義を読むため。
 export function validateBody<S extends v.GenericSchema>(
   schema: S,
@@ -89,11 +89,7 @@ export function validateBody<S extends v.GenericSchema>(
     if (check === undefined) {
       return;
     }
-    const parsed = v.safeParse(schema, result.data);
-    if (!parsed.success) {
-      return problem(c, 400, detailOf(result.data));
-    }
-    const problemDetail = check(parsed.output);
+    const problemDetail = check(v.parse(schema, result.data));
     if (problemDetail !== undefined) {
       return problem(c, 400, problemDetail);
     }

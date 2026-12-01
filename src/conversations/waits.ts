@@ -41,10 +41,6 @@ function checkReply(
   }
   for (const [index, item] of questions.entries()) {
     const answer = answers[index];
-    // 穴のある配列は個数が合っていても答えが欠けている。
-    if (answer === undefined) {
-      return "countMismatch";
-    }
     const known = new Set(item.options.map((option) => option.label));
     if ((answer.labels ?? []).some((label) => !known.has(label))) {
       return "labelUnknown";

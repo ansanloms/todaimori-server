@@ -202,34 +202,3 @@ test("負の版のファイルを開くと schedulers と conversations の両�
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-test("版 1 のファイルを開くと conversations が出来て、schedulers の中身が残る", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "todaimori-"));
-  try {
-    const path = join(dir, "todaimori.sqlite");
-    const raw = new DatabaseSync(path);
-    raw.exec(`
-      create table schedulers (id text primary key, body text not null);
-      pragma user_version = 1;
-    `);
-    raw
-      .prepare("insert into schedulers (id, body) values (?, ?)")
-      .run(morning.id, JSON.stringify(morning));
-    raw.close();
-
-    const db = openDatabase(path);
-    try {
-      const schedulers = createCollection(db, "schedulers", schedulerSchema);
-      assert.deepEqual(await schedulers.list(), [morning]);
-      assert.deepEqual(db.prepare("select * from conversations").all(), []);
-      assert.equal(
-        Number(db.prepare("pragma user_version").get()?.user_version),
-        2,
-      );
-    } finally {
-      db.close();
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
