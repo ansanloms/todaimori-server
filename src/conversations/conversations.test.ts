@@ -21,6 +21,15 @@ import { openDatabase } from "../store/database.ts";
 
 const config: ConversationConfig = { model: "haiku", effort: "low" };
 
+const UUID_URN =
+  /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+// failure イベントの failure を取り出す。
+function failureOf(event: ServerEvent | undefined) {
+  assert.equal(event?.type, "failure");
+  return (event as Extract<ServerEvent, { type: "failure" }>).failure;
+}
+
 type Call = {
   text: string;
   files?: readonly { mediaType: string; data: string }[];
@@ -274,8 +283,8 @@ test("複数の入力は 1 件ずつ直列に実行し、idle の後に次の ru
   );
 });
 
-test("失敗すると failure、idle の順に流し、原因を出さず、待ち行列を続ける", async () => {
-  const thrown = new Error("secret");
+test("失敗すると failure、idle の順に流し、原因の文と ID を載せ、待ち行列を続ける", async () => {
+  const thrown = new Error("boom");
   const { conversations, events, calls, logger } = setup(
     async function* (call) {
       if (call.text === "1") {
@@ -305,6 +314,8 @@ test("失敗すると failure、idle の順に流し、原因を出さず、待�
     "message.created",
     "conversation.idle",
   ]);
+  const failure = failureOf(events[1]);
+  assert.match(failure.instance ?? "", UUID_URN);
   assert.deepEqual(events[1], {
     type: "failure",
     conversation: { id: "chat:1", config },
@@ -312,9 +323,100 @@ test("失敗すると failure、idle の順に流し、原因を出さず、待�
       type: "about:blank",
       title: "Internal Server Error",
       status: 500,
+      detail: "boom",
+      instance: failure.instance,
     },
   });
+  assert.equal(
+    logger.errors()[0].context["todaimori.failure.instance"],
+    failure.instance,
+  );
   assert.equal(calls.length, 2);
+});
+
+// 失敗させて、流れた failure を返す。
+async function failWith(thrown: unknown) {
+  const { conversations, events } = setup(async function* () {
+    yield* [] as EngineEvent[];
+    throw thrown;
+  });
+  await conversations.put("chat:1", config);
+  await conversations.input("chat:1", "1");
+  await until(() => idles(events) === 1);
+  return failureOf(events[1]);
+}
+
+test("failure の detail は 1000 文字を超えると切り、末尾に … を付ける", async () => {
+  const failure = await failWith(new Error("a".repeat(1500)));
+  assert.equal(failure.detail, `${"a".repeat(999)}…`);
+  assert.equal(failure.detail?.length, 1000);
+});
+
+test("failure の detail は 1000 文字ちょうどなら切らない", async () => {
+  const failure = await failWith(new Error("a".repeat(1000)));
+  assert.equal(failure.detail, "a".repeat(1000));
+});
+
+test("failure の detail は、サロゲートペアの途中で切らない", async () => {
+  // 998 文字の後に絵文字 (2 code unit) が 999 番目と 1000 番目に掛かる。
+  const failure = await failWith(
+    new Error(`${"a".repeat(998)}😀${"b".repeat(10)}`),
+  );
+  assert.equal(failure.detail, `${"a".repeat(998)}…`);
+  assert.equal(failure.detail?.isWellFormed(), true);
+});
+
+test("failure の detail は、Error でない値が投げられたら、その文字列になる", async () => {
+  const failure = await failWith("plain text");
+  assert.equal(failure.detail, "plain text");
+});
+
+test("failure の detail は、文が空の Error では付けない", async () => {
+  const failure = await failWith(new Error(""));
+  assert.equal("detail" in failure, false);
+  assert.match(failure.instance ?? "", UUID_URN);
+});
+
+test("failure の detail は、文字列にできない値 (null prototype) が投げられたら付けない", async () => {
+  const failure = await failWith(Object.create(null));
+  assert.equal("detail" in failure, false);
+  assert.match(failure.instance ?? "", UUID_URN);
+});
+
+test("failure の detail は、toString が例外を投げる値が投げられたら付けない", async () => {
+  const failure = await failWith({
+    toString() {
+      throw new Error("toString failed");
+    },
+  });
+  assert.equal("detail" in failure, false);
+  assert.match(failure.instance ?? "", UUID_URN);
+});
+
+test("failure の detail は、message の getter が例外を投げる Error では付けない", async () => {
+  const err = new Error("boom");
+  Object.defineProperty(err, "message", {
+    get() {
+      throw new Error("message failed");
+    },
+  });
+  const failure = await failWith(err);
+  assert.equal("detail" in failure, false);
+  assert.match(failure.instance ?? "", UUID_URN);
+});
+
+test("failure の detail は、message が文字列でない Error (undefined) では付けない", async () => {
+  const failure = await failWith(
+    Object.assign(new Error(), { message: undefined }),
+  );
+  assert.equal("detail" in failure, false);
+  assert.match(failure.instance ?? "", UUID_URN);
+});
+
+test("failure の detail は、message が文字列でない Error (数値) では付けない", async () => {
+  const failure = await failWith(Object.assign(new Error(), { message: 42 }));
+  assert.equal("detail" in failure, false);
+  assert.match(failure.instance ?? "", UUID_URN);
 });
 
 test("session を保存し、次の実行へ渡す", async () => {
