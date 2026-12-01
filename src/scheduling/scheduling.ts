@@ -6,7 +6,7 @@ import type { Collection } from "../store/collection.ts";
 
 // 保存されている定期実行の定義を、時刻が来たら発火させる。HTTP を知らない。
 export interface Scheduling {
-  // その ID の job を、この定義で作り直す。今と同じ内容なら何もしない。
+  // その ID の job を、この定義で作り直す。今と同じ内容なら何もしない。stop の後は job を立てない。
   set(scheduler: Scheduler): void;
   // その ID の job を止めて外す。無ければ何もしない。
   remove(id: string): void;
@@ -22,6 +22,10 @@ export function createScheduling(deps: {
 }): Scheduling & { start(): Promise<void>; stop(): void } {
   // job と、その job を作ったときの定義を組で持つ。
   const jobs = new Map<string, { job: Cron; scheduler: Scheduler }>();
+  // stop の後は set が job を立てない。server を止める間も HTTP は開いていて、
+  // PUT /schedulers/{id} が届くと route が set を呼ぶ。印が無いと、止めたはずの job がまた立つ。
+  // 印は戻せない。stop の後に start を呼んでも、set が何もしないので job は立たず、何も出力されない。
+  let stopped = false;
 
   // 時刻が来たときの処理。例外は記録して process を落とさない。
   async function fire(scheduler: Scheduler, job: Cron): Promise<void> {
@@ -57,6 +61,9 @@ export function createScheduling(deps: {
   }
 
   function set(scheduler: Scheduler): void {
+    if (stopped) {
+      return;
+    }
     const current = jobs.get(scheduler.id)?.scheduler;
     if (
       current !== undefined &&
@@ -98,6 +105,7 @@ export function createScheduling(deps: {
       }
     },
     stop() {
+      stopped = true;
       for (const { job } of jobs.values()) {
         job.stop();
       }
