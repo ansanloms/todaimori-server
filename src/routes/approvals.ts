@@ -89,62 +89,58 @@ const postApprovalsIdAnswerResponses = {
   500: r500,
 };
 
-export function createApprovalsRoutes(deps: {
-  conversations: Conversations;
-}): Hono {
-  const app = new Hono();
-
-  app.get(
-    "/approvals",
-    validateApprovalsPage,
-    describeRoute({
-      operationId: "getApprovals",
-      summary: "待っている承認の一覧。",
-      tags: ["approvals"],
-      description: operationDescription("getApprovals"),
-      responses: getApprovalsResponses,
-    }),
-    async (c): Promise<ResponsesOf<typeof getApprovalsResponses>> =>
-      c.json(
-        paginate(await deps.conversations.approvals(), c.req.valid("query")),
-        200,
-      ),
-  );
-
-  app.post(
-    "/approvals/:id/answer",
-    validateApprovalId,
-    requireJson,
-    validateAnswerBody,
-    describeRoute({
-      operationId: "postApprovalsIdAnswer",
-      summary: "承認への答え。",
-      tags: ["approvals"],
-      description: operationDescription("postApprovalsIdAnswer"),
-      requestBody: body(requestPostApprovalsIdAnswerSchema, {
-        allow: ex(RequestPostApprovalsIdAnswer_allow),
-        allowAlways: ex(RequestPostApprovalsIdAnswer_allowAlways),
-        deny: ex(RequestPostApprovalsIdAnswer_deny),
-        denyWithComment: ex(RequestPostApprovalsIdAnswer_denyWithComment),
+export function createApprovalsRoutes(deps: { conversations: Conversations }) {
+  return new Hono()
+    .get(
+      "/approvals",
+      validateApprovalsPage,
+      describeRoute({
+        operationId: "getApprovals",
+        summary: "待っている承認の一覧。",
+        tags: ["approvals"],
+        description: operationDescription("getApprovals"),
+        responses: getApprovalsResponses,
       }),
-      responses: postApprovalsIdAnswerResponses,
-    }),
-    async (c): Promise<ResponsesOf<typeof postApprovalsIdAnswerResponses>> => {
-      const { id } = c.req.valid("param");
-      const result = await deps.conversations.answerApproval(
-        id,
-        c.req.valid("json"),
-      );
-      switch (result.status) {
-        case "notFound":
-          return problem(c, 404, ResponseFailure_approvalNotFound.detail);
-        case "rulesMissing":
-          return problem(c, 400, ResponseFailure_approvalRulesMissing.detail);
-        case "answered":
-          return c.body(null, 204);
-      }
-    },
-  );
-
-  return app;
+      async (c): Promise<ResponsesOf<typeof getApprovalsResponses>> =>
+        c.json(
+          paginate(await deps.conversations.approvals(), c.req.valid("query")),
+          200,
+        ),
+    )
+    .post(
+      "/approvals/:id/answer",
+      validateApprovalId,
+      requireJson,
+      validateAnswerBody,
+      describeRoute({
+        operationId: "postApprovalsIdAnswer",
+        summary: "承認への答え。",
+        tags: ["approvals"],
+        description: operationDescription("postApprovalsIdAnswer"),
+        requestBody: body(requestPostApprovalsIdAnswerSchema, {
+          allow: ex(RequestPostApprovalsIdAnswer_allow),
+          allowAlways: ex(RequestPostApprovalsIdAnswer_allowAlways),
+          deny: ex(RequestPostApprovalsIdAnswer_deny),
+          denyWithComment: ex(RequestPostApprovalsIdAnswer_denyWithComment),
+        }),
+        responses: postApprovalsIdAnswerResponses,
+      }),
+      async (
+        c,
+      ): Promise<ResponsesOf<typeof postApprovalsIdAnswerResponses>> => {
+        const { id } = c.req.valid("param");
+        const result = await deps.conversations.answerApproval(
+          id,
+          c.req.valid("json"),
+        );
+        switch (result.status) {
+          case "notFound":
+            return problem(c, 404, ResponseFailure_approvalNotFound.detail);
+          case "rulesMissing":
+            return problem(c, 400, ResponseFailure_approvalRulesMissing.detail);
+          case "answered":
+            return c.body(null, 204);
+        }
+      },
+    );
 }

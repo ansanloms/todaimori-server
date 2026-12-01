@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
+import { hc } from "hono/client";
+import type { InferResponseType } from "hono/client";
 import { HTTPException } from "hono/http-exception";
 import { createApp } from "./app.ts";
+import type { AppType } from "./app.ts";
 import type { Conversations } from "./conversations/conversations.ts";
 import { createEventHub } from "./events/events.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
@@ -130,4 +133,50 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
   assert.equal(logged.mock.callCount(), 1);
   assert.equal(logged.mock.calls[0].arguments[0], thrown);
   await assertProblem(res, 503, "Service Unavailable");
+});
+
+// AppType から引いた応答の型が空 (any・unknown・never) に戻ると、
+// 誤った型への代入に付けた @ts-expect-error が未使用になり、型検査が落ちる。
+const client = hc<AppType>("http://localhost");
+
+test("AppType から schedulers の応答の型が引ける", () => {
+  type Schedulers = InferResponseType<typeof client.schedulers.$get, 200>;
+  const probe: Schedulers = { count: 0, limit: 0, offset: 0, items: [] };
+  const count: number = probe.count;
+  // @ts-expect-error count は number。
+  const wrong: string = probe.count;
+  void [count, wrong];
+});
+
+test("AppType から conversations の応答の型が引ける", () => {
+  type Conversation = InferResponseType<
+    (typeof client.conversations)[":id"]["$put"],
+    200
+  >;
+  const probe: Conversation = {
+    id: "a",
+    config: { model: "m", effort: "e" },
+  };
+  const id: string = probe.id;
+  // @ts-expect-error id は string。
+  const wrong: number = probe.id;
+  void [id, wrong];
+});
+
+test("AppType から approvals の応答の型が引ける", () => {
+  type Approvals = InferResponseType<typeof client.approvals.$get, 200>;
+  const probe: Approvals = { count: 0, limit: 0, offset: 0, items: [] };
+  const count: number = probe.count;
+  // @ts-expect-error count は number。
+  const wrong: string = probe.count;
+  void [count, wrong];
+});
+
+test("AppType から questions の応答の型が引ける", () => {
+  type Questions = InferResponseType<typeof client.questions.$get, 200>;
+  const probe: Questions = { count: 0, limit: 0, offset: 0, items: [] };
+  const count: number = probe.count;
+  // @ts-expect-error count は number。
+  const wrong: string = probe.count;
+  void [count, wrong];
 });

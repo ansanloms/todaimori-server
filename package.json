@@ -1,7 +1,16 @@
 {
   "name": "@ansanloms/todaimori-server",
+  "version": "0.0.1",
   "private": true,
+  "files": [
+    "types"
+  ],
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts"
+    }
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "lint": "oxlint --disable-nested-config && oxfmt --check --disable-nested-config && npm run lint:textlint && npm run lint:openapi",
@@ -13,7 +22,8 @@
     "docs": "redocly build-docs ./dist/openapi.json --config ./redocly.yaml --inlineBundle --output ./dist/index.html",
     "build": "npm run openapi && npm run docs",
     "dev": "node --watch --env-file-if-exists=.env src/main.ts",
-    "start": "node --env-file-if-exists=.env src/main.ts"
+    "start": "node --env-file-if-exists=.env src/main.ts",
+    "types": "rm -rf types && tsc -p tsconfig.types.json"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.332",

@@ -109,63 +109,61 @@ const INVALID_REPLY_DETAIL = {
   selectionInvalid: ResponseFailure_questionSelectionInvalid.detail,
 };
 
-export function createQuestionsRoutes(deps: {
-  conversations: Conversations;
-}): Hono {
-  const app = new Hono();
-
-  app.get(
-    "/questions",
-    validateQuestionsPage,
-    describeRoute({
-      operationId: "getQuestions",
-      summary: "待っている質問の一覧。",
-      tags: ["questions"],
-      description: operationDescription("getQuestions"),
-      responses: getQuestionsResponses,
-    }),
-    async (c): Promise<ResponsesOf<typeof getQuestionsResponses>> =>
-      c.json(
-        paginate(await deps.conversations.questions(), c.req.valid("query")),
-        200,
-      ),
-  );
-
-  app.post(
-    "/questions/:id/answer",
-    validateQuestionId,
-    requireJson,
-    validateAnswerBody,
-    describeRoute({
-      operationId: "postQuestionsIdAnswer",
-      summary: "質問への答え。",
-      tags: ["questions"],
-      description: operationDescription("postQuestionsIdAnswer"),
-      requestBody: body(requestPostQuestionsIdAnswerSchema, {
-        reply: ex(RequestPostQuestionsIdAnswer_reply),
-        replyMultiSelect: ex(RequestPostQuestionsIdAnswer_replyMultiSelect),
-        replyText: ex(RequestPostQuestionsIdAnswer_replyText),
-        decline: ex(RequestPostQuestionsIdAnswer_decline),
-        declineWithComment: ex(RequestPostQuestionsIdAnswer_declineWithComment),
+export function createQuestionsRoutes(deps: { conversations: Conversations }) {
+  return new Hono()
+    .get(
+      "/questions",
+      validateQuestionsPage,
+      describeRoute({
+        operationId: "getQuestions",
+        summary: "待っている質問の一覧。",
+        tags: ["questions"],
+        description: operationDescription("getQuestions"),
+        responses: getQuestionsResponses,
       }),
-      responses: postQuestionsIdAnswerResponses,
-    }),
-    async (c): Promise<ResponsesOf<typeof postQuestionsIdAnswerResponses>> => {
-      const { id } = c.req.valid("param");
-      const result = await deps.conversations.answerQuestion(
-        id,
-        c.req.valid("json"),
-      );
-      switch (result.status) {
-        case "notFound":
-          return problem(c, 404, ResponseFailure_questionNotFound.detail);
-        case "invalid":
-          return problem(c, 400, INVALID_REPLY_DETAIL[result.reason]);
-        case "answered":
-          return c.body(null, 204);
-      }
-    },
-  );
-
-  return app;
+      async (c): Promise<ResponsesOf<typeof getQuestionsResponses>> =>
+        c.json(
+          paginate(await deps.conversations.questions(), c.req.valid("query")),
+          200,
+        ),
+    )
+    .post(
+      "/questions/:id/answer",
+      validateQuestionId,
+      requireJson,
+      validateAnswerBody,
+      describeRoute({
+        operationId: "postQuestionsIdAnswer",
+        summary: "質問への答え。",
+        tags: ["questions"],
+        description: operationDescription("postQuestionsIdAnswer"),
+        requestBody: body(requestPostQuestionsIdAnswerSchema, {
+          reply: ex(RequestPostQuestionsIdAnswer_reply),
+          replyMultiSelect: ex(RequestPostQuestionsIdAnswer_replyMultiSelect),
+          replyText: ex(RequestPostQuestionsIdAnswer_replyText),
+          decline: ex(RequestPostQuestionsIdAnswer_decline),
+          declineWithComment: ex(
+            RequestPostQuestionsIdAnswer_declineWithComment,
+          ),
+        }),
+        responses: postQuestionsIdAnswerResponses,
+      }),
+      async (
+        c,
+      ): Promise<ResponsesOf<typeof postQuestionsIdAnswerResponses>> => {
+        const { id } = c.req.valid("param");
+        const result = await deps.conversations.answerQuestion(
+          id,
+          c.req.valid("json"),
+        );
+        switch (result.status) {
+          case "notFound":
+            return problem(c, 404, ResponseFailure_questionNotFound.detail);
+          case "invalid":
+            return problem(c, 400, INVALID_REPLY_DETAIL[result.reason]);
+          case "answered":
+            return c.body(null, 204);
+        }
+      },
+    );
 }
