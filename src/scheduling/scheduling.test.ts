@@ -135,11 +135,15 @@ test("stop の後は、立てていた job が発火しない", async (t) => {
   scheduling.stop();
   await advance(t, 2 * MINUTE);
   assert.deepEqual(received, []);
+});
 
-  // 外した定義は、同じ内容でも set し直せば立ち直る。
+test("stop の後に set しても、job は立たず発火しない", async (t) => {
+  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  scheduling.stop();
+
   scheduling.set(daily);
   await advance(t, 24 * HOUR);
-  assert.equal(received.length, 1);
+  assert.deepEqual(received, []);
 });
 
 test("start は保存済みの定義を読んで発火させる", async (t) => {
