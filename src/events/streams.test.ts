@@ -86,3 +86,104 @@ test("EventStreams.closeAll は読まない接続が居ても、上限で打ち�
     }
   }
 });
+
+test("EventStreams.closeAll は close が失敗した接続が在っても終わり、理由を出力し、ほかの接続は閉じる", async (t) => {
+  const error = t.mock.method(console, "error", () => {});
+  const streams = createEventStreams();
+  const closed: string[] = [];
+  const failure = new Error("close 失敗");
+  streams.register(
+    () => Promise.reject(failure),
+    () => {},
+  );
+  streams.register(
+    () => {
+      closed.push("ok");
+      return Promise.resolve();
+    },
+    () => {},
+  );
+
+  await streams.closeAll();
+
+  assert.deepEqual(closed, ["ok"]);
+  assert.equal(error.mock.callCount(), 1);
+  assert.equal(error.mock.calls[0]?.arguments[0], failure);
+});
+
+test("EventStreams.closeAll は上限を超えた接続の abort が投げても終わり、理由を出力する", async (t) => {
+  const error = t.mock.method(console, "error", () => {});
+  const streams = createEventStreams({ closeTimeoutMs: 10 });
+  const failure = new Error("abort 失敗");
+  streams.register(
+    () => new Promise<void>(() => {}),
+    () => {
+      throw failure;
+    },
+  );
+
+  await streams.closeAll();
+
+  assert.equal(error.mock.callCount(), 1);
+  assert.equal(error.mock.calls[0]?.arguments[0], failure);
+});
+
+test("EventStreams.closeAll は close が同期に投げる接続が在っても終わり、理由を出力する", async (t) => {
+  const error = t.mock.method(console, "error", () => {});
+  const streams = createEventStreams();
+  const failure = new Error("close 同期失敗");
+  streams.register(
+    () => {
+      throw failure;
+    },
+    () => {},
+  );
+
+  await streams.closeAll();
+
+  assert.equal(error.mock.callCount(), 1);
+  assert.equal(error.mock.calls[0]?.arguments[0], failure);
+});
+
+test("EventStreams.closeAll は上限を超えて abort された後に close が失敗したら、理由を 1 回出力する", async (t) => {
+  const error = t.mock.method(console, "error", () => {});
+  const streams = createEventStreams({ closeTimeoutMs: 10 });
+  const failure = new Error("遅れた close 失敗");
+  let fail: (err: Error) => void = () => {};
+  let aborted = false;
+  streams.register(
+    () =>
+      new Promise<void>((_, reject) => {
+        fail = reject;
+      }),
+    () => {
+      aborted = true;
+    },
+  );
+
+  await streams.closeAll();
+  assert.equal(aborted, true);
+  assert.equal(error.mock.callCount(), 0);
+  fail(failure);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(error.mock.callCount(), 1);
+  assert.equal(error.mock.calls[0]?.arguments[0], failure);
+});
+
+test("EventStreams.closeAll は上限内に close が失敗したら、理由を 1 回だけ出力する", async (t) => {
+  const error = t.mock.method(console, "error", () => {});
+  const streams = createEventStreams({ closeTimeoutMs: 50 });
+  const failure = new Error("上限内の close 失敗");
+  streams.register(
+    () => Promise.reject(failure),
+    () => {},
+  );
+
+  await streams.closeAll();
+  // 上限を過ぎるまで待っても、二重に出ない。
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  assert.equal(error.mock.callCount(), 1);
+  assert.equal(error.mock.calls[0]?.arguments[0], failure);
+});
