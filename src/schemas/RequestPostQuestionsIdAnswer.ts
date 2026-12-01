@@ -11,6 +11,8 @@ export const requestPostQuestionsIdAnswerSchema = v.pipe(
         answer: v.literal("reply"),
         answers: v.pipe(
           v.array(questionAnswerSchema),
+          v.minLength(1),
+          v.maxLength(4),
           v.description(
             "質問の `questions` と同じ順序・同じ個数の答え。`answer` が `reply` のときは必須で、`decline` のときは付けられない。",
           ),

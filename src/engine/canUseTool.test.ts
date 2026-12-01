@@ -265,14 +265,60 @@ test("createCanUseTool: 空の description と、規則の無い suggestions は
   ]);
 });
 
-test("createCanUseTool: AskUserQuestion は、questions を検査せずそのまま質問として問い合わせる", async () => {
-  const requests: unknown[] = [];
-  const odd = {
-    question: "q",
-    header: "とても長い見出しの文字列",
-    options: [],
-    multiSelect: false,
+test("createCanUseTool: AskUserQuestion は、質問と選択肢の個数が範囲外なら deny を返し、質問を作らない", async () => {
+  const make = (n: number, optionCount = 2) =>
+    Array.from({ length: n }, (_, i) => ({
+      question: `q${i}`,
+      header: "h",
+      options: Array.from({ length: optionCount }, (_, k) => ({
+        label: `l${k}`,
+        description: "d",
+      })),
+      multiSelect: false,
+    }));
+  const inputs: Record<string, unknown>[] = [
+    {},
+    { questions: [] },
+    { questions: make(5) },
+    { questions: make(1, 1) },
+    { questions: make(1, 5) },
+  ];
+  let called = 0;
+  const ask: Ask = {
+    approval: async () => {
+      throw new Error("使わない。");
+    },
+    question: async () => {
+      called += 1;
+      return { answer: "reply", answers: [{ text: "x" }] };
+    },
   };
+
+  for (const input of inputs) {
+    const result = await createCanUseTool(ask)(
+      "AskUserQuestion",
+      input,
+      canUseToolOptions(),
+    );
+    assert.ok(result?.behavior === "deny");
+    assert.ok(
+      result.message.startsWith("AskUserQuestion の入力が定義に合わない。"),
+    );
+  }
+  assert.equal(called, 0);
+});
+
+test("createCanUseTool: AskUserQuestion は、範囲の端 (4 問・各 4 選択肢) を通し、header の長さは検査しない", async () => {
+  const requests: unknown[] = [];
+  const questions = Array.from({ length: 4 }, (_, i) => ({
+    question: `q${i}`,
+    header: "とても長い見出しの文字列",
+    options: Array.from({ length: 4 }, (_, k) => ({
+      label: `l${k}`,
+      description: "d",
+    })),
+    multiSelect: false,
+  }));
   const ask: Ask = {
     approval: async () => {
       throw new Error("使わない。");
@@ -285,15 +331,13 @@ test("createCanUseTool: AskUserQuestion は、questions を検査せずそのま
 
   const result = await createCanUseTool(ask)(
     "AskUserQuestion",
-    { questions: [odd] },
+    { questions },
     canUseToolOptions(),
   );
 
-  assert.deepEqual(requests, [{ questions: [odd] }]);
-  assert.deepEqual(result, {
-    behavior: "allow",
-    updatedInput: { questions: [odd], answers: { q: "x" } },
-  });
+  assert.deepEqual(requests, [{ questions }]);
+  assert.ok(result?.behavior === "allow");
+  assert.deepEqual(result.updatedInput?.questions, questions);
 });
 
 test("createCanUseTool: signal が abort されたら、答えを待たずに deny を返し、後の reject は未処理にならない", async () => {

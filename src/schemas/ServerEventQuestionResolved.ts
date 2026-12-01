@@ -9,6 +9,8 @@ export const serverEventQuestionResolvedSchema = v.pipe(
     question: questionSchema,
     answers: v.pipe(
       v.array(questionAnswerSchema),
+      v.minLength(1),
+      v.maxLength(4),
       v.description(
         "確定した答え。`question` の `questions` と同じ順序・同じ個数である。",
       ),
