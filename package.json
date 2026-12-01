@@ -34,7 +34,7 @@
     "@opentelemetry/resources": "3.1.1",
     "@opentelemetry/sdk-logs": "3.1.1",
     "@proofdict/textlint-rule-proofdict": "3.1.2",
-    "@redocly/cli": "2.82.0",
+    "@redocly/cli": "2.83.0",
     "@textlint-ja/textlint-rule-preset-ai-writing": "1.7.2",
     "@types/node": "26.6.6",
     "@valibot/to-json-schema": "1.8.0",
