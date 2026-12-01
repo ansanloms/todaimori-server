@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 const SCHEMA_VERSION = 2;
 
 // SQLite のファイルを開く。`:memory:` も受ける。
-// 形式の版は `pragma user_version` で持つ。版の階段を上る。1 未満 (0 の作りたてと、負の版) なら全 table を、1 なら conversations を作る。
+// 形式の版は `pragma user_version` で持つ。版が `SCHEMA_VERSION` 未満 (0 の作りたてと、負の版) なら全 table を作る。版 1 からの移行は持たず、版 1 のファイルは table の作成で例外になる。
 export function openDatabase(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
   try {
@@ -19,17 +19,11 @@ export function openDatabase(path: string): DatabaseSync {
       // table の作成と版の記録は 1 つの transaction に入れ、途中で落ちても作りかけを残さない。
       db.exec("begin");
       try {
-        // 版の階段。負の版は版 0 と同じに扱う。
-        if (version < 1) {
-          db.exec(`
-            create table schedulers (
-              id text primary key,
-              body text not null
-            );
-          `);
-        }
-        // 版 0 と版 1 のどちらからでも、conversations を足す。
         db.exec(`
+          create table schedulers (
+            id text primary key,
+            body text not null
+          );
           create table conversations (
             id text primary key,
             body text not null
