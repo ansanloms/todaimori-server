@@ -32,7 +32,7 @@ const DEFAULT_SERVICE_NAME = "todaimori-server";
 const SEVERITY_INFO = 9;
 const SEVERITY_ERROR = 17;
 
-// Error の cause を開く段数の上限。連鎖が長くても、開くのはこの段数までで、それより先の Error は text にする。
+// Error の cause を開く段数の上限。連鎖が長くても、開くのはこの段数までで、それより先の Error は String にする。
 const MAX_CAUSE_DEPTH = 5;
 
 // AggregateError の errors を開く個数の上限。超えた分は個数だけを文字列で残す。
@@ -57,7 +57,7 @@ const INSPECT_OPTIONS = {
 // 通常の文脈 (id と Error 数個) は数百文字なので、4000 文字は通常の出力を削らない。
 const MAX_TEXT_LENGTH = 4000;
 
-// 文字列 (文脈の文字列、Error の name・message・stack・自身の property の文字列、cause の文字列、bigint を文字列にしたもの) 1 つごとの長さの上限。
+// 文字列 (文脈の文字列、Error の name・message・stack・許可した property の文字列、cause の文字列、bigint を文字列にしたもの) 1 つごとの長さの上限。
 // 通常の stack は十数 frame で 1〜2 千文字なので、10000 文字は削らない。
 // SDK が claude の stderr を丸ごと含む数 MB の message で失敗しても、その文字列は 10000 文字で切れる。
 // 上限は文字列 1 つごとに掛かり、行全体の長さは縛らない。
@@ -134,34 +134,24 @@ function read(source: object, key: string): Primitive | undefined {
   }
 }
 
-// 値を文字列にする。Error でない cause と errors の要素に使う。
-// 文字列は MAX_STRING_LENGTH で切り、object・関数・symbol は text、それ以外 (数値・真偽値・null・undefined・bigint) は String にする。
+// 値を String で文字列にする。Error でない cause・errors の要素・err の値と、段数を超えた Error と、err 以外の key の Error に使う。
+// util.inspect では開かないので、object の中身 (headers や body など) は出ない。
+// String が投げる値 (toString が壊れた object、prototype の無い object など) は、置き換えの文字列にする。MAX_STRING_LENGTH で切る。
 function stringOf(value: unknown): string {
-  if (typeof value === "string") {
-    return truncate(value, MAX_STRING_LENGTH);
-  }
-  if (
-    (typeof value === "object" && value !== null) ||
-    typeof value === "function" ||
-    typeof value === "symbol"
-  ) {
-    return text(value);
-  }
-  return truncate(String(value), MAX_STRING_LENGTH);
+  return truncate(safeString(value), MAX_STRING_LENGTH);
 }
-
-// SDK (@opentelemetry/core の attributes の検査) は、constructor という key を持つ map を不正として、属性ごと捨てる。
-// __proto__ は、SDK が map を作り直すときの代入で黙って消える。
-// どちらも map に入れずに、その key だけを落とす。落としたことは出力に残さない (仕組みを増やさない)。
-const DROPPED_KEYS = new Set(["constructor", "__proto__"]);
 
 // map と同じ形を、継承した名前 (__proto__・constructor など) と重ならない prototype の無い object で作る。
 function dict(): Record<string, Value> {
   return Object.create(null);
 }
 
-// Error 自身の列挙可能な property (code・errno など) の map。値が primitive なら simple、それ以外は text。
-// name・message・stack・cause・AggregateError の errors は別の属性に出るので入れない。property が 1 つも無ければ undefined。
+// properties に載せる名前。Error が抱える本文 (valibot の ValiError の issues など) を出さないために、この名前だけを許可する。
+const PROPERTY_KEYS = ["code", "status", "errno", "syscall", "method"] as const;
+
+// Error 自身の列挙可能な property のうち、PROPERTY_KEYS の名前で、値が文字列か有限の数値のものの map。
+// それ以外の名前と値 (object・真偽値・bigint・NaN・Infinity など) は載せない。読み取りが投げた property も載せない。
+// property が 1 つも無ければ undefined。
 function properties(err: Error): Record<string, Value> | undefined {
   let own: string[] = [];
   try {
@@ -171,23 +161,22 @@ function properties(err: Error): Record<string, Value> | undefined {
   }
   const result = dict();
   let count = 0;
-  for (const key of own) {
-    if (
-      key === "name" ||
-      key === "message" ||
-      key === "stack" ||
-      key === "cause" ||
-      (key === "errors" && err instanceof AggregateError)
-    ) {
+  for (const key of PROPERTY_KEYS) {
+    if (!own.includes(key)) {
       continue;
     }
-    if (DROPPED_KEYS.has(key)) {
-      continue;
-    }
-    const value = read(err, key);
-    if (value !== undefined) {
-      result[key] = value;
-      count += 1;
+    try {
+      const value = (err as unknown as Record<string, unknown>)[key];
+      if (
+        typeof value === "string" ||
+        (typeof value === "number" && Number.isFinite(value))
+      ) {
+        // 文字列は切り、安全な整数の範囲を超える整数は文字列にする (simple の扱い)。
+        result[key] = simple(value) as Primitive;
+        count += 1;
+      }
+    } catch {
+      // 読み取りが投げた property は載せない。
     }
   }
   return count > 0 ? result : undefined;
@@ -226,7 +215,7 @@ function errorParts(err: Error, depth: number): Record<string, Value> {
   return result;
 }
 
-// 値が Error で段数の内なら開き、それ以外 (Error でない値と、段数を超えた Error) は文字列にする。
+// 値が Error で段数の内なら開き、それ以外 (Error でない値と、段数を超えた Error) は String の文字列にする。
 function open(value: unknown, depth: number): Value {
   return value instanceof Error && depth < MAX_CAUSE_DEPTH
     ? errorParts(value, depth + 1)
@@ -298,19 +287,17 @@ function exceptionAttributes(value: unknown): Record<string, Value> {
       }
     });
   } else {
-    const message = simple(value);
-    if (message !== undefined) {
-      result["exception.message"] = message;
-    }
+    // undefined・null・数値・真偽値も含め、Error でない値は常に文字列にする。
+    result["exception.message"] = stringOf(value);
   }
   return result;
 }
 
 // 文脈を属性の map にする。投げない。
 // 文脈の key を列挙できなければ、属性無しにする。key ごとに独立で、ほかの key の値がどうでも落ちない。
-// exception.* と todaimori.exception.* に開くのは、key が err の値だけ。ほかの key に在る Error は、その key の下に text の文字列で載せる。
-// err から属性が 1 つでも作られたら、文脈の exception.* と todaimori.exception.* の key は捨て、err から作った属性を出す。
-// err が無い、または null・undefined などで属性が 1 つも作られなければ、文脈の側は捨てない。
+// exception.* と todaimori.exception.* に開くのは、key が err の値だけ。ほかの key の値そのものが Error なら、その key の下に String の文字列で載せる。
+// 値が object や配列なら util.inspect の文字列になり、中に在る Error も開かれる (property も含む)。
+// err という key が在れば、文脈の exception.* と todaimori.exception.* の key は捨て、err から作った属性を出す。
 function attributesOf(
   context: Record<string, unknown> | undefined,
 ): Record<string, Value> {
@@ -331,7 +318,7 @@ function attributesOf(
       if (key === "err") {
         exception = exceptionAttributes(value);
       } else if (value instanceof Error) {
-        attributes[key] = text(value);
+        attributes[key] = stringOf(value);
       } else {
         const simpleValue = simple(value);
         if (simpleValue !== undefined) {
@@ -348,8 +335,7 @@ function attributesOf(
       }
     }
   }
-  // err から属性が 1 つも作られなければ (err が無い、null、undefined)、文脈の側は捨てない。
-  if (exception === undefined || Object.keys(exception).length === 0) {
+  if (exception === undefined) {
     return attributes;
   }
   for (const name of EXCEPTION_KEYS) {
