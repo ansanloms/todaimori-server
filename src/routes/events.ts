@@ -136,9 +136,13 @@ export function createEventsRoutes(deps: {
             closed = true;
             try {
               deps.logger.info("イベントの購読が切れた。", {
-                path: c.req.path,
-                durationMs: Math.round(performance.now() - connectedAt),
-                ...(reason === undefined ? {} : { reason }),
+                "url.path": c.req.path,
+                "todaimori.subscription.duration_ms": Math.round(
+                  performance.now() - connectedAt,
+                ),
+                ...(reason === undefined
+                  ? {}
+                  : { "todaimori.subscription.close_reason": reason }),
               });
             } catch {
               // 記録の失敗で後始末を止めない。
@@ -188,7 +192,7 @@ export function createEventsRoutes(deps: {
             // 再現できなければ、失敗を記録して callback を終え、切断だけで伝える。
             cleanup("replay-failed");
             deps.logger.error("イベントの購読の再現に失敗した。", {
-              path: c.req.path,
+              "url.path": c.req.path,
               err,
             });
             return;
@@ -202,7 +206,7 @@ export function createEventsRoutes(deps: {
         } catch (err) {
           cleanup("error");
           deps.logger.error("イベントの購読の処理で想定しない例外が起きた。", {
-            path: c.req.path,
+            "url.path": c.req.path,
             err,
           });
         }

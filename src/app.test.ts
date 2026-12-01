@@ -108,8 +108,8 @@ test("GET /schedulers は store が例外を投げると 500 の Failure を返�
   assert.equal(logger.errors().length, 1);
   assert.equal(logger.errors()[0]?.msg, "要求の処理で想定しない例外が起きた。");
   assert.equal(logger.errors()[0]?.context.err, thrown);
-  assert.equal(logger.errors()[0]?.context.method, "GET");
-  assert.equal(logger.errors()[0]?.context.path, "/schedulers");
+  assert.equal(logger.errors()[0]?.context["http.request.method"], "GET");
+  assert.equal(logger.errors()[0]?.context["url.path"], "/schedulers");
   await assertProblem(res, 500, "Internal Server Error");
 });
 
@@ -141,9 +141,9 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
     "要求の処理で 5xx の HTTPException が起きた。",
   );
   assert.equal(logger.errors()[0]?.context.err, thrown);
-  assert.equal(logger.errors()[0]?.context.method, "GET");
-  assert.equal(logger.errors()[0]?.context.path, "/schedulers");
-  assert.equal(logger.errors()[0]?.context.status, 503);
+  assert.equal(logger.errors()[0]?.context["http.request.method"], "GET");
+  assert.equal(logger.errors()[0]?.context["url.path"], "/schedulers");
+  assert.equal(logger.errors()[0]?.context["http.response.status_code"], 503);
   await assertProblem(res, 503, "Service Unavailable");
 });
 
@@ -261,7 +261,7 @@ test("AppType の一覧は引数なしで呼べ、json を取る operation は j
   void [notUnknown, callPut];
 });
 
-test("要求ごとに 1 行、method・path・status・durationMs を info で出す", async () => {
+test("要求ごとに 1 行、http.request.method・url.path・http.response.status_code・todaimori.request.duration_ms を info で出す", async () => {
   const { app, logger } = setup();
 
   const res = await app.request("/schedulers");
@@ -271,15 +271,15 @@ test("要求ごとに 1 行、method・path・status・durationMs を info で�
   const line = logger.lines[0];
   assert.equal(line?.level, "info");
   assert.equal(line?.msg, "要求を処理した。");
-  assert.equal(line?.context.method, "GET");
-  assert.equal(line?.context.path, "/schedulers");
-  assert.equal(line?.context.status, 200);
-  assert.equal(typeof line?.context.durationMs, "number");
+  assert.equal(line?.context["http.request.method"], "GET");
+  assert.equal(line?.context["url.path"], "/schedulers");
+  assert.equal(line?.context["http.response.status_code"], 200);
+  assert.equal(typeof line?.context["todaimori.request.duration_ms"], "number");
   assert.deepEqual(Object.keys(line?.context ?? {}).sort(), [
-    "durationMs",
-    "method",
-    "path",
-    "status",
+    "http.request.method",
+    "http.response.status_code",
+    "todaimori.request.duration_ms",
+    "url.path",
   ]);
 });
 
@@ -289,7 +289,7 @@ test("要求の行の path に query を含めない", async () => {
   await app.request("/schedulers?limit=1");
 
   assert.equal(logger.lines.length, 1);
-  assert.equal(logger.lines[0]?.context.path, "/schedulers");
+  assert.equal(logger.lines[0]?.context["url.path"], "/schedulers");
 });
 
 test("定義に無い path (404) でも要求の行を出す", async () => {
@@ -300,8 +300,8 @@ test("定義に無い path (404) でも要求の行を出す", async () => {
   assert.equal(res.status, 404);
   assert.equal(logger.lines.length, 1);
   assert.equal(logger.lines[0]?.level, "info");
-  assert.equal(logger.lines[0]?.context.path, "/nope");
-  assert.equal(logger.lines[0]?.context.status, 404);
+  assert.equal(logger.lines[0]?.context["url.path"], "/nope");
+  assert.equal(logger.lines[0]?.context["http.response.status_code"], 404);
 });
 
 test("不正な body (400) でも要求の行を出す", async () => {
@@ -316,9 +316,9 @@ test("不正な body (400) でも要求の行を出す", async () => {
   assert.equal(res.status, 400);
   assert.equal(logger.errors().length, 0);
   assert.equal(logger.lines.length, 1);
-  assert.equal(logger.lines[0]?.context.method, "PUT");
-  assert.equal(logger.lines[0]?.context.path, "/schedulers/a");
-  assert.equal(logger.lines[0]?.context.status, 400);
+  assert.equal(logger.lines[0]?.context["http.request.method"], "PUT");
+  assert.equal(logger.lines[0]?.context["url.path"], "/schedulers/a");
+  assert.equal(logger.lines[0]?.context["http.response.status_code"], 400);
 });
 
 test("例外で 500 になった要求は、失敗の行に加えて要求の行も出す", async () => {
@@ -347,6 +347,6 @@ test("例外で 500 になった要求は、失敗の行に加えて要求の行
   const infos = logger.lines.filter((line) => line.level === "info");
   assert.equal(infos.length, 1);
   assert.equal(infos[0]?.msg, "要求を処理した。");
-  assert.equal(infos[0]?.context.path, "/schedulers");
-  assert.equal(infos[0]?.context.status, 500);
+  assert.equal(infos[0]?.context["url.path"], "/schedulers");
+  assert.equal(infos[0]?.context["http.response.status_code"], 500);
 });

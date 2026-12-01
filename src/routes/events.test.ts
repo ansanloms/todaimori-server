@@ -33,8 +33,8 @@ test("GET /events は接続で 1 行、切断で 1 行を info で出し、切�
   assert.equal(logger.lines.length, 1);
   assert.equal(logger.lines[0]?.level, "info");
   assert.equal(logger.lines[0]?.msg, "要求を処理した。");
-  assert.equal(logger.lines[0]?.context.path, "/events");
-  assert.equal(logger.lines[0]?.context.status, 200);
+  assert.equal(logger.lines[0]?.context["url.path"], "/events");
+  assert.equal(logger.lines[0]?.context["http.response.status_code"], 200);
 
   await reader.cancel();
   // abort の通知を待つ。
@@ -48,9 +48,12 @@ test("GET /events は接続で 1 行、切断で 1 行を info で出し、切�
   const line = logger.lines[1];
   assert.equal(line?.level, "info");
   assert.equal(line?.msg, "イベントの購読が切れた。");
-  assert.equal(line?.context.path, "/events");
-  assert.equal(typeof line?.context.durationMs, "number");
-  assert.equal(line?.context.reason, "client");
+  assert.equal(line?.context["url.path"], "/events");
+  assert.equal(
+    typeof line?.context["todaimori.subscription.duration_ms"],
+    "number",
+  );
+  assert.equal(line?.context["todaimori.subscription.close_reason"], "client");
 });
 
 test("server を止めて閉じた切断の行には、その理由を添える", async () => {
@@ -71,7 +74,10 @@ test("server を止めて閉じた切断の行には、その理由を添える"
     (line) => line.msg === "イベントの購読が切れた。",
   );
   assert.equal(closed.length, 1);
-  assert.equal(closed[0]?.context.reason, "server-close");
+  assert.equal(
+    closed[0]?.context["todaimori.subscription.close_reason"],
+    "server-close",
+  );
 });
 
 // 条件が満たされるまで、event loop を回して待つ。回数で打ち切り、時間の絶対値には頼らない。
@@ -99,13 +105,16 @@ test("GET /events は再現が失敗すると、失敗を logger に出し、con
   assert.equal(consoleError.mock.callCount(), 0);
   assert.equal(logger.errors().length, 1);
   assert.equal(logger.errors()[0]?.msg, "イベントの購読の再現に失敗した。");
-  assert.equal(logger.errors()[0]?.context.path, "/events");
+  assert.equal(logger.errors()[0]?.context["url.path"], "/events");
   assert.equal(logger.errors()[0]?.context.err, thrown);
   const closed = logger.lines.filter(
     (line) => line.msg === "イベントの購読が切れた。",
   );
   assert.equal(closed.length, 1);
-  assert.equal(closed[0]?.context.reason, "replay-failed");
+  assert.equal(
+    closed[0]?.context["todaimori.subscription.close_reason"],
+    "replay-failed",
+  );
   assert.equal(subscriptions(), 0);
 });
 
@@ -147,13 +156,16 @@ test("GET /events は再現の後に想定しない例外が起きても、後�
     logger.errors()[0]?.msg,
     "イベントの購読の処理で想定しない例外が起きた。",
   );
-  assert.equal(logger.errors()[0]?.context.path, "/events");
+  assert.equal(logger.errors()[0]?.context["url.path"], "/events");
   assert.ok(logger.errors()[0]?.context.err instanceof TypeError);
   const closed = logger.lines.filter(
     (line) => line.msg === "イベントの購読が切れた。",
   );
   assert.equal(closed.length, 1);
-  assert.equal(closed[0]?.context.reason, "error");
+  assert.equal(
+    closed[0]?.context["todaimori.subscription.close_reason"],
+    "error",
+  );
   // 切断の行が先、失敗の行が後。再現の失敗と同じ順。
   assert.equal(
     logger.lines.indexOf(closed[0]!) <

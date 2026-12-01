@@ -65,13 +65,13 @@ const byRequest = (a: Entry, b: Entry) =>
   a.requestedAt - b.requestedAt ||
   Buffer.compare(Buffer.from(a.id), Buffer.from(b.id));
 
-// 待ちを指す id。承認は approvalId、質問は questionId に載せる。
+// 待ちを指す id。承認は todaimori.approval.id、質問は todaimori.question.id に載せる。
 function idsOf(entry: Entry): Record<string, string> {
   return {
-    conversationId: entry.conversationId,
+    "todaimori.conversation.id": entry.conversationId,
     ...(entry.kind === "approval"
-      ? { approvalId: entry.id }
-      : { questionId: entry.id }),
+      ? { "todaimori.approval.id": entry.id }
+      : { "todaimori.question.id": entry.id }),
   };
 }
 
@@ -122,7 +122,7 @@ export function createWaits(deps: {
       cancelledEvents(cancelled, conversation),
     ).catch((err: unknown) =>
       logger.error("実行の待ち全部の打ち切りのイベントを流すのに失敗した。", {
-        conversationId: id,
+        "todaimori.conversation.id": id,
         err,
       }),
     );

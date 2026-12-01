@@ -45,7 +45,7 @@ const conversationStore = createCollection(
   conversationRecordSchema,
 );
 // 出力の出口。1 つ作って配る。
-const logger = createLogger({ out: process.stdout, err: process.stderr });
+const logger = createLogger({ out: process.stdout });
 const events = createEventHub({ logger });
 const conversations = createConversations({
   store: conversationStore,

@@ -199,7 +199,7 @@ test("解釈できない式は記録して飛ばし、決して来ない式は�
     logger.errors()[0]?.msg,
     "schedule を解釈できない。job を立てずに続ける。",
   );
-  assert.equal(logger.errors()[0]?.context.schedulerId, "broken");
+  assert.equal(logger.errors()[0]?.context["todaimori.scheduler.id"], "broken");
   assert.deepEqual(
     received.map(
       (event) => event.type === "scheduler.triggered" && event.scheduler.id,
@@ -236,7 +236,7 @@ test("once の削除が失敗すると、流れず、記録され、次の時刻
     logger.errors()[0]?.msg,
     "once の定義を消せず、発火を見送る。次に一致した時刻でやり直す。",
   );
-  assert.equal(logger.errors()[0]?.context.schedulerId, once.id);
+  assert.equal(logger.errors()[0]?.context["todaimori.scheduler.id"], once.id);
   assert.equal(
     (logger.errors()[0].context.err as Error).message,
     "delete failed",

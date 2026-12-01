@@ -11,10 +11,10 @@ export function requestLog(deps: { logger: Logger }) {
     await next();
     try {
       deps.logger.info("要求を処理した。", {
-        method: c.req.method,
-        path: c.req.path,
-        status: c.res.status,
-        durationMs: Math.round(performance.now() - start),
+        "http.request.method": c.req.method,
+        "url.path": c.req.path,
+        "http.response.status_code": c.res.status,
+        "todaimori.request.duration_ms": Math.round(performance.now() - start),
       });
     } catch {
       // 記録の失敗で応答を壊さない。
