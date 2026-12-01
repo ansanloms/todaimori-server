@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Ask, QuestionAnswer, QuestionItem } from "../engine.ts";
+import type { Ask, QuestionAnswer, QuestionItem } from "../engine/engine.ts";
 import type { Conversation } from "../schemas/Conversation.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import type { Collection } from "../store/collection.ts";

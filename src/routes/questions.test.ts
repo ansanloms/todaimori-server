@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { EngineEvent, QuestionItem, QuestionReply } from "../engine.ts";
+import type {
+  EngineEvent,
+  QuestionItem,
+  QuestionReply,
+} from "../engine/engine.ts";
 import {
   ResponseFailure_invalidQuery,
   ResponseFailure_questionAnswersCountMismatch,

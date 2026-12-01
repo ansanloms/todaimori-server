@@ -8,9 +8,9 @@ import type {
   SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import type * as v from "valibot";
-import type { ConversationConfig } from "./schemas/ConversationConfig.ts";
-import type { questionAnswerSchema } from "./schemas/QuestionAnswer.ts";
-import type { questionItemSchema } from "./schemas/QuestionItem.ts";
+import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
+import type { questionAnswerSchema } from "../schemas/QuestionAnswer.ts";
+import type { questionItemSchema } from "../schemas/QuestionItem.ts";
 
 export type QuestionItem = v.InferOutput<typeof questionItemSchema>;
 export type QuestionAnswer = v.InferOutput<typeof questionAnswerSchema>;

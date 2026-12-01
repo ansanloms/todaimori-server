@@ -6,10 +6,10 @@ import {
   createConversations,
   conversationRecordSchema,
 } from "./conversations/conversations.ts";
-import { createClaudeEngine } from "./engine.ts";
-import { createEventHub } from "./events.ts";
+import { createClaudeEngine } from "./engine/engine.ts";
+import { createEventHub } from "./events/events.ts";
 import { schedulerSchema } from "./schemas/Scheduler.ts";
-import { createScheduling } from "./scheduling.ts";
+import { createScheduling } from "./scheduling/scheduling.ts";
 import { createCollection } from "./store/collection.ts";
 import { openDatabase } from "./store/database.ts";
 

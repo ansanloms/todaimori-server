@@ -4,14 +4,14 @@ import { HTTPException } from "hono/http-exception";
 import type { Failure } from "./schemas/Failure.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
 import type { Conversations } from "./conversations/conversations.ts";
-import type { EventHub } from "./events.ts";
+import type { EventHub } from "./events/events.ts";
 import { createApprovalsRoutes } from "./routes/approvals.ts";
 import { createConversationsRoutes } from "./routes/conversations.ts";
 import { createEventsRoutes } from "./routes/events.ts";
 import { PROBLEM_JSON, problem } from "./routes/problem.ts";
 import { createQuestionsRoutes } from "./routes/questions.ts";
 import { createSchedulersRoutes } from "./routes/schedulers.ts";
-import type { Scheduling } from "./scheduling.ts";
+import type { Scheduling } from "./scheduling/scheduling.ts";
 import type { Collection } from "./store/collection.ts";
 
 export function createApp(deps: {

@@ -4,13 +4,13 @@ import {
   createConversations,
   conversationRecordSchema,
 } from "../conversations/conversations.ts";
-import type { Engine, EngineEvent } from "../engine.ts";
-import { createEventHub } from "../events.ts";
-import type { EventHub } from "../events.ts";
+import type { Engine, EngineEvent } from "../engine/engine.ts";
+import { createEventHub } from "../events/events.ts";
+import type { EventHub } from "../events/events.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import { schedulerSchema } from "../schemas/Scheduler.ts";
 import { createCollection } from "../store/collection.ts";
-import type { Scheduling } from "../scheduling.ts";
+import type { Scheduling } from "../scheduling/scheduling.ts";
 import { openDatabase } from "../store/database.ts";
 
 export const scheduler: Scheduler = {

@@ -11,7 +11,7 @@ import {
   toQuestionResult,
 } from "./engine.ts";
 import type { Ask, EngineEvent, QuestionItem } from "./engine.ts";
-import type { ConversationConfig } from "./schemas/ConversationConfig.ts";
+import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
 
 // SDK の message のうち、写しが読む項目だけを持つ偽物を作る。
 function fake(message: object): SDKMessage {

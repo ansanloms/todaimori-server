@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import type { TestContext } from "node:test";
-import { createEventHub } from "./events.ts";
-import type { Scheduler } from "./schemas/Scheduler.ts";
-import type { ServerEvent } from "./schemas/ServerEvent.ts";
-import { schedulerSchema } from "./schemas/Scheduler.ts";
+import { createEventHub } from "../events/events.ts";
+import type { Scheduler } from "../schemas/Scheduler.ts";
+import type { ServerEvent } from "../schemas/ServerEvent.ts";
+import { schedulerSchema } from "../schemas/Scheduler.ts";
 import { createScheduling, isValidSchedule } from "./scheduling.ts";
-import { createCollection } from "./store/collection.ts";
-import type { Collection } from "./store/collection.ts";
-import { openDatabase } from "./store/database.ts";
+import { createCollection } from "../store/collection.ts";
+import type { Collection } from "../store/collection.ts";
+import { openDatabase } from "../store/database.ts";
 
 const daily: Scheduler = {
   id: "daily",
