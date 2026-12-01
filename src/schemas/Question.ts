@@ -12,8 +12,6 @@ export const questionSchema = v.pipe(
     ),
     questions: v.pipe(
       v.array(questionItemSchema),
-      v.minLength(1),
-      v.maxLength(4),
       v.description(
         "利用者に聞く個々の質問。どの質問にも自由入力の答えを必ず受け付けるので、`options` に「その他」の選択肢は含めない。自由入力の欄は client が自分で用意する。",
       ),
