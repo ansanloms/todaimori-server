@@ -11,6 +11,11 @@ describe("readAnswerTimeoutSeconds", () => {
     assert.equal(readAnswerTimeoutSeconds(""), 600);
   });
 
+  it("空白だけの値も既定の 600 秒になる", () => {
+    assert.equal(readAnswerTimeoutSeconds("  "), 600);
+    assert.equal(readAnswerTimeoutSeconds("\t\n"), 600);
+  });
+
   it("正の数はそのまま返す", () => {
     assert.equal(readAnswerTimeoutSeconds("30"), 30);
     assert.equal(readAnswerTimeoutSeconds("0.5"), 0.5);
