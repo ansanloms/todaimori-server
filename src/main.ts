@@ -32,6 +32,11 @@ mkdirSync(configDir, { recursive: true });
 const answerTimeoutSeconds = Number(
   process.env.TODAIMORI_ANSWER_TIMEOUT_SECONDS || 600,
 );
+if (!Number.isFinite(answerTimeoutSeconds) || answerTimeoutSeconds <= 0) {
+  throw new Error(
+    `環境変数 TODAIMORI_ANSWER_TIMEOUT_SECONDS は正の数でなければならない。受け取った値は "${process.env.TODAIMORI_ANSWER_TIMEOUT_SECONDS}"。`,
+  );
+}
 
 const db = openDatabase(join(dataDir, "todaimori.sqlite"));
 const schedulers = createCollection(db, "schedulers", schedulerSchema);
