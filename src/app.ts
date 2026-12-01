@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Failure } from "./schemas/Failure.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
-import type { Conversations } from "./conversations.ts";
+import type { Conversations } from "./conversations/conversations.ts";
 import type { EventHub } from "./events.ts";
 import { createApprovalsRoutes } from "./routes/approvals.ts";
 import { createConversationsRoutes } from "./routes/conversations.ts";

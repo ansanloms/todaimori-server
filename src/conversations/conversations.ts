@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
-import type { Engine, QuestionAnswer } from "./engine.ts";
-import type { EventHub } from "./events.ts";
-import type { approvalSchema } from "./schemas/Approval.ts";
-import type { Conversation } from "./schemas/Conversation.ts";
-import type { ConversationConfig } from "./schemas/ConversationConfig.ts";
-import type { questionSchema } from "./schemas/Question.ts";
-import type { ServerEvent } from "./schemas/ServerEvent.ts";
-import { conversationConfigSchema } from "./schemas/ConversationConfig.ts";
-import type { Collection } from "./store/collection.ts";
-import type { Run } from "./conversations/state.ts";
-import { rejectedEvent } from "./conversations/state.ts";
-import { createWaits } from "./conversations/waits.ts";
+import type { Engine, QuestionAnswer } from "../engine.ts";
+import type { EventHub } from "../events.ts";
+import type { approvalSchema } from "../schemas/Approval.ts";
+import type { Conversation } from "../schemas/Conversation.ts";
+import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
+import type { questionSchema } from "../schemas/Question.ts";
+import type { ServerEvent } from "../schemas/ServerEvent.ts";
+import { conversationConfigSchema } from "../schemas/ConversationConfig.ts";
+import type { Collection } from "../store/collection.ts";
+import type { Run } from "./state.ts";
+import { rejectedEvent } from "./state.ts";
+import { createWaits } from "./waits.ts";
 
 // 保存する記録。sessionId は API に出さない。
 export const conversationRecordSchema = v.object({

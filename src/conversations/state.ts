@@ -6,7 +6,7 @@ import type {
 } from "../engine.ts";
 import type { Conversation } from "../schemas/Conversation.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
-import type { Approval, Question } from "../conversations.ts";
+import type { Approval, Question } from "./conversations.ts";
 
 // 答えを待っている承認と質問。メモリだけに持つ。
 export type EntryBase = {

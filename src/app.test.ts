@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { HTTPException } from "hono/http-exception";
 import { createApp } from "./app.ts";
-import type { Conversations } from "./conversations.ts";
+import type { Conversations } from "./conversations/conversations.ts";
 import { createEventHub } from "./events.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
 import type { Collection } from "./store/collection.ts";

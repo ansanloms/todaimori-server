@@ -5,7 +5,7 @@ import { createApp } from "./app.ts";
 import {
   createConversations,
   conversationRecordSchema,
-} from "./conversations.ts";
+} from "./conversations/conversations.ts";
 import { createClaudeEngine } from "./engine.ts";
 import { createEventHub } from "./events.ts";
 import { schedulerSchema } from "./schemas/Scheduler.ts";

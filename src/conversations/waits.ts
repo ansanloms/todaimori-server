@@ -11,7 +11,7 @@ import type {
   ConversationRecord,
   Question,
   QuestionAnswerInput,
-} from "../conversations.ts";
+} from "./conversations.ts";
 import {
   approvalOf,
   questionOf,
