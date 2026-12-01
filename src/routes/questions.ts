@@ -17,6 +17,7 @@ import {
   ResponseFailure_questionAnswersMissing,
   ResponseFailure_questionAnswersNotAllowed,
   ResponseFailure_questionCommentNotAllowed,
+  ResponseFailure_questionInvalidAnswer,
   ResponseFailure_questionLabelUnknown,
   ResponseFailure_questionNotFound,
   ResponseFailure_questionSelectionInvalid,
@@ -43,20 +44,25 @@ import {
 } from "./validate.ts";
 
 // body の形の違反の detail。定義の例の文言に合わせ、例に当たらない違反は detail を付けない。
-// reply に answers が無い場合、reply に comment を付けた場合、decline に answers を付けた場合が例に当たる。
+// answer が reply・decline のどれでもない場合 (無い、object でない body を含む) は answer の文言にする。
+// reply に answers が無い場合、reply に comment を付けた場合、decline に answers を付けた場合も例に当たる。
 function invalidAnswerDetail(input: unknown): string | undefined {
-  if (typeof input !== "object" || input === null || !("answer" in input)) {
-    return undefined;
+  const object =
+    typeof input === "object" && input !== null ? input : undefined;
+  const answer =
+    object !== undefined && "answer" in object ? object.answer : undefined;
+  if (object === undefined || (answer !== "reply" && answer !== "decline")) {
+    return ResponseFailure_questionInvalidAnswer.detail;
   }
-  if (input.answer === "reply") {
-    if (!("answers" in input)) {
+  if (answer === "reply") {
+    if (!("answers" in object)) {
       return ResponseFailure_questionAnswersMissing.detail;
     }
-    if ("comment" in input) {
+    if ("comment" in object) {
       return ResponseFailure_questionCommentNotAllowed.detail;
     }
   }
-  if (input.answer === "decline" && "answers" in input) {
+  if (answer === "decline" && "answers" in object) {
     return ResponseFailure_questionAnswersNotAllowed.detail;
   }
   return undefined;
@@ -83,6 +89,7 @@ const postQuestionsIdAnswerResponses = {
   400: problemResponse(
     "body が JSON として読めない場合と、Content-Type が `application/json` でない場合と、body が不正な場合。`reply` に `answers` が無い場合。`answers` の個数が `questions` と違う場合。その質問の `options` に無い `label` を選んだ場合。`multiSelect` が `false` の質問に 2 つ以上の `labels` を選んだ場合や `labels` と `text` の両方を付けた場合。`decline` に `answers` を付けた場合。`reply` に `comment` を付けた場合。",
     {
+      questionInvalidAnswer: ex(ResponseFailure_questionInvalidAnswer),
       questionAnswersMissing: ex(ResponseFailure_questionAnswersMissing),
       questionAnswersCountMismatch: ex(
         ResponseFailure_questionAnswersCountMismatch,
