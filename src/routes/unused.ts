@@ -19,5 +19,9 @@ export const unusedDeps: Parameters<typeof createApp>[0] = {
     stop: unused,
     delete: unused,
     running: unused,
+    approvals: unused,
+    questions: unused,
+    answerApproval: unused,
+    answerQuestion: unused,
   },
 };

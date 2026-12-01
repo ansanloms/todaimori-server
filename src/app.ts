@@ -25,8 +25,8 @@ export function createApp(deps: {
   app.route("/", createSchedulersRoutes(deps));
   app.route("/", createConversationsRoutes(deps));
   app.route("/", createEventsRoutes(deps));
-  app.route("/", createApprovalsRoutes());
-  app.route("/", createQuestionsRoutes());
+  app.route("/", createApprovalsRoutes(deps));
+  app.route("/", createQuestionsRoutes(deps));
 
   // 定義に無い path と、path は在るがメソッドが違う要求は、どちらもここに落ちる。
   app.notFound((c) => problem(c, 404));

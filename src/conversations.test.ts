@@ -4,7 +4,14 @@ import {
   createConversations,
   conversationRecordSchema,
 } from "./conversations.ts";
-import type { Engine, EngineEvent } from "./engine.ts";
+import type {
+  ApprovalAnswer,
+  Ask,
+  Engine,
+  EngineEvent,
+  QuestionItem,
+  QuestionReply,
+} from "./engine.ts";
 import { createEventHub } from "./events.ts";
 import type { ConversationConfig } from "./schemas/ConversationConfig.ts";
 import type { ServerEvent } from "./schemas/ServerEvent.ts";
@@ -18,6 +25,7 @@ type Call = {
   config: ConversationConfig;
   sessionId?: string;
   signal: AbortSignal;
+  ask: Ask;
 };
 
 // 中断されるまで待つ。偽の Engine は中断で列を終える。
@@ -31,10 +39,42 @@ function aborted(signal: AbortSignal): Promise<void> {
   });
 }
 
+// 中断した後は、列を何も出さずに終える。実際の engine は、中断 (close) の後に列が終わる。
+async function* stopAfterAbort(
+  events: AsyncIterable<EngineEvent>,
+  signal: AbortSignal,
+): AsyncGenerator<EngineEvent> {
+  for await (const event of events) {
+    if (signal.aborted) {
+      return;
+    }
+    yield event;
+  }
+}
+
+// 実行が中断されたら、答えを待たずに拒否を返す問い合わせにする。実際の engine は、中断した実行の問い合わせにこう返す。
+function abortable(ask: Ask, signal: AbortSignal): Ask {
+  return {
+    approval: (request) =>
+      Promise.race([
+        ask.approval(request),
+        aborted(signal).then(
+          () => ({ answer: "deny", comment: "中断した。" }) as const,
+        ),
+      ]),
+    question: (request) =>
+      Promise.race([
+        ask.question(request),
+        aborted(signal).then(() => ({ answer: "decline" }) as const),
+      ]),
+  };
+}
+
 function setup(
   script: (call: Call) => AsyncIterable<EngineEvent> = async function* (call) {
     yield { type: "text", text: `echo: ${call.text}` };
   },
+  answerTimeoutMs = 60_000,
 ) {
   const store = createCollection(
     openDatabase(":memory:"),
@@ -50,7 +90,7 @@ function setup(
   const engine: Engine = {
     run(input) {
       calls.push(input);
-      return script(input);
+      return script({ ...input, ask: abortable(input.ask, input.signal) });
     },
     async forget(sessionId) {
       forgotten.push(sessionId);
@@ -59,7 +99,12 @@ function setup(
       }
     },
   };
-  const conversations = createConversations({ store, events: hub, engine });
+  const conversations = createConversations({
+    store,
+    events: hub,
+    engine,
+    answerTimeoutMs,
+  });
   return { conversations, store, events, calls, forgotten, forget };
 }
 
@@ -634,4 +679,745 @@ test("実行を始める前に delete が来たら、engine を呼ばず、何�
   assert.deepEqual(calls, []);
   assert.deepEqual(types(events), []);
   assert.equal(await original("chat:1"), undefined);
+});
+
+// 承認と質問の待ち。
+
+const tool = {
+  toolName: "Bash",
+  input: { command: "ls" },
+  rules: ["Bash(ls)"],
+};
+const item: QuestionItem = {
+  question: "どちらにするか。",
+  header: "選択",
+  options: [
+    { label: "a", description: "A" },
+    { label: "b", description: "B" },
+  ],
+  multiSelect: false,
+};
+const multiItem: QuestionItem = { ...item, multiSelect: true };
+
+// 流れたイベントを「種別」または「種別:理由」にする。
+const kinds = (events: ServerEvent[]) =>
+  events.map((event) =>
+    "reason" in event ? `${event.type}:${event.reason}` : event.type,
+  );
+
+// 承認を 1 件求め、答えを記録して 1 件の文を返す実行。
+function askApproval(answers: ApprovalAnswer[]) {
+  return async function* (call: Call): AsyncGenerator<EngineEvent> {
+    answers.push(await call.ask.approval(tool));
+    yield { type: "text", text: "done" };
+  };
+}
+
+// requested のイベントが n 件流れるまで待つ。
+const requestedCount = (events: ServerEvent[]) =>
+  events.filter(
+    (event) =>
+      event.type === "approval.requested" ||
+      event.type === "question.requested",
+  ).length;
+
+async function startWaiting(
+  script: (call: Call) => AsyncIterable<EngineEvent>,
+  options: { requested?: number; answerTimeoutMs?: number } = {},
+) {
+  const s = setup(
+    (call) => stopAfterAbort(script(call), call.signal),
+    options.answerTimeoutMs,
+  );
+  await s.conversations.put("chat:1", config);
+  await s.conversations.input("chat:1", "1");
+  await until(() => requestedCount(s.events) >= (options.requested ?? 1));
+  return s;
+}
+
+const approvalIds = async (c: ReturnType<typeof setup>["conversations"]) =>
+  (await c.approvals()).map((approval) => approval.id);
+
+test("承認を求めると approval.requested を流し、答え待ちの会話は running に含めない", async () => {
+  const answers: ApprovalAnswer[] = [];
+  const { conversations, events } = await startWaiting(askApproval(answers));
+
+  assert.deepEqual(kinds(events), [
+    "conversation.running",
+    "approval.requested",
+  ]);
+  const [approval] = await conversations.approvals();
+  assert.equal(approval.toolName, "Bash");
+  assert.deepEqual(approval.rules, ["Bash(ls)"]);
+  assert.equal(approval.description, undefined);
+  assert.deepEqual(approval.conversation, { id: "chat:1", config });
+  assert.deepEqual(events[1], { type: "approval.requested", approval });
+  assert.deepEqual(await conversations.running(), []);
+  assert.deepEqual(answers, []);
+});
+
+test("allow は approval.resolved、conversation.running の順に流し、engine に許可を返す", async () => {
+  const answers: ApprovalAnswer[] = [];
+  const { conversations, events } = await startWaiting(askApproval(answers));
+  const [id] = await approvalIds(conversations);
+
+  assert.deepEqual(
+    await conversations.answerApproval(id, { answer: "allow" }),
+    {
+      status: "answered",
+    },
+  );
+  await until(() => idles(events) === 1);
+
+  assert.deepEqual(kinds(events), [
+    "conversation.running",
+    "approval.requested",
+    "approval.resolved",
+    "conversation.running",
+    "message.created",
+    "conversation.idle",
+  ]);
+  assert.deepEqual(answers, [{ answer: "allow" }]);
+  assert.deepEqual(await conversations.approvals(), []);
+});
+
+test("allowAlways は engine に allowAlways を返す", async () => {
+  const answers: ApprovalAnswer[] = [];
+  const { conversations, events } = await startWaiting(askApproval(answers));
+  const [id] = await approvalIds(conversations);
+
+  await conversations.answerApproval(id, { answer: "allowAlways" });
+  await until(() => idles(events) === 1);
+
+  assert.deepEqual(answers, [{ answer: "allowAlways" }]);
+});
+
+test("rules の無い承認への allowAlways は rulesMissing を返し、承認を消さない", async () => {
+  const { conversations, events } = await startWaiting(async function* (call) {
+    await call.ask.approval({ toolName: "Write", input: {} });
+    yield* [] as EngineEvent[];
+  });
+  const [id] = await approvalIds(conversations);
+
+  assert.deepEqual(
+    await conversations.answerApproval(id, { answer: "allowAlways" }),
+    { status: "rulesMissing" },
+  );
+  assert.deepEqual(await approvalIds(conversations), [id]);
+  assert.deepEqual(kinds(events), [
+    "conversation.running",
+    "approval.requested",
+  ]);
+
+  assert.deepEqual(
+    await conversations.answerApproval(id, { answer: "allow" }),
+    {
+      status: "answered",
+    },
+  );
+});
+
+test("comment 付きの deny は approval.rejected (declined・comment 付き)、conversation.running の順に流し、理由を engine に返す", async () => {
+  const answers: ApprovalAnswer[] = [];
+  const { conversations, events } = await startWaiting(askApproval(answers));
+  const [id] = await approvalIds(conversations);
+
+  await conversations.answerApproval(id, { answer: "deny", comment: "だめ" });
+  await until(() => idles(events) === 1);
+
+  assert.deepEqual(kinds(events), [
+    "conversation.running",
+    "approval.requested",
+    "approval.rejected:declined",
+    "conversation.running",
+    "message.created",
+    "conversation.idle",
+  ]);
+  const rejected = events[2];
+  assert.equal("comment" in rejected && rejected.comment, "だめ");
+  assert.deepEqual(answers, [{ answer: "deny", comment: "だめ" }]);
+});
+
+test("comment の無い deny は実行を終え、ほかの待ちを cancelled で打ち切り、idle を流し、待たせた入力は続けて実行する", async () => {
+  const { conversations, events, calls } = await startWaiting(
+    async function* (call) {
+      if (call.text === "1") {
+        await Promise.all([
+          call.ask.approval(tool),
+          call.ask.approval(tool),
+          call.ask.question({ questions: [item] }),
+        ]);
+        yield { type: "text", text: "届かない" };
+      } else {
+        yield { type: "text", text: "next" };
+      }
+    },
+    { requested: 3 },
+  );
+  await conversations.input("chat:1", "2");
+  const [first] = await approvalIds(conversations);
+
+  assert.deepEqual(
+    await conversations.answerApproval(first, { answer: "deny" }),
+    { status: "answered" },
+  );
+  await until(() => idles(events) === 2);
+
+  assert.deepEqual(kinds(events).slice(4), [
+    "approval.rejected:declined",
+    "approval.rejected:cancelled",
+    "question.rejected:cancelled",
+    "conversation.idle",
+    "conversation.running",
+    "message.created",
+    "conversation.idle",
+  ]);
+  const rejected = events[4];
+  assert.equal("approval" in rejected && rejected.approval.id, first);
+  assert.equal("comment" in rejected, false);
+  assert.deepEqual(
+    calls.map((call) => call.text),
+    ["1", "2"],
+  );
+  assert.deepEqual(await conversations.approvals(), []);
+  assert.deepEqual(await conversations.questions(), []);
+});
+
+test("待ちが残っていれば答えの後に conversation.running を流さず、最後の答えの後に流す", async () => {
+  const { conversations, events } = await startWaiting(
+    async function* (call) {
+      await Promise.all([call.ask.approval(tool), call.ask.approval(tool)]);
+      yield* [] as EngineEvent[];
+    },
+    { requested: 2 },
+  );
+  const [a, b] = await approvalIds(conversations);
+
+  await conversations.answerApproval(a, { answer: "allow" });
+  assert.deepEqual(kinds(events).slice(3), ["approval.resolved"]);
+  assert.deepEqual(await conversations.running(), []);
+
+  await conversations.answerApproval(b, { answer: "allow" });
+  assert.deepEqual(kinds(events).slice(3), [
+    "approval.resolved",
+    "approval.resolved",
+    "conversation.running",
+  ]);
+  await until(() => idles(events) === 1);
+  assert.deepEqual((await conversations.running()).length, 0);
+});
+
+test("同じ承認への 2 つ目の答えと、無い ID への答えは notFound を返す", async () => {
+  const { conversations, events } = await startWaiting(askApproval([]));
+  const [id] = await approvalIds(conversations);
+
+  const [first, second] = await Promise.all([
+    conversations.answerApproval(id, { answer: "allow" }),
+    conversations.answerApproval(id, { answer: "deny" }),
+  ]);
+
+  assert.deepEqual(
+    [first, second],
+    [{ status: "answered" }, { status: "notFound" }],
+  );
+  assert.deepEqual(
+    await conversations.answerApproval("x", { answer: "allow" }),
+    {
+      status: "notFound",
+    },
+  );
+  assert.deepEqual(
+    await conversations.answerQuestion(id, { answer: "decline" }),
+    {
+      status: "notFound",
+    },
+  );
+  await until(() => idles(events) === 1);
+  assert.equal(
+    kinds(events).filter((k) => k === "approval.resolved").length,
+    1,
+  );
+});
+
+test("期限が切れると approval.rejected (expired)、idle の順に流し、期限の時刻を載せる", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const { conversations, events } = await startWaiting(askApproval([]), {
+    answerTimeoutMs: 1000,
+  });
+  const [approval] = await conversations.approvals();
+  assert.equal(approval.requestedAt, new Date(1_000_000).toISOString());
+  assert.equal(approval.expiresAt, new Date(1_001_000).toISOString());
+
+  t.mock.timers.tick(999);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(events.length, 2);
+
+  t.mock.timers.tick(1);
+  await until(() => idles(events) === 1);
+
+  assert.deepEqual(kinds(events), [
+    "conversation.running",
+    "approval.requested",
+    "approval.rejected:expired",
+    "conversation.idle",
+  ]);
+  assert.deepEqual(await conversations.approvals(), []);
+});
+
+test("期限切れで、ほかの待ちは cancelled で打ち切られ、待たせた入力は続けて実行する", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const { conversations, events, calls } = await startWaiting(
+    async function* (call) {
+      if (call.text === "1") {
+        await Promise.all([
+          call.ask.approval(tool),
+          call.ask.question({ questions: [item] }),
+        ]);
+      }
+      yield { type: "text", text: "next" };
+    },
+    { requested: 2, answerTimeoutMs: 1000 },
+  );
+  await conversations.input("chat:1", "2");
+
+  t.mock.timers.tick(1000);
+  await until(() => idles(events) === 2);
+
+  assert.deepEqual(kinds(events).slice(3), [
+    "approval.rejected:expired",
+    "question.rejected:cancelled",
+    "conversation.idle",
+    "conversation.running",
+    "message.created",
+    "conversation.idle",
+  ]);
+  assert.equal(calls.length, 2);
+});
+
+test("答えた承認の timer は消え、期限が過ぎても何も流れない", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const { conversations, events } = await startWaiting(askApproval([]), {
+    answerTimeoutMs: 1000,
+  });
+  const [id] = await approvalIds(conversations);
+  await conversations.answerApproval(id, { answer: "allow" });
+  await until(() => idles(events) === 1);
+  const before = events.length;
+
+  t.mock.timers.tick(5000);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(events.length, before);
+});
+
+test("答えと期限切れが重なっても、先に確定した方だけが効く", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const answers: ApprovalAnswer[] = [];
+  const { conversations, events } = await startWaiting(askApproval(answers), {
+    answerTimeoutMs: 1000,
+  });
+  const [id] = await approvalIds(conversations);
+
+  const answering = conversations.answerApproval(id, { answer: "allow" });
+  t.mock.timers.tick(1000);
+  await answering;
+  await until(() => idles(events) === 1);
+
+  assert.deepEqual(kinds(events), [
+    "conversation.running",
+    "approval.requested",
+    "approval.resolved",
+    "conversation.running",
+    "message.created",
+    "conversation.idle",
+  ]);
+  assert.deepEqual(answers, [{ answer: "allow" }]);
+});
+
+test("質問への reply は question.resolved (answers 付き)、conversation.running の順に流し、答えを engine に返す", async () => {
+  const replies: QuestionReply[] = [];
+  const { conversations, events } = await startWaiting(async function* (call) {
+    replies.push(await call.ask.question({ questions: [item, multiItem] }));
+    yield { type: "text", text: "done" };
+  });
+  const [question] = await conversations.questions();
+  assert.deepEqual(events[1], { type: "question.requested", question });
+  const answers = [{ labels: ["a"] }, { labels: ["a", "b"], text: "他" }];
+
+  assert.deepEqual(
+    await conversations.answerQuestion(question.id, {
+      answer: "reply",
+      answers,
+    }),
+    { status: "answered" },
+  );
+  await until(() => idles(events) === 1);
+
+  assert.deepEqual(kinds(events).slice(2), [
+    "question.resolved",
+    "conversation.running",
+    "message.created",
+    "conversation.idle",
+  ]);
+  const resolved = events[2];
+  assert.deepEqual("answers" in resolved && resolved.answers, answers);
+  assert.deepEqual(replies, [{ answer: "reply", answers }]);
+});
+
+test("reply の中身が合わなければ種別を返し、質問を消さない", async () => {
+  const { conversations } = await startWaiting(async function* (call) {
+    await call.ask.question({ questions: [item, multiItem] });
+    yield* [] as EngineEvent[];
+  });
+  const [{ id }] = await conversations.questions();
+  const reply = (answers: { labels?: string[]; text?: string }[]) =>
+    conversations.answerQuestion(id, { answer: "reply", answers });
+
+  assert.deepEqual(await reply([{ labels: ["a"] }]), {
+    status: "invalid",
+    reason: "countMismatch",
+  });
+  assert.deepEqual(await reply([{ labels: ["x"] }, { text: "t" }]), {
+    status: "invalid",
+    reason: "labelUnknown",
+  });
+  assert.deepEqual(await reply([{ labels: ["a"] }, { labels: ["a", "x"] }]), {
+    status: "invalid",
+    reason: "labelUnknown",
+  });
+  assert.deepEqual(await reply([{ labels: ["a", "b"] }, { text: "t" }]), {
+    status: "invalid",
+    reason: "selectionInvalid",
+  });
+  assert.deepEqual(await reply([{ labels: ["a"], text: "t" }, { text: "t" }]), {
+    status: "invalid",
+    reason: "selectionInvalid",
+  });
+  assert.equal((await conversations.questions()).length, 1);
+  assert.deepEqual(await reply([{ text: "t" }, { labels: ["a"], text: "t" }]), {
+    status: "answered",
+  });
+});
+
+test("decline は question.rejected (declined・comment 付き) を流し、実行は続く", async () => {
+  const replies: QuestionReply[] = [];
+  const { conversations, events } = await startWaiting(async function* (call) {
+    replies.push(await call.ask.question({ questions: [item] }));
+    yield { type: "text", text: "done" };
+  });
+  const [{ id }] = await conversations.questions();
+
+  await conversations.answerQuestion(id, {
+    answer: "decline",
+    comment: "不要",
+  });
+  await until(() => idles(events) === 1);
+
+  assert.deepEqual(kinds(events).slice(2), [
+    "question.rejected:declined",
+    "conversation.running",
+    "message.created",
+    "conversation.idle",
+  ]);
+  const rejected = events[2];
+  assert.equal("comment" in rejected && rejected.comment, "不要");
+  assert.deepEqual(replies, [{ answer: "decline", comment: "不要" }]);
+});
+
+test("comment の無い decline は comment を載せない", async () => {
+  const { conversations, events } = await startWaiting(async function* (call) {
+    await call.ask.question({ questions: [item] });
+    yield* [] as EngineEvent[];
+  });
+  const [{ id }] = await conversations.questions();
+
+  await conversations.answerQuestion(id, { answer: "decline" });
+  await until(() => idles(events) === 1);
+
+  assert.equal("comment" in events[2], false);
+});
+
+test("質問の期限切れは question.rejected (expired)、idle の順に流す", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const { events } = await startWaiting(
+    async function* (call) {
+      await call.ask.question({ questions: [item] });
+      yield* [] as EngineEvent[];
+    },
+    { answerTimeoutMs: 1000 },
+  );
+
+  t.mock.timers.tick(1000);
+  await until(() => idles(events) === 1);
+
+  assert.deepEqual(kinds(events).slice(2), [
+    "question.rejected:expired",
+    "conversation.idle",
+  ]);
+});
+
+test("stop は待ちを cancelled で打ち切ってから idle を流し、待たせた入力を捨てる", async () => {
+  const { conversations, events, calls } = await startWaiting(
+    async function* (call) {
+      await Promise.all([
+        call.ask.approval(tool),
+        call.ask.question({ questions: [item] }),
+      ]);
+      yield* [] as EngineEvent[];
+    },
+    { requested: 2 },
+  );
+  await conversations.input("chat:1", "2");
+
+  assert.equal(await conversations.stop("chat:1"), true);
+
+  assert.deepEqual(kinds(events).slice(3), [
+    "approval.rejected:cancelled",
+    "question.rejected:cancelled",
+    "conversation.idle",
+  ]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(await conversations.approvals(), []);
+  assert.deepEqual(await conversations.questions(), []);
+});
+
+test("stop が待ちを打ち切った後の答えは notFound を返す", async () => {
+  const { conversations, events } = await startWaiting(askApproval([]));
+  const [id] = await approvalIds(conversations);
+
+  const stopping = conversations.stop("chat:1");
+  await until(() => kinds(events).includes("approval.rejected:cancelled"));
+  const answered = await conversations.answerApproval(id, { answer: "allow" });
+  await stopping;
+
+  assert.deepEqual(answered, { status: "notFound" });
+  assert.deepEqual(kinds(events).slice(2), [
+    "approval.rejected:cancelled",
+    "conversation.idle",
+  ]);
+});
+
+test("stop の後に engine が承認を求めても、何も流れず、答えは返らず、承認は作られない", async () => {
+  const { conversations, events, calls } = await startWaiting(
+    async function* (call) {
+      await call.ask.approval(tool);
+      yield* [] as EngineEvent[];
+    },
+  );
+  await conversations.stop("chat:1");
+  const before = events.length;
+
+  // engine が受け取った問い合わせそのもの (中断で拒否を返す包みの外) に求める。
+  let settled = false;
+  void calls[0].ask.approval(tool).then(() => {
+    settled = true;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(settled, false);
+  assert.equal(events.length, before);
+  assert.deepEqual(await conversations.approvals(), []);
+});
+
+test("delete は待ちを cancelled で打ち切り、消す前の会話を載せ、idle を流さない", async () => {
+  const { conversations, events, store } = await startWaiting(
+    async function* (call) {
+      await Promise.all([
+        call.ask.approval(tool),
+        call.ask.question({ questions: [item] }),
+      ]);
+      yield* [] as EngineEvent[];
+    },
+    { requested: 2 },
+  );
+
+  assert.equal(await conversations.delete("chat:1"), true);
+
+  assert.deepEqual(kinds(events).slice(3), [
+    "approval.rejected:cancelled",
+    "question.rejected:cancelled",
+  ]);
+  const rejected = events[3];
+  assert.deepEqual("approval" in rejected && rejected.approval.conversation, {
+    id: "chat:1",
+    config,
+  });
+  assert.equal(idles(events), 0);
+  assert.equal(await store.get("chat:1"), undefined);
+  assert.deepEqual(await conversations.approvals(), []);
+  assert.deepEqual(await conversations.questions(), []);
+});
+
+test("待ちが在る間に実行が失敗すると、failure、cancelled、idle の順に流す", async () => {
+  const thrown = new Error("secret");
+  const logged = mock.method(console, "error", () => {});
+  try {
+    const { events } = await startWaiting(
+      async function* (call) {
+        void call.ask.approval(tool);
+        void call.ask.question({ questions: [item] });
+        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => setImmediate(resolve));
+        yield* [] as EngineEvent[];
+        throw thrown;
+      },
+      { requested: 2 },
+    );
+    await until(() => idles(events) === 1);
+
+    assert.deepEqual(kinds(events).slice(3), [
+      "failure",
+      "approval.rejected:cancelled",
+      "question.rejected:cancelled",
+      "conversation.idle",
+    ]);
+  } finally {
+    logged.mock.restore();
+  }
+});
+
+test("approvals と questions は全会話の待ちを requestedAt の古い順、同時刻は id のバイト列の昇順で返す", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const { conversations, events } = setup(async function* (call) {
+    await call.ask.approval(tool);
+    yield* [] as EngineEvent[];
+  });
+  for (const id of ["chat:1", "chat:2", "chat:3"]) {
+    await conversations.put(id, config);
+  }
+  await conversations.input("chat:1", "x");
+  await until(() => requestedCount(events) === 1);
+  t.mock.timers.tick(10);
+  await conversations.input("chat:2", "x");
+  await conversations.input("chat:3", "x");
+  await until(() => requestedCount(events) === 3);
+
+  const list = await conversations.approvals();
+  const times = list.map((approval) => approval.requestedAt);
+  assert.equal(list[0].conversation.id, "chat:1");
+  assert.deepEqual(times, [...times].sort());
+  const sameTime = list.slice(1).map((approval) => approval.id);
+  assert.deepEqual(
+    sameTime,
+    [...sameTime].sort((a, b) =>
+      Buffer.compare(Buffer.from(a), Buffer.from(b)),
+    ),
+  );
+  assert.deepEqual(await conversations.questions(), []);
+});
+
+test("一覧の conversation は返す時点の内容で、config を置き換えると変わる", async () => {
+  const { conversations } = await startWaiting(askApproval([]));
+
+  await conversations.put("chat:1", { ...config, effort: "high" });
+
+  const [approval] = await conversations.approvals();
+  assert.equal(approval.conversation.config.effort, "high");
+});
+
+test("答えを適用した後にイベントの発行が失敗しても、answered を返し、engine に答えが渡る", async () => {
+  mock.method(console, "error", () => {});
+  try {
+    const answers: ApprovalAnswer[] = [];
+    const { conversations, store } = await startWaiting(askApproval(answers));
+    const [id] = await approvalIds(conversations);
+    mock.method(store, "get", async () => {
+      throw new Error("読み取りの失敗");
+    });
+
+    const result = await conversations.answerApproval(id, { answer: "allow" });
+
+    assert.deepEqual(result, { status: "answered" });
+    await until(() => answers.length === 1);
+    assert.deepEqual(answers, [{ answer: "allow" }]);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test("理由の無い拒否は、発行が失敗しても、実行を中断して answered を返す", async () => {
+  mock.method(console, "error", () => {});
+  try {
+    const { conversations, store, calls } = await startWaiting(askApproval([]));
+    const [id] = await approvalIds(conversations);
+    mock.method(store, "get", async () => {
+      throw new Error("読み取りの失敗");
+    });
+
+    assert.deepEqual(
+      await conversations.answerApproval(id, { answer: "deny" }),
+      {
+        status: "answered",
+      },
+    );
+    assert.equal(calls[0].signal.aborted, true);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test("質問が待っている間の stop は question.rejected を cancelled で流してから idle を流す", async () => {
+  const { conversations, events } = await startWaiting(async function* (call) {
+    await call.ask.question({ questions: [item] });
+    yield* [] as EngineEvent[];
+  });
+
+  await conversations.stop("chat:1");
+
+  assert.deepEqual(kinds(events).slice(2), [
+    "question.rejected:cancelled",
+    "conversation.idle",
+  ]);
+});
+
+test("質問が待っている間の delete は question.rejected を cancelled で流し、idle を流さない。後の答えは notFound", async () => {
+  const { conversations, events } = await startWaiting(
+    async function* (call) {
+      await Promise.all([
+        call.ask.approval(tool),
+        call.ask.question({ questions: [item] }),
+      ]);
+      yield* [] as EngineEvent[];
+    },
+    { requested: 2 },
+  );
+  const [approvalId] = await approvalIds(conversations);
+  const [question] = await conversations.questions();
+
+  await conversations.delete("chat:1");
+
+  assert.deepEqual(kinds(events).slice(3), [
+    "approval.rejected:cancelled",
+    "question.rejected:cancelled",
+  ]);
+  assert.equal(idles(events), 0);
+  assert.deepEqual(
+    await conversations.answerApproval(approvalId, { answer: "allow" }),
+    { status: "notFound" },
+  );
+  assert.deepEqual(
+    await conversations.answerQuestion(question.id, { answer: "decline" }),
+    { status: "notFound" },
+  );
+});
+
+test("質問が待っている間に実行が失敗すると、failure、question.rejected、idle の順に流す", async () => {
+  const logged = mock.method(console, "error", () => {});
+  try {
+    const { events } = await startWaiting(async function* (call) {
+      void call.ask.question({ questions: [item] });
+      await new Promise((resolve) => setImmediate(resolve));
+      yield* [] as EngineEvent[];
+      throw new Error("secret");
+    });
+    await until(() => idles(events) === 1);
+
+    assert.deepEqual(kinds(events).slice(2), [
+      "failure",
+      "question.rejected:cancelled",
+      "conversation.idle",
+    ]);
+  } finally {
+    logged.mock.restore();
+  }
 });

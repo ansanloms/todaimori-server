@@ -28,6 +28,11 @@ const configDir = resolve(
 mkdirSync(workspaceDir, { recursive: true });
 mkdirSync(configDir, { recursive: true });
 
+// 承認と質問の期限 (秒)。空文字も既定に落とす。
+const answerTimeoutSeconds = Number(
+  process.env.TODAIMORI_ANSWER_TIMEOUT_SECONDS || 600,
+);
+
 const db = openDatabase(join(dataDir, "todaimori.sqlite"));
 const schedulers = createCollection(db, "schedulers", schedulerSchema);
 const conversationStore = createCollection(
@@ -40,15 +45,16 @@ const conversations = createConversations({
   store: conversationStore,
   events,
   engine: createClaudeEngine({ cwd: workspaceDir, configDir }),
+  answerTimeoutMs: answerTimeoutSeconds * 1000,
 });
 const scheduling = createScheduling({ schedulers, events });
 // 保存済みの定義の job を作ってから待ち受ける。
 await scheduling.start();
 const app = createApp({ schedulers, events, scheduling, conversations });
 
-// API に認証を定義しないため、既定は loopback だけで待ち受ける (HOST が空文字でも既定に落とす)。
+// API に認証を定義しないため、既定は loopback だけで待ち受ける (HOST・PORT が空文字でも既定に落とす)。
 serve({
   fetch: app.fetch,
-  port: Number(process.env.PORT ?? 3000),
+  port: Number(process.env.PORT || 3000),
   hostname: process.env.HOST || "127.0.0.1",
 });

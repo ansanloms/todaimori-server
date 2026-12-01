@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { EngineEvent } from "../engine.ts";
 import {
   TRIGGERED,
   config,
@@ -108,5 +109,83 @@ test("GET /events は接続直後に、実行中の会話の conversation.runnin
   const created = await next();
   assert.equal(created.type, "message.created");
   assert.equal((await next()).type, "conversation.idle");
+  await reader.cancel();
+});
+
+test("GET /events は接続直後に、待っている承認と質問の requested を流し、答え待ちの会話の conversation.running は流さない", async () => {
+  const { app, script } = setup();
+  script.run = async function* (call) {
+    const aborted = new Promise((resolve) =>
+      call.signal.addEventListener("abort", resolve, { once: true }),
+    );
+    if (call.text === "ask") {
+      await Promise.race([
+        Promise.all([
+          call.ask.approval({ toolName: "Bash", input: {}, rules: ["Bash"] }),
+          call.ask.question({
+            questions: [
+              {
+                question: "q",
+                header: "h",
+                options: [
+                  { label: "a", description: "" },
+                  { label: "b", description: "" },
+                ],
+                multiSelect: false,
+              },
+            ],
+          }),
+        ]),
+        aborted,
+      ]);
+    } else {
+      await aborted;
+    }
+    yield* [] as EngineEvent[];
+  };
+  await putConversation(app, "chat:1", { config });
+  await putConversation(app, "chat:2", { config });
+  await postInput(app, "chat:1", { text: "ask" });
+  await postInput(app, "chat:2", { text: "run" });
+  const [approvals, questions] = [[], []] as unknown[][];
+  for (
+    let i = 0;
+    i < 1000 && (approvals.length < 1 || questions.length < 1);
+    i += 1
+  ) {
+    approvals.splice(
+      0,
+      1,
+      ...((await (await app.request("/approvals")).json()) as unknown[]),
+    );
+    questions.splice(
+      0,
+      1,
+      ...((await (await app.request("/questions")).json()) as unknown[]),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  const { reader } = await connect(app);
+  const next = jsonEvents(reader);
+  const replayed = [await next(), await next(), await next()];
+
+  assert.deepEqual(replayed.map((event) => event.type).sort(), [
+    "approval.requested",
+    "conversation.running",
+    "question.requested",
+  ]);
+  const running = replayed.find(
+    (event) => event.type === "conversation.running",
+  );
+  assert.equal(running.conversation.id, "chat:2");
+  assert.deepEqual(
+    replayed.find((event) => event.type === "approval.requested").approval,
+    approvals[0],
+  );
+  assert.deepEqual(
+    replayed.find((event) => event.type === "question.requested").question,
+    questions[0],
+  );
   await reader.cancel();
 });
