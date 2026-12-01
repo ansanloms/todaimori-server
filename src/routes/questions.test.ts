@@ -8,6 +8,7 @@ import {
   ResponseFailure_questionAnswersMissing,
   ResponseFailure_questionAnswersNotAllowed,
   ResponseFailure_questionCommentNotAllowed,
+  ResponseFailure_questionInvalidAnswer,
   ResponseFailure_questionLabelUnknown,
   ResponseFailure_questionNotFound,
   ResponseFailure_questionSelectionInvalid,
@@ -172,11 +173,14 @@ test("POST /questions/{id}/answer は body が不正なら、質問が無くて�
     400,
     "Bad Request",
   );
-  await assertProblem(
-    await answer(app, "none", { answer: "x" }),
-    400,
-    "Bad Request",
-  );
+  for (const body of [{}, [], null, "null", { answer: "x" }, { answer: 1 }]) {
+    await assertProblem(
+      await answer(app, "none", body),
+      400,
+      "Bad Request",
+      ResponseFailure_questionInvalidAnswer.detail,
+    );
+  }
   await assertProblem(
     await answer(app, "none", { answer: "reply" }),
     400,

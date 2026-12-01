@@ -92,6 +92,12 @@ export const ResponseFailure_questionCommentNotAllowed = {
   status: 400,
   detail: "comment は answer が decline のときだけ付けられる。",
 } satisfies v.InferOutput<typeof responseFailureSchema>;
+export const ResponseFailure_questionInvalidAnswer = {
+  type: "about:blank",
+  title: "Bad Request",
+  status: 400,
+  detail: "answer は reply・decline のいずれかで指定する。",
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 export const ResponseFailure_questionLabelUnknown = {
   type: "about:blank",
   title: "Bad Request",
