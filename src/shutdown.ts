@@ -15,9 +15,11 @@ export interface ShutdownDeps {
 }
 
 // 1 回目の signal で graceful に止まる。実行が終わるのを待ち (上限なし)、そのイベントを流し切ってから接続を閉じる。
-// graceful の間にもう 1 回受けたら、実行を中断し、流し切りを待たずにすぐ止まる。3 回目以降は何もしない。
+// graceful の間にもう 1 回受けたら、実行を中断し、流し切りを待たずにすぐ止まる。
+// 3 回目以降は、実行の中断の待ちが終わっていなくても、何も待たずに 1 で終わる。
 // graceful になるのは、server の process だけに signal が届く止め方 (`kill <PID>` 等) に限る。
 // 端末の Ctrl-C は、同じ process group に居る子 process (claude) にも届くので、1 回で実行が打ち切られる。
+// process group へ SIGINT を 1 回送って数えたところ、`node src/main.ts`・`npm start`・`npm run dev` のどれでも、server は 1 回と数えた。
 export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
   const { server, scheduling, conversations, streams, exit, logError } = deps;
   let signals = 0;
@@ -37,6 +39,9 @@ export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
   async function shutdown(): Promise<void> {
     signals += 1;
     if (signals > 2) {
+      // 実行が abort に応じず stopAll が終わらなくても抜けられるよう、何も待たずに終わる。
+      // abort に応じない claude の子 process は、SDK が abort の 5 秒後に送る SIGKILL が process の終了で送られず、server より長く残りうる。
+      exit(1);
       return;
     }
     try {
