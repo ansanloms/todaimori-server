@@ -206,18 +206,20 @@ test("POST /approvals/{id}/answer は body が不正なら、承認が無くて�
     400,
     "Bad Request",
   );
-  for (const body of [
-    {},
-    { answer: "x" },
-    { answer: "deny", comment: " " },
-    [],
-  ]) {
+  for (const body of [{}, [], null, "null", { answer: "x" }, { answer: 1 }]) {
     await assertProblem(
       await answer(app, "none", body),
       400,
       "Bad Request",
       ResponseFailure_approvalInvalidAnswer.detail,
     );
+  }
+  // 例の文言が当たらない違反は detail を付けない。
+  for (const body of [
+    { answer: "deny", comment: " " },
+    { answer: "allow", extra: 1 },
+  ]) {
+    await assertProblem(await answer(app, "none", body), 400, "Bad Request");
   }
   for (const body of [
     { answer: "allow", comment: "x" },
