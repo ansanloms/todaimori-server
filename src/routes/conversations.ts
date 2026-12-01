@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
 import type { Conversations } from "../conversations.ts";
-import type { ResponsesOf } from "../response.ts";
+import type { ResponsesOf } from "./response.ts";
 import { conversationIdSchema } from "../parameters/ConversationId.ts";
 import { requestPostConversationsIdInputsSchema } from "../schemas/RequestPostConversationsIdInputs.ts";
 import { requestPutConversationsIdSchema } from "../schemas/RequestPutConversationsId.ts";

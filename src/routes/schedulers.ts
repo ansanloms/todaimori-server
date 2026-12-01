@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
 import type { EventHub } from "../events.ts";
-import type { ResponsesOf } from "../response.ts";
-import { isValidSchedule } from "../schedule.ts";
+import type { ResponsesOf } from "./response.ts";
+import { isValidSchedule } from "../scheduling.ts";
 import type { Scheduling } from "../scheduling.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import type { Collection } from "../store/collection.ts";
