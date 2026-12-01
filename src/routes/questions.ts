@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
 import type { Conversations } from "../conversations/conversations.ts";
 import type { ResponsesOf } from "./response.ts";
-import { pageSchema } from "../parameters/Page.ts";
 import { questionIdSchema } from "../parameters/QuestionId.ts";
 import { requestPostQuestionsIdAnswerSchema } from "../schemas/RequestPostQuestionsIdAnswer.ts";
 import { responseGetQuestionsSchema } from "../schemas/ResponseGetQuestions.ts";
@@ -39,7 +38,7 @@ import { problem } from "./problem.ts";
 import {
   requireJson,
   validateBody,
-  validateId,
+  validateIssuedId,
   validatePage,
 } from "./validate.ts";
 
@@ -63,8 +62,7 @@ function invalidAnswerDetail(input: unknown): string | undefined {
   return undefined;
 }
 
-const validateQuestionId = validateId(questionIdSchema);
-const validateQuestionsPage = validatePage(pageSchema);
+const validateQuestionId = validateIssuedId(questionIdSchema);
 const validateAnswerBody = validateBody(
   requestPostQuestionsIdAnswerSchema,
   invalidAnswerDetail,
@@ -113,7 +111,7 @@ export function createQuestionsRoutes(deps: { conversations: Conversations }) {
   return new Hono()
     .get(
       "/questions",
-      validateQuestionsPage,
+      validatePage,
       describeRoute({
         operationId: "getQuestions",
         summary: "待っている質問の一覧。",

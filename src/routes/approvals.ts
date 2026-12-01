@@ -3,7 +3,6 @@ import { describeRoute } from "hono-openapi";
 import type { Conversations } from "../conversations/conversations.ts";
 import type { ResponsesOf } from "./response.ts";
 import { approvalIdSchema } from "../parameters/ApprovalId.ts";
-import { pageSchema } from "../parameters/Page.ts";
 import { requestPostApprovalsIdAnswerSchema } from "../schemas/RequestPostApprovalsIdAnswer.ts";
 import { responseGetApprovalsSchema } from "../schemas/ResponseGetApprovals.ts";
 import {
@@ -35,27 +34,31 @@ import { problem } from "./problem.ts";
 import {
   requireJson,
   validateBody,
-  validateId,
+  validateIssuedId,
   validatePage,
 } from "./validate.ts";
 
 // body の形の違反の detail。定義の例の文言に合わせる。
-// allow・allowAlways に comment を付けた場合は専用の文言にし、それ以外は answer の不正にする。
-function invalidAnswerDetail(input: unknown): string {
-  if (
-    typeof input === "object" &&
-    input !== null &&
-    "comment" in input &&
-    "answer" in input &&
-    (input.answer === "allow" || input.answer === "allowAlways")
-  ) {
-    return ResponseFailure_approvalCommentNotAllowed.detail;
+// 例に当たらない違反は detail を付けない。
+// answer が allow・allowAlways・deny のどれでもない場合 (無い、object でない body を含む) は answer の文言にする。
+// answer が allow・allowAlways で comment のキーがある場合は comment の文言にする。
+function invalidAnswerDetail(input: unknown): string | undefined {
+  const object =
+    typeof input === "object" && input !== null ? input : undefined;
+  const answer =
+    object !== undefined && "answer" in object ? object.answer : undefined;
+  if (answer === "allow" || answer === "allowAlways") {
+    return object !== undefined && "comment" in object
+      ? ResponseFailure_approvalCommentNotAllowed.detail
+      : undefined;
+  }
+  if (answer === "deny") {
+    return undefined;
   }
   return ResponseFailure_approvalInvalidAnswer.detail;
 }
 
-const validateApprovalId = validateId(approvalIdSchema);
-const validateApprovalsPage = validatePage(pageSchema);
+const validateApprovalId = validateIssuedId(approvalIdSchema);
 const validateAnswerBody = validateBody(
   requestPostApprovalsIdAnswerSchema,
   invalidAnswerDetail,
@@ -93,7 +96,7 @@ export function createApprovalsRoutes(deps: { conversations: Conversations }) {
   return new Hono()
     .get(
       "/approvals",
-      validateApprovalsPage,
+      validatePage,
       describeRoute({
         operationId: "getApprovals",
         summary: "待っている承認の一覧。",

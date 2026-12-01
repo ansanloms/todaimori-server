@@ -10,7 +10,6 @@ import { requestPutSchedulersIdSchema } from "../schemas/RequestPutSchedulersId.
 import { responseGetSchedulersIdSchema } from "../schemas/ResponseGetSchedulersId.ts";
 import { responseGetSchedulersSchema } from "../schemas/ResponseGetSchedulers.ts";
 import { responsePutSchedulersIdSchema } from "../schemas/ResponsePutSchedulersId.ts";
-import { pageSchema } from "../parameters/Page.ts";
 import { schedulerIdSchema } from "../parameters/SchedulerId.ts";
 import { RequestPutSchedulersId_default } from "../examples/RequestPutSchedulersId.ts";
 import {
@@ -42,13 +41,11 @@ import {
   validatePage,
 } from "./validate.ts";
 
-const DETAIL_INVALID_SCHEDULE =
-  "schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。";
-const DETAIL_INVALID_BODY = "body が定義に合わない。";
-const DETAIL_NOT_FOUND = "指定した定期実行が存在しない。";
+const DETAIL_INVALID_SCHEDULE = ResponseFailure_schedulerInvalidSchedule.detail;
+const DETAIL_INVALID_BODY = ResponseFailure_schedulerInvalidBody.detail;
+const DETAIL_NOT_FOUND = ResponseFailure_schedulerNotFound.detail;
 
 const validateSchedulerId = validateId(schedulerIdSchema);
-const validateSchedulersPage = validatePage(pageSchema);
 const validateSchedulerBody = validateBody(
   requestPutSchedulersIdSchema,
   DETAIL_INVALID_BODY,
@@ -121,7 +118,7 @@ export function createSchedulersRoutes(deps: {
   return new Hono()
     .get(
       "/schedulers",
-      validateSchedulersPage,
+      validatePage,
       describeRoute({
         operationId: "getSchedulers",
         summary: "定期実行の一覧。",

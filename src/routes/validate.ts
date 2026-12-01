@@ -1,15 +1,13 @@
 import type { Env, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
-import type { ParsedFormValue } from "hono/types";
-import type { InferInput } from "hono/validator";
 import { validator } from "hono-openapi";
 import * as v from "valibot";
+import {
+  ResponseFailure_invalidId,
+  ResponseFailure_invalidQuery,
+} from "../examples/ResponseFailure.ts";
+import { pageSchema } from "../parameters/Page.ts";
 import { problem } from "./problem.ts";
-
-const DETAIL_INVALID_ID =
-  "id は英数字で始まり、英数字と . _ : - だけを含む 128 文字以内の文字列で指定する。";
-
-const DETAIL_INVALID_QUERY = "limit と offset は 0 以上の整数で指定する。";
 
 // path の id は、定期実行も会話も同じ形である。schema は route の operation のものを渡す。
 export function validateId<S extends v.GenericSchema<unknown, { id: string }>>(
@@ -17,37 +15,50 @@ export function validateId<S extends v.GenericSchema<unknown, { id: string }>>(
 ) {
   return validator("param", schema, (result, c) => {
     if (!result.success) {
-      return problem(c, 400, DETAIL_INVALID_ID);
+      return problem(c, 400, ResponseFailure_invalidId.detail);
     }
   });
 }
 
-// 一覧の query。schema は parameters/Page.ts のものを渡す。
-// typeMode: "output" で、定義に integer・minimum・default を出す。
-export function validatePage<
-  S extends v.GenericSchema<unknown, { limit: number; offset: number }>,
+// server が発行する id (承認・質問) 用。id の形の文言は client が決める id 向けなので付けない。
+// validator を残すのは、型付きの param と OpenAPI の parameter を出すため。
+export function validateIssuedId<
+  S extends v.GenericSchema<unknown, { id: string }>,
 >(schema: S) {
-  const middleware = validator(
-    "query",
-    schema,
-    (result, c) => {
-      if (!result.success) {
-        return problem(c, 400, DETAIL_INVALID_QUERY);
-      }
-    },
-    { options: { typeMode: "output" } },
-  );
-  // limit と offset は省ける (既定値がある) ので、client の入力では query ごと省けるようにする。
-  // validator の入力型は schema が全 key 省略可でも query を必須にする。
-  return middleware as unknown as MiddlewareHandler<
-    Env,
-    string,
-    {
-      in: { query?: InferInput<v.InferInput<S>, "query", ParsedFormValue> };
-      out: { query: v.InferOutput<S> };
+  return validator("param", schema, (result, c) => {
+    if (!result.success) {
+      return problem(c, 400);
     }
-  >;
+  });
 }
+
+// 一覧の query。3 つの一覧の route が共有する。
+// typeMode: "output" で、定義に integer・minimum・default を出す。
+const pageValidator = validator(
+  "query",
+  pageSchema,
+  (result, c) => {
+    if (!result.success) {
+      return problem(c, 400, ResponseFailure_invalidQuery.detail);
+    }
+  },
+  { options: { typeMode: "output" } },
+);
+
+// limit と offset は省ける (既定値がある) ので、client の入力では query ごと省けるようにする。
+// validator の入力型は schema が全 key 省略可でも query を必須にするので、入力型だけを差し替える。
+export const validatePage = pageValidator as MiddlewareHandler<
+  Env,
+  string,
+  {
+    in: {
+      query?: {
+        [K in keyof v.InferInput<typeof pageSchema>]?: string | string[];
+      };
+    };
+    out: { query: v.InferOutput<typeof pageSchema> };
+  }
+>;
 
 // body を取る route で、body の検査の前に Content-Type のメディアタイプを見る。
 // Hono の json の検証は application/*+json も JSON として受けるので、定義どおり application/json に絞る。

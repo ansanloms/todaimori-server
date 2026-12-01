@@ -35,11 +35,12 @@ import {
 import { problem } from "./problem.ts";
 import { requireJson, validateBody, validateId } from "./validate.ts";
 
-const DETAIL_INVALID_CONFIG = "config に受け付けられない値または項目がある。";
+const DETAIL_INVALID_CONFIG = ResponseFailure_conversationInvalidConfig.detail;
 const DETAIL_INVALID_INPUT_TEXT =
-  "text は 1 文字以上の空白以外の文字を含む文字列で指定する。";
-const DETAIL_CONVERSATION_NOT_FOUND = "指定した会話が存在しない。";
-const DETAIL_SERVER_CLOSING = "server が止まる途中である。";
+  ResponseFailure_conversationInvalidInputText.detail;
+const DETAIL_CONVERSATION_NOT_FOUND =
+  ResponseFailure_conversationNotFound.detail;
+const DETAIL_SERVER_CLOSING = ResponseFailure_serverClosing.detail;
 
 const validateConversationId = validateId(conversationIdSchema);
 const validateConversationBody = validateBody(
