@@ -1,15 +1,6 @@
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
-import type {
-  ApprovalAnswer,
-  ApprovalRequest,
-  Ask,
-  Engine,
-  QuestionAnswer,
-  QuestionItem,
-  QuestionReply,
-  QuestionRequest,
-} from "./engine.ts";
+import type { Engine, QuestionAnswer } from "./engine.ts";
 import type { EventHub } from "./events.ts";
 import type { approvalSchema } from "./schemas/Approval.ts";
 import type { Conversation } from "./schemas/Conversation.ts";
@@ -18,35 +9,38 @@ import type { questionSchema } from "./schemas/Question.ts";
 import type { ServerEvent } from "./schemas/ServerEvent.ts";
 import { conversationConfigSchema } from "./schemas/ConversationConfig.ts";
 import type { Collection } from "./store/collection.ts";
+import type { Run } from "./conversations/state.ts";
+import { rejectedEvent } from "./conversations/state.ts";
+import { createWaits } from "./conversations/waits.ts";
 
 // 保存する記録。sessionId は API に出さない。
 export const conversationRecordSchema = v.object({
   config: conversationConfigSchema,
   sessionId: v.optional(v.string()),
 });
-type ConversationRecord = v.InferOutput<typeof conversationRecordSchema>;
+export type ConversationRecord = v.InferOutput<typeof conversationRecordSchema>;
 
-type Approval = v.InferOutput<typeof approvalSchema>;
-type Question = v.InferOutput<typeof questionSchema>;
+export type Approval = v.InferOutput<typeof approvalSchema>;
+export type Question = v.InferOutput<typeof questionSchema>;
 
 // 承認への答え。comment は deny のときだけ付ける。
-type ApprovalAnswerInput =
+export type ApprovalAnswerInput =
   | { answer: "allow" | "allowAlways" }
   | { answer: "deny"; comment?: string };
 // 質問への答え。comment は decline のときだけ付ける。
-type QuestionAnswerInput =
+export type QuestionAnswerInput =
   | { answer: "reply"; answers: QuestionAnswer[] }
   | { answer: "decline"; comment?: string };
 
 // 承認への答えの結果。rulesMissing は、rules の無い承認への allowAlways で、承認は消えない。
-type AnswerApprovalResult =
+export type AnswerApprovalResult =
   | { status: "answered" }
   | { status: "notFound" }
   | { status: "rulesMissing" };
 // 質問への答えの結果。invalid は reply の中身が合わない場合で、質問は消えない。
 // countMismatch は answers の個数、labelUnknown は options に無い label、
 // selectionInvalid は multiSelect と labels・text の組み合わせの違反である。
-type AnswerQuestionResult =
+export type AnswerQuestionResult =
   | { status: "answered" }
   | { status: "notFound" }
   | {
@@ -89,44 +83,6 @@ export interface Conversations {
   ): Promise<AnswerQuestionResult>;
 }
 
-// 答えを待っている承認と質問。メモリだけに持つ。
-type EntryBase = {
-  id: string;
-  conversationId: string;
-  run: Run;
-  // epoch ミリ秒。
-  requestedAt: number;
-  expiresAt: number;
-  timer: ReturnType<typeof setTimeout>;
-};
-type ApprovalEntry = EntryBase & {
-  kind: "approval";
-  request: ApprovalRequest;
-  settle: (answer: ApprovalAnswer) => void;
-};
-type QuestionEntry = EntryBase & {
-  kind: "question";
-  request: QuestionRequest;
-  settle: (reply: QuestionReply) => void;
-};
-type Entry = ApprovalEntry | QuestionEntry;
-
-// 会話ごとの実行の状態。メモリだけに持つ。
-type Run = {
-  // 待たせた入力。
-  queue: string[];
-  // 答えを待っている承認と質問。要求の順。
-  pending: Set<Entry>;
-  // 今の実行を中断する。実行ごとに作り直す。
-  abort: AbortController;
-  // 会話を削除した。この実行は何も流さず、何も保存しない。
-  deleted: boolean;
-  // 今の実行の完了。
-  current: Promise<void>;
-  // この実行が engine から受け取った最新の sessionId。
-  sessionId?: string;
-};
-
 // 会話ごとに入力を 1 件ずつ直列に実行する。
 export function createConversations(deps: {
   store: Collection<ConversationRecord>;
@@ -136,8 +92,6 @@ export function createConversations(deps: {
   answerTimeoutMs: number;
 }): Conversations {
   const runs = new Map<string, Run>();
-  // 答えを待っている承認と質問を、ID で引く。承認と質問の ID は混ざらない。
-  const entries = new Map<string, Entry>();
 
   // イベントに載せる会話は、流す時点の記録から作る。
   // 削除した会話の実行は何も流さない (同じ ID で作り直された会話にも流さない)。
@@ -159,6 +113,12 @@ export function createConversations(deps: {
     }
   }
 
+  const waits = createWaits({
+    store: deps.store,
+    answerTimeoutMs: deps.answerTimeoutMs,
+    publishAll,
+  });
+
   function publish(
     id: string,
     run: Run,
@@ -166,238 +126,6 @@ export function createConversations(deps: {
   ): Promise<void> {
     return publishAll(id, run, (conversation) => [make(conversation)]);
   }
-
-  const iso = (ms: number) => new Date(ms).toISOString();
-
-  function approvalOf(
-    entry: ApprovalEntry,
-    conversation: Conversation,
-  ): Approval {
-    const { request } = entry;
-    return {
-      id: entry.id,
-      conversation,
-      toolName: request.toolName,
-      input: request.input,
-      ...(request.description === undefined
-        ? {}
-        : { description: request.description }),
-      ...(request.rules === undefined ? {} : { rules: request.rules }),
-      requestedAt: iso(entry.requestedAt),
-      expiresAt: iso(entry.expiresAt),
-    };
-  }
-
-  function questionOf(
-    entry: QuestionEntry,
-    conversation: Conversation,
-  ): Question {
-    return {
-      id: entry.id,
-      conversation,
-      questions: entry.request.questions,
-      requestedAt: iso(entry.requestedAt),
-      expiresAt: iso(entry.expiresAt),
-    };
-  }
-
-  function requestedEvent(
-    entry: Entry,
-    conversation: Conversation,
-  ): ServerEvent {
-    return entry.kind === "approval"
-      ? {
-          type: "approval.requested",
-          approval: approvalOf(entry, conversation),
-        }
-      : {
-          type: "question.requested",
-          question: questionOf(entry, conversation),
-        };
-  }
-
-  function rejectedEvent(
-    entry: Entry,
-    conversation: Conversation,
-    reason: "declined" | "expired" | "cancelled",
-    comment?: string,
-  ): ServerEvent {
-    const extra = comment === undefined ? {} : { comment };
-    return entry.kind === "approval"
-      ? {
-          type: "approval.rejected",
-          approval: approvalOf(entry, conversation),
-          reason,
-          ...extra,
-        }
-      : {
-          type: "question.rejected",
-          question: questionOf(entry, conversation),
-          reason,
-          ...extra,
-        };
-  }
-
-  // 待ちを取り除く。timer も必ず消す。
-  function detach(entry: Entry): void {
-    clearTimeout(entry.timer);
-    entries.delete(entry.id);
-    entry.run.pending.delete(entry);
-  }
-
-  function detachAll(run: Run): Entry[] {
-    const all = [...run.pending];
-    all.forEach(detach);
-    return all;
-  }
-
-  // 実行を終える。その待ちを reason で、同じ会話のほかの待ちを cancelled で打ち切り、実行を中断する。
-  // 待たせた入力は捨てず、実行の終わり (idle) の後に続けて動く。
-  async function endRun(
-    entry: Entry,
-    reason: "declined" | "expired",
-  ): Promise<void> {
-    const { run } = entry;
-    const others = [...run.pending].filter((other) => other !== entry);
-    detach(entry);
-    others.forEach(detach);
-    // 公開の await の間に次の実行へ進んでも、この実行だけを中断するよう先に控える。
-    const { abort, current } = run;
-    try {
-      await publishAll(entry.conversationId, run, (conversation) => [
-        rejectedEvent(entry, conversation, reason),
-        ...others.map((other) =>
-          rejectedEvent(other, conversation, "cancelled"),
-        ),
-      ]);
-    } catch (err) {
-      // 中断は適用済みなので、発行の失敗は呼び出し側へ出さない。
-      console.error(err);
-    } finally {
-      abort.abort();
-    }
-    await current;
-  }
-
-  // 実行が続く答え。待ちを消し、答えのイベントを流し、その会話に待ちが残っていなければ conversation.running を続ける。
-  // イベントを流し終えてから、engine に答えを返す。
-  async function continueRun(
-    entry: Entry,
-    event: (conversation: Conversation) => ServerEvent,
-    settle: () => void,
-  ): Promise<void> {
-    const { run } = entry;
-    detach(entry);
-    const resumed = run.pending.size === 0;
-    try {
-      await publishAll(entry.conversationId, run, (conversation) => [
-        event(conversation),
-        ...(resumed
-          ? [{ type: "conversation.running" as const, conversation }]
-          : []),
-      ]);
-    } catch (err) {
-      // 答えは適用済みなので、発行の失敗は呼び出し側へ出さない。
-      console.error(err);
-    } finally {
-      settle();
-    }
-  }
-
-  async function expire(entry: Entry): Promise<void> {
-    // 答えや打ち切りで既に消えていれば、何もしない。
-    if (entries.get(entry.id) === entry) {
-      await endRun(entry, "expired");
-    }
-  }
-
-  // 実行の中で承認と質問を作る。打ち切った実行 (中断・削除) の問い合わせは、何も流さず、答えも返さない。
-  function open<E extends Entry>(
-    id: string,
-    run: Run,
-    signal: AbortSignal,
-    make: (base: Omit<EntryBase, "timer">, timer: EntryBase["timer"]) => E,
-  ): void {
-    if (signal.aborted || run.deleted) {
-      return;
-    }
-    const now = Date.now();
-    const entry: E = make(
-      {
-        id: randomUUID(),
-        conversationId: id,
-        run,
-        requestedAt: now,
-        expiresAt: now + deps.answerTimeoutMs,
-      },
-      setTimeout(() => {
-        expire(entry).catch(console.error);
-      }, deps.answerTimeoutMs),
-    );
-    entry.timer.unref();
-    entries.set(entry.id, entry);
-    run.pending.add(entry);
-    publish(id, run, (conversation) =>
-      requestedEvent(entry, conversation),
-    ).catch(console.error);
-  }
-
-  function askOf(id: string, run: Run, signal: AbortSignal): Ask {
-    return {
-      approval: (request) =>
-        new Promise((resolve) => {
-          open(id, run, signal, (base, timer) => ({
-            ...base,
-            timer,
-            kind: "approval",
-            request,
-            settle: resolve,
-          }));
-        }),
-      question: (request) =>
-        new Promise((resolve) => {
-          open(id, run, signal, (base, timer) => ({
-            ...base,
-            timer,
-            kind: "question",
-            request,
-            settle: resolve,
-          }));
-        }),
-    };
-  }
-
-  // reply の中身が質問に合うか。合わなければ理由を返す。
-  function checkReply(
-    questions: QuestionItem[],
-    answers: QuestionAnswer[],
-  ):
-    | Extract<AnswerQuestionResult, { status: "invalid" }>["reason"]
-    | undefined {
-    if (answers.length !== questions.length) {
-      return "countMismatch";
-    }
-    for (const [index, item] of questions.entries()) {
-      const answer = answers[index]!;
-      const known = new Set(item.options.map((option) => option.label));
-      if ((answer.labels ?? []).some((label) => !known.has(label))) {
-        return "labelUnknown";
-      }
-      if (
-        !item.multiSelect &&
-        ((answer.labels?.length ?? 0) > 1 ||
-          (answer.labels !== undefined && answer.text !== undefined))
-      ) {
-        return "selectionInvalid";
-      }
-    }
-    return undefined;
-  }
-
-  // 古い順。同時刻は id の昇順 (UTF-8 のバイト列の順)。
-  const byRequest = (a: Entry, b: Entry) =>
-    a.requestedAt - b.requestedAt ||
-    Buffer.compare(Buffer.from(a.id), Buffer.from(b.id));
 
   async function saveSessionId(
     id: string,
@@ -441,7 +169,7 @@ export function createConversations(deps: {
           config: record.config,
           sessionId: record.sessionId,
           signal,
-          ask: askOf(id, run, signal),
+          ask: waits.askOf(id, run, signal),
         })) {
           if (event.type === "session") {
             await saveSessionId(id, run, event.sessionId);
@@ -475,7 +203,7 @@ export function createConversations(deps: {
       }
     }
     // 待ちが残っていれば (実行の失敗)、failure の後に打ち切る。
-    const leftover = detachAll(run);
+    const leftover = waits.detachAll(run);
     if (leftover.length > 0) {
       try {
         await publishAll(id, run, (conversation) =>
@@ -569,7 +297,7 @@ export function createConversations(deps: {
       run.queue.length = 0;
       // 公開の await の間に実行が進んでも、この実行だけを中断するよう先に控える。
       const { abort, current } = run;
-      const cancelled = detachAll(run);
+      const cancelled = waits.detachAll(run);
       try {
         if (cancelled.length > 0) {
           await publishAll(id, run, (conversation) =>
@@ -604,7 +332,7 @@ export function createConversations(deps: {
         run.queue.length = 0;
         runs.delete(id);
         // 打ち切りのイベントには、消す前の会話の内容を載せる。
-        for (const entry of detachAll(run)) {
+        for (const entry of waits.detachAll(run)) {
           deps.events.publish(
             rejectedEvent(entry, { id, config: record.config }, "cancelled"),
           );
@@ -644,112 +372,9 @@ export function createConversations(deps: {
       }
       return found;
     },
-    async approvals() {
-      const list = [...entries.values()]
-        .filter((entry) => entry.kind === "approval")
-        .sort(byRequest);
-      const found: Approval[] = [];
-      for (const entry of list) {
-        const record = await deps.store.get(entry.conversationId);
-        // 取得の間に消えた待ちは含めない。
-        if (record !== undefined && entries.get(entry.id) === entry) {
-          found.push(
-            approvalOf(entry, {
-              id: entry.conversationId,
-              config: record.config,
-            }),
-          );
-        }
-      }
-      return found;
-    },
-    async questions() {
-      const list = [...entries.values()]
-        .filter((entry) => entry.kind === "question")
-        .sort(byRequest);
-      const found: Question[] = [];
-      for (const entry of list) {
-        const record = await deps.store.get(entry.conversationId);
-        if (record !== undefined && entries.get(entry.id) === entry) {
-          found.push(
-            questionOf(entry, {
-              id: entry.conversationId,
-              config: record.config,
-            }),
-          );
-        }
-      }
-      return found;
-    },
-    async answerApproval(id, answer) {
-      const entry = entries.get(id);
-      if (entry === undefined || entry.kind !== "approval") {
-        return { status: "notFound" };
-      }
-      if (
-        answer.answer === "allowAlways" &&
-        entry.request.rules === undefined
-      ) {
-        return { status: "rulesMissing" };
-      }
-      if (answer.answer === "deny") {
-        const { comment } = answer;
-        if (comment === undefined) {
-          await endRun(entry, "declined");
-        } else {
-          await continueRun(
-            entry,
-            (conversation) =>
-              rejectedEvent(entry, conversation, "declined", comment),
-            () => entry.settle({ answer: "deny", comment }),
-          );
-        }
-      } else {
-        await continueRun(
-          entry,
-          (conversation) => ({
-            type: "approval.resolved",
-            approval: approvalOf(entry, conversation),
-          }),
-          () => entry.settle({ answer: answer.answer }),
-        );
-      }
-      return { status: "answered" };
-    },
-    async answerQuestion(id, answer) {
-      const entry = entries.get(id);
-      if (entry === undefined || entry.kind !== "question") {
-        return { status: "notFound" };
-      }
-      if (answer.answer === "reply") {
-        const { answers } = answer;
-        const reason = checkReply(entry.request.questions, answers);
-        if (reason !== undefined) {
-          return { status: "invalid", reason };
-        }
-        await continueRun(
-          entry,
-          (conversation) => ({
-            type: "question.resolved",
-            question: questionOf(entry, conversation),
-            answers,
-          }),
-          () => entry.settle({ answer: "reply", answers }),
-        );
-      } else {
-        const { comment } = answer;
-        await continueRun(
-          entry,
-          (conversation) =>
-            rejectedEvent(entry, conversation, "declined", comment),
-          () =>
-            entry.settle({
-              answer: "decline",
-              ...(comment === undefined ? {} : { comment }),
-            }),
-        );
-      }
-      return { status: "answered" };
-    },
+    approvals: waits.approvals,
+    questions: waits.questions,
+    answerApproval: waits.answerApproval,
+    answerQuestion: waits.answerQuestion,
   };
 }
