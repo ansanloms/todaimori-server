@@ -2,6 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 import * as v from "valibot";
 
 // client が決めた ID をキーにした記録の保存。
+// 戻り値は Promise だが、実体 (SQLite) は同期で動く。呼び出し側には、それに依って競合を避けている箇所がある
+// (conversations の put、saveSessionId、waits の requested の公開など)。非同期の実体に差し替えるときは見直す。
 export interface Collection<T> {
   get(id: string): Promise<T | undefined>;
   list(): Promise<T[]>;
