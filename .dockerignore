@@ -1,0 +1,9 @@
+# 許可リストの形にする。手元で build したときに、.env・data/・.claude/・node_modules/ などを
+# build context に送らないため。
+*
+!package.json
+!package-lock.json
+!.npmrc
+!src/
+# テストはイメージに要らない。
+src/**/*.test.ts
