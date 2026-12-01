@@ -28,7 +28,8 @@ type Handler = (
 
 // 型の検査。実行時の挙動は見ず、`npm run check` が通ることで確かめる。
 test("定義にある status と body の組だけが型を通る", () => {
-  const valid: Handler = async (c) => c.json([], 200);
+  const valid: Handler = async (c) =>
+    c.json({ items: [], limit: 100, offset: 0, count: 0 }, 200);
   const failure: Handler = async (c) =>
     c.json({ type: "about:blank", title: "x", status: 500 }, 500);
   // @ts-expect-error 定義に無い status
