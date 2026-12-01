@@ -200,14 +200,36 @@ test("error の result は stream を最後まで回してから throw する", 
 });
 
 test("is_error が true の success も失敗にする", async () => {
+  const marker = "SECRET-MARKER";
   await assert.rejects(
     collect(
       stream(
-        result({ subtype: "success", is_error: true, result: "API error" }),
+        result({
+          subtype: "success",
+          is_error: true,
+          result: marker,
+          api_error_status: 401,
+          terminal_reason: "api_error",
+        }),
       ),
       "s1",
     ),
-    /API error/,
+    (error: Error) => {
+      assert.match(error.message, /api_error/);
+      assert.match(error.message, /401/);
+      assert.ok(!error.message.includes(marker));
+      return true;
+    },
+  );
+});
+
+test("is_error の success に api_error_status が無ければ「不明」と「なし」と書く", async () => {
+  await assert.rejects(
+    collect(
+      stream(result({ subtype: "success", is_error: true, result: "x" })),
+      "s1",
+    ),
+    /不明.*なし/,
   );
 });
 

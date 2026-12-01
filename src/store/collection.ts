@@ -15,6 +15,7 @@ export interface Collection<T> {
 type TableName = "schedulers" | "conversations";
 
 // `body` は JSON の文字列で持つ。読んだ `body` は schema に当て、合わなければ例外を投げる。
+// 例外の文はログに載るので、保存した値は入れない (#167)。
 // put は存在の確認と upsert の間に await を挟まない。1 つの process だけがファイルを使う前提で、
 // 同期の SQLite なので 2 つの文の間に割り込まれない (複数の process が同じファイルを使うと割り込まれうる)。
 export function createCollection<T>(
@@ -23,28 +24,43 @@ export function createCollection<T>(
   schema: v.GenericSchema<unknown, T>,
 ): Collection<T> {
   const selectOne = db.prepare(`select body from ${table} where id = ?`);
-  const selectAll = db.prepare(`select body from ${table} order by id`);
+  const selectAll = db.prepare(`select id, body from ${table} order by id`);
   const exists = db.prepare(`select 1 from ${table} where id = ?`);
   const upsert = db.prepare(
     `insert into ${table} (id, body) values (?, ?) on conflict (id) do update set body = excluded.body`,
   );
   const remove = db.prepare(`delete from ${table} where id = ?`);
 
-  const parse = (row: Record<string, unknown>): T => {
+  const parse = (id: string, row: Record<string, unknown>): T => {
     const body = row.body;
     if (typeof body !== "string") {
       throw new Error(`${table} の body が文字列でない。`);
     }
-    return v.parse(schema, JSON.parse(body));
+    let json: unknown;
+    try {
+      json = JSON.parse(body);
+    } catch {
+      throw new Error(`${table} の ${id} の body が JSON として読めない。`);
+    }
+    const result = v.safeParse(schema, json);
+    if (!result.success) {
+      const issues = result.issues
+        .map((issue) => `${v.getDotPath(issue) ?? "(root)"} (${issue.type})`)
+        .join(", ");
+      throw new Error(
+        `${table} の ${id} の body が schema に合わない: ${issues}`,
+      );
+    }
+    return result.output;
   };
 
   return {
     async get(id) {
       const row = selectOne.get(id);
-      return row === undefined ? undefined : parse(row);
+      return row === undefined ? undefined : parse(id, row);
     },
     async list() {
-      return selectAll.all().map(parse);
+      return selectAll.all().map((row) => parse(String(row.id), row));
     },
     async put(id, value) {
       const created = exists.get(id) === undefined;

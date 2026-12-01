@@ -97,7 +97,11 @@ export async function* toEngineEvents(
           `実行が失敗した: ${message.subtype}: ${message.errors.join(", ")}`,
         );
       } else if (message.is_error) {
-        failure = new Error(`実行が失敗した: ${message.result}`);
+        // 文に載せるのは固定の値の terminal_reason と api_error_status だけにする。
+        // result は応答の文が入りうるので、例外の文に埋めない (#167)。
+        failure = new Error(
+          `実行が失敗した: ${message.terminal_reason ?? "不明"} (status: ${message.api_error_status ?? "なし"})`,
+        );
       }
     }
   }

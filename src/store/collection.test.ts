@@ -101,6 +101,46 @@ test("body が schema に合わない行を読むと例外になる", async () =
   await assert.rejects(schedulers.list());
 });
 
+test("schema に合わない行の例外は table・id・項目の path を持ち、値を持たない", async () => {
+  const marker = "SECRET-MARKER";
+  const db = openDatabase(":memory:");
+  db.prepare("insert into schedulers (id, body) values (?, ?)").run(
+    "broken",
+    JSON.stringify({ ...morning, once: marker }),
+  );
+  const schedulers = createCollection(db, "schedulers", schedulerSchema);
+
+  for (const run of [() => schedulers.get("broken"), () => schedulers.list()]) {
+    await assert.rejects(run, (error: Error) => {
+      assert.match(error.message, /schedulers/);
+      assert.match(error.message, /broken/);
+      assert.match(error.message, /once/);
+      assert.ok(!error.message.includes(marker));
+      assert.equal(error.cause, undefined);
+      return true;
+    });
+  }
+});
+
+test("JSON として読めない body の例外は値を持たない", async () => {
+  const marker = "SECRET-MARKER";
+  const db = openDatabase(":memory:");
+  db.prepare("insert into schedulers (id, body) values (?, ?)").run(
+    "broken",
+    `{"input": "${marker}`,
+  );
+  const schedulers = createCollection(db, "schedulers", schedulerSchema);
+
+  for (const run of [() => schedulers.get("broken"), () => schedulers.list()]) {
+    await assert.rejects(run, (error: Error) => {
+      assert.match(error.message, /broken/);
+      assert.ok(!error.message.includes(marker));
+      assert.equal(error.cause, undefined);
+      return true;
+    });
+  }
+});
+
 test("user_version が 2 より大きいファイルを開くと例外になる", () => {
   const dir = mkdtempSync(join(tmpdir(), "todaimori-"));
   try {
