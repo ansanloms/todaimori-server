@@ -1,8 +1,8 @@
-import type { CanUseTool, Options, PermissionResult, PermissionUpdate, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type * as v from "valibot";
-import type { ConversationConfig } from "./schemas/ConversationConfig.ts";
-import type { questionAnswerSchema } from "./schemas/QuestionAnswer.ts";
-import type { questionItemSchema } from "./schemas/QuestionItem.ts";
+import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
+import type { questionAnswerSchema } from "../schemas/QuestionAnswer.ts";
+import type { questionItemSchema } from "../schemas/QuestionItem.ts";
 export type QuestionItem = v.InferOutput<typeof questionItemSchema>;
 export type QuestionAnswer = v.InferOutput<typeof questionAnswerSchema>;
 export type EngineEvent = {
@@ -58,10 +58,6 @@ export declare function buildQueryOptions(deps: {
     config: ConversationConfig;
     sessionId?: string;
 }): Options;
-export declare function approvalRules(suggestions: PermissionUpdate[] | undefined): string[] | undefined;
-export declare function toApprovalResult(answer: ApprovalAnswer, input: Record<string, unknown>, suggestions: PermissionUpdate[] | undefined): PermissionResult;
-export declare function toQuestionResult(reply: QuestionReply, input: Record<string, unknown>, request: QuestionRequest): PermissionResult;
-export declare function createCanUseTool(ask: Ask): CanUseTool;
 export declare function createClaudeEngine(deps: {
     cwd: string;
     configDir: string;

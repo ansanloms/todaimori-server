@@ -1,4 +1,4 @@
-import type { Conversations } from "../conversations.ts";
+import type { Conversations } from "../conversations/conversations.ts";
 export declare function createQuestionsRoutes(deps: {
     conversations: Conversations;
 }): import("hono/hono-base").HonoBase<import("hono/types").BlankEnv, {

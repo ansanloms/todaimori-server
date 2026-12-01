@@ -1,7 +1,7 @@
 import { resolver } from "hono-openapi";
 import type { OpenAPIV3_1 } from "openapi-types";
 import type * as v from "valibot";
-import type { Declared } from "../response.ts";
+import type { Declared } from "./response.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import { responseFailureSchema } from "../schemas/ResponseFailure.ts";
 type Examples = Record<string, OpenAPIV3_1.ExampleObject>;

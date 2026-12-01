@@ -8,13 +8,10 @@ export const questionItemSchema = v.pipe(
     header: v.pipe(
       v.string(),
       v.minLength(1),
-      v.maxLength(12),
       v.description("質問を表す短いラベル。"),
     ),
     options: v.pipe(
       v.array(questionOptionSchema),
-      v.minLength(2),
-      v.maxLength(4),
       v.description(
         "選択肢。自由入力は必ず受け付けるので、「その他」の選択肢は含めない。",
       ),

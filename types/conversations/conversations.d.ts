@@ -1,11 +1,11 @@
 import * as v from "valibot";
-import type { Engine, QuestionAnswer } from "./engine.ts";
-import type { EventHub } from "./events.ts";
-import type { approvalSchema } from "./schemas/Approval.ts";
-import type { Conversation } from "./schemas/Conversation.ts";
-import type { ConversationConfig } from "./schemas/ConversationConfig.ts";
-import type { questionSchema } from "./schemas/Question.ts";
-import type { Collection } from "./store/collection.ts";
+import type { Engine, QuestionAnswer } from "../engine/engine.ts";
+import type { EventHub } from "../events/events.ts";
+import type { approvalSchema } from "../schemas/Approval.ts";
+import type { Conversation } from "../schemas/Conversation.ts";
+import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
+import type { questionSchema } from "../schemas/Question.ts";
+import type { Collection } from "../store/collection.ts";
 export declare const conversationRecordSchema: v.ObjectSchema<{
     readonly config: v.SchemaWithPipe<readonly [v.ObjectSchema<{
         model: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.MinLengthAction<string, 1, undefined>, v.DescriptionAction<string, string>]>;
@@ -24,30 +24,30 @@ export declare const conversationRecordSchema: v.ObjectSchema<{
     }>]>;
     readonly sessionId: v.OptionalSchema<v.StringSchema<undefined>, undefined>;
 }, undefined>;
-type ConversationRecord = v.InferOutput<typeof conversationRecordSchema>;
-type Approval = v.InferOutput<typeof approvalSchema>;
-type Question = v.InferOutput<typeof questionSchema>;
-type ApprovalAnswerInput = {
+export type ConversationRecord = v.InferOutput<typeof conversationRecordSchema>;
+export type Approval = v.InferOutput<typeof approvalSchema>;
+export type Question = v.InferOutput<typeof questionSchema>;
+export type ApprovalAnswerInput = {
     answer: "allow" | "allowAlways";
 } | {
     answer: "deny";
     comment?: string;
 };
-type QuestionAnswerInput = {
+export type QuestionAnswerInput = {
     answer: "reply";
     answers: QuestionAnswer[];
 } | {
     answer: "decline";
     comment?: string;
 };
-type AnswerApprovalResult = {
+export type AnswerApprovalResult = {
     status: "answered";
 } | {
     status: "notFound";
 } | {
     status: "rulesMissing";
 };
-type AnswerQuestionResult = {
+export type AnswerQuestionResult = {
     status: "answered";
 } | {
     status: "notFound";
@@ -75,4 +75,3 @@ export declare function createConversations(deps: {
     engine: Engine;
     answerTimeoutMs: number;
 }): Conversations;
-export {};

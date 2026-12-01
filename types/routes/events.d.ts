@@ -1,5 +1,5 @@
-import type { Conversations } from "../conversations.ts";
-import type { EventHub } from "../events.ts";
+import type { Conversations } from "../conversations/conversations.ts";
+import type { EventHub } from "../events/events.ts";
 export declare function createEventsRoutes(deps: {
     events: EventHub;
     conversations: Conversations;

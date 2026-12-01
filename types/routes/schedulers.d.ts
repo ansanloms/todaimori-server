@@ -1,5 +1,5 @@
-import type { EventHub } from "../events.ts";
-import type { Scheduling } from "../scheduling.ts";
+import type { EventHub } from "../events/events.ts";
+import type { Scheduling } from "../scheduling/scheduling.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import type { Collection } from "../store/collection.ts";
 export declare function createSchedulersRoutes(deps: {

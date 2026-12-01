@@ -46,7 +46,7 @@ export declare const serverEventQuestionRequestedSchema: v.SchemaWithPipe<readon
         }, "質問を投げている会話。">]>;
         readonly questions: v.SchemaWithPipe<readonly [v.ArraySchema<v.SchemaWithPipe<readonly [v.ObjectSchema<{
             readonly question: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.MinLengthAction<string, 1, undefined>, v.DescriptionAction<string, string>]>;
-            readonly header: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.MinLengthAction<string, 1, undefined>, v.MaxLengthAction<string, 12, undefined>, v.DescriptionAction<string, "質問を表す短いラベル。">]>;
+            readonly header: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.MinLengthAction<string, 1, undefined>, v.DescriptionAction<string, "質問を表す短いラベル。">]>;
             readonly options: v.SchemaWithPipe<readonly [v.ArraySchema<v.SchemaWithPipe<readonly [v.ObjectSchema<{
                 readonly label: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.MinLengthAction<string, 1, undefined>, v.DescriptionAction<string, string>]>;
                 readonly description: v.SchemaWithPipe<readonly [v.StringSchema<undefined>, v.DescriptionAction<string, "選択肢の説明。">]>;
@@ -58,13 +58,7 @@ export declare const serverEventQuestionRequestedSchema: v.SchemaWithPipe<readon
                 description: string;
             }, {
                 readonly ref: "QuestionOption";
-            }>]>, undefined>, v.MinLengthAction<{
-                label: string;
-                description: string;
-            }[], 2, undefined>, v.MaxLengthAction<{
-                label: string;
-                description: string;
-            }[], 4, undefined>, v.DescriptionAction<{
+            }>]>, undefined>, v.DescriptionAction<{
                 label: string;
                 description: string;
             }[], "選択肢。自由入力は必ず受け付けるので、「その他」の選択肢は含めない。">]>;
@@ -87,23 +81,7 @@ export declare const serverEventQuestionRequestedSchema: v.SchemaWithPipe<readon
             multiSelect: boolean;
         }, {
             readonly ref: "QuestionItem";
-        }>]>, undefined>, v.MinLengthAction<{
-            question: string;
-            header: string;
-            options: {
-                label: string;
-                description: string;
-            }[];
-            multiSelect: boolean;
-        }[], 1, undefined>, v.MaxLengthAction<{
-            question: string;
-            header: string;
-            options: {
-                label: string;
-                description: string;
-            }[];
-            multiSelect: boolean;
-        }[], 4, undefined>, v.DescriptionAction<{
+        }>]>, undefined>, v.DescriptionAction<{
             question: string;
             header: string;
             options: {

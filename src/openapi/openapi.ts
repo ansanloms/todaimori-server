@@ -3,9 +3,9 @@ import type { Hono } from "hono";
 import type { OpenAPIV3_1 } from "openapi-types";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
-import { responseGetEventsSchema } from "./schemas/ResponseGetEvents.ts";
-import { serverEventSchema } from "./schemas/ServerEvent.ts";
-import { createApp } from "./app.ts";
+import { responseGetEventsSchema } from "../schemas/ResponseGetEvents.ts";
+import { serverEventSchema } from "../schemas/ServerEvent.ts";
+import { createApp } from "../app.ts";
 
 // app の route から OpenAPI の定義を作る。
 export async function generateDefinition(app: Hono) {

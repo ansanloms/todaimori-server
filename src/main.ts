@@ -5,11 +5,11 @@ import { createApp } from "./app.ts";
 import {
   createConversations,
   conversationRecordSchema,
-} from "./conversations.ts";
-import { createClaudeEngine } from "./engine.ts";
-import { createEventHub } from "./events.ts";
+} from "./conversations/conversations.ts";
+import { createClaudeEngine } from "./engine/engine.ts";
+import { createEventHub } from "./events/events.ts";
 import { schedulerSchema } from "./schemas/Scheduler.ts";
-import { createScheduling } from "./scheduling.ts";
+import { createScheduling } from "./scheduling/scheduling.ts";
 import { createCollection } from "./store/collection.ts";
 import { openDatabase } from "./store/database.ts";
 
@@ -32,6 +32,11 @@ mkdirSync(configDir, { recursive: true });
 const answerTimeoutSeconds = Number(
   process.env.TODAIMORI_ANSWER_TIMEOUT_SECONDS || 600,
 );
+if (!Number.isFinite(answerTimeoutSeconds) || answerTimeoutSeconds <= 0) {
+  throw new Error(
+    `環境変数 TODAIMORI_ANSWER_TIMEOUT_SECONDS は正の数でなければならない。受け取った値は "${process.env.TODAIMORI_ANSWER_TIMEOUT_SECONDS}"。`,
+  );
+}
 
 const db = openDatabase(join(dataDir, "todaimori.sqlite"));
 const schedulers = createCollection(db, "schedulers", schedulerSchema);

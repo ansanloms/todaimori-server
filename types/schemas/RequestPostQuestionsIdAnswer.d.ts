@@ -21,13 +21,7 @@ export declare const requestPostQuestionsIdAnswerSchema: v.SchemaWithPipe<readon
         text?: string | undefined;
     }, {
         readonly ref: "QuestionAnswer";
-    }>]>, undefined>, v.MinLengthAction<{
-        labels?: string[] | undefined;
-        text?: string | undefined;
-    }[], 1, undefined>, v.MaxLengthAction<{
-        labels?: string[] | undefined;
-        text?: string | undefined;
-    }[], 4, undefined>, v.DescriptionAction<{
+    }>]>, undefined>, v.DescriptionAction<{
         labels?: string[] | undefined;
         text?: string | undefined;
     }[], "質問の `questions` と同じ順序・同じ個数の答え。`answer` が `reply` のときは必須で、`decline` のときは付けられない。">]>;
