@@ -54,7 +54,7 @@ const events = createEventHub({ logger });
 const conversations = createConversations({
   store: conversationStore,
   events,
-  engine: createClaudeEngine({ cwd: workspaceDir, configDir }),
+  engine: createClaudeEngine({ cwd: workspaceDir, configDir, logger }),
   answerTimeoutMs: answerTimeoutSeconds * 1000,
   logger,
 });
@@ -72,11 +72,20 @@ const app = createApp({
 });
 
 // API に認証を定義しないため、既定は loopback だけで待ち受ける (HOST・PORT が空文字でも既定に落とす)。
-const server = serve({
-  fetch: app.fetch,
-  port: Number(process.env.PORT || 3000),
-  hostname: process.env.HOST || "127.0.0.1",
-});
+const server = serve(
+  {
+    fetch: app.fetch,
+    port: Number(process.env.PORT || 3000),
+    hostname: process.env.HOST || "127.0.0.1",
+  },
+  (info) => {
+    logger.info("待ち受けを始めた。", {
+      "server.address": info.address,
+      "server.port": info.port,
+      "todaimori.answer_timeout_ms": answerTimeoutSeconds * 1000,
+    });
+  },
+);
 
 // signal の受け口と段階的な停止は createShutdown が持つ。
 createShutdown({

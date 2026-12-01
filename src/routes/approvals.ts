@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
 import type { Conversations } from "../conversations/conversations.ts";
+import type { Logger } from "../logging/logging.ts";
 import type { ResponsesOf } from "./response.ts";
 import { approvalIdSchema } from "../parameters/ApprovalId.ts";
 import { requestPostApprovalsIdAnswerSchema } from "../schemas/RequestPostApprovalsIdAnswer.ts";
@@ -35,7 +36,7 @@ import {
   requireJson,
   validateBody,
   validateIssuedId,
-  validatePage,
+  validatePageWith,
 } from "./validate.ts";
 
 // body の形の違反の detail。定義の例の文言に合わせる。
@@ -58,11 +59,15 @@ function invalidAnswerDetail(input: unknown): string | undefined {
   return ResponseFailure_approvalInvalidAnswer.detail;
 }
 
-const validateApprovalId = validateIssuedId(approvalIdSchema);
-const validateAnswerBody = validateBody(
-  requestPostApprovalsIdAnswerSchema,
-  invalidAnswerDetail,
-);
+const validateApprovalId = (logger: Logger) =>
+  validateIssuedId(approvalIdSchema, logger);
+const validateAnswerBody = (logger: Logger) =>
+  validateBody(
+    requestPostApprovalsIdAnswerSchema,
+    invalidAnswerDetail,
+    undefined,
+    logger,
+  );
 
 const getApprovalsResponses = {
   200: json("処理に成功した場合。", responseGetApprovalsSchema, {
@@ -92,11 +97,14 @@ const postApprovalsIdAnswerResponses = {
   500: r500,
 };
 
-export function createApprovalsRoutes(deps: { conversations: Conversations }) {
+export function createApprovalsRoutes(deps: {
+  conversations: Conversations;
+  logger: Logger;
+}) {
   return new Hono()
     .get(
       "/approvals",
-      validatePage,
+      validatePageWith(deps.logger),
       describeRoute({
         operationId: "getApprovals",
         summary: "待っている承認の一覧。",
@@ -112,9 +120,9 @@ export function createApprovalsRoutes(deps: { conversations: Conversations }) {
     )
     .post(
       "/approvals/:id/answer",
-      validateApprovalId,
+      validateApprovalId(deps.logger),
       requireJson,
-      validateAnswerBody,
+      validateAnswerBody(deps.logger),
       describeRoute({
         operationId: "postApprovalsIdAnswer",
         summary: "承認への答え。",

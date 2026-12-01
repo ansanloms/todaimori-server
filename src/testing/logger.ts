@@ -1,4 +1,6 @@
 import type { Logger } from "../logging/logging.ts";
+import { isLevelEnabled } from "../logLevel.ts";
+import type { LogLevel } from "../logLevel.ts";
 
 // 出た行。
 export interface LoggedLine {
@@ -8,18 +10,30 @@ export interface LoggedLine {
 }
 
 // 出た行を覚える logger。文脈は開かずに渡された値のまま持つので、Error は Error のまま読める。
-export function recordingLogger(): Logger & {
+// min は水準の下限で、既定は DEBUG (全部覚える)。下限より低い行は覚えない。
+export function recordingLogger(min: LogLevel = "DEBUG"): Logger & {
   lines: LoggedLine[];
   // level が error の行だけ。
   errors(): LoggedLine[];
+  // 指定した level の行だけ。
+  linesOf(level: LoggedLine["level"]): LoggedLine[];
 } {
   const lines: LoggedLine[] = [];
+  const record =
+    (level: LoggedLine["level"]) =>
+    (msg: string, context: Record<string, unknown> = {}) => {
+      if (isLevelEnabled(min, level.toUpperCase() as LogLevel)) {
+        lines.push({ level, msg, context });
+      }
+    };
   return {
     lines,
+    enabled: (level) => isLevelEnabled(min, level),
     errors: () => lines.filter((line) => line.level === "error"),
-    debug: (msg, context = {}) => lines.push({ level: "debug", msg, context }),
-    info: (msg, context = {}) => lines.push({ level: "info", msg, context }),
-    warn: (msg, context = {}) => lines.push({ level: "warn", msg, context }),
-    error: (msg, context = {}) => lines.push({ level: "error", msg, context }),
+    linesOf: (level) => lines.filter((line) => line.level === level),
+    debug: record("debug"),
+    info: record("info"),
+    warn: record("warn"),
+    error: record("error"),
   };
 }

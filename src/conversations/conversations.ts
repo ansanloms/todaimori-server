@@ -173,6 +173,10 @@ export function createConversations(deps: {
     const found = requireRecord(id, record);
     if (found.sessionId !== sessionId) {
       await deps.store.put(id, { ...found, sessionId });
+      deps.logger.debug("session を記録した。", {
+        "todaimori.conversation.id": id,
+        "todaimori.engine.session.id": sessionId,
+      });
     }
   }
 
@@ -183,6 +187,9 @@ export function createConversations(deps: {
     input: { text: string; files: InputFile[] },
     signal: AbortSignal,
   ): Promise<void> {
+    const startedAt = performance.now();
+    // engine から受け取った応答の数。
+    let messageCount = 0;
     try {
       await publish(id, run, (conversation) => ({
         type: "conversation.running",
@@ -190,8 +197,17 @@ export function createConversations(deps: {
       }));
       const record = await deps.store.get(id);
       // 始める前に中断が来たら、engine を呼ばずに終える。
-      if (!signal.aborted) {
+      if (signal.aborted) {
+        deps.logger.debug("始める前に中断したので engine を呼ばなかった。", {
+          "todaimori.conversation.id": id,
+        });
+      } else {
         const { config, sessionId } = requireRecord(id, record);
+        deps.logger.debug("実行を始めた。", {
+          "todaimori.conversation.id": id,
+          "todaimori.engine.session.id": sessionId,
+          "todaimori.conversation.model": config.model,
+        });
         for await (const event of deps.engine.run({
           ...input,
           config,
@@ -207,6 +223,13 @@ export function createConversations(deps: {
               conversation,
               message: { id: randomUUID(), text: event.text },
             }));
+            messageCount += 1;
+            // 応答の本文は機微になりうるので、debug にだけ載せる。
+            deps.logger.debug("応答を流した。", {
+              "todaimori.conversation.id": id,
+              "todaimori.message.text_length": event.text.length,
+              "todaimori.message.text": event.text,
+            });
           }
         }
       }
@@ -255,6 +278,12 @@ export function createConversations(deps: {
         err,
       });
     }
+    deps.logger.info("実行を終えた。", {
+      "todaimori.conversation.id": id,
+      "todaimori.run.duration_ms": Math.round(performance.now() - startedAt),
+      "todaimori.run.message_count": messageCount,
+      "todaimori.run.aborted": signal.aborted,
+    });
   }
 
   // 待ち行列の先頭から 1 件ずつ実行する。実行の終わりごとに idle が流れる。
@@ -277,6 +306,7 @@ export function createConversations(deps: {
 
   // stop の中身。会話の有無の確認は呼び出し側が済ませる。
   async function stopRun(id: string, run: Run): Promise<void> {
+    const discardedCount = run.queue.length;
     run.queue.length = 0;
     // 公開の await の間に実行が進んでも、この実行だけを中断するよう先に控える。
     const { abort, current } = run;
@@ -285,20 +315,40 @@ export function createConversations(deps: {
       await cancelling;
     }
     abort.abort();
+    deps.logger.info("会話の実行を止めた。", {
+      "todaimori.conversation.id": id,
+      "todaimori.conversation.discarded_count": discardedCount,
+    });
     await current;
   }
 
   return {
     async put(id, config) {
+      // system prompt は機微になりうるので、debug にだけ載せる。
+      deps.logger.debug("会話の設定を受け取った。", {
+        "todaimori.conversation.id": id,
+        "todaimori.conversation.system_prompt": config.systemPrompt,
+      });
       const current = await deps.store.get(id);
+      const attributes = {
+        "todaimori.conversation.id": id,
+        "todaimori.conversation.model": config.model,
+        "todaimori.conversation.effort": config.effort,
+        "todaimori.conversation.system_prompt_length":
+          config.systemPrompt?.length,
+      };
       if (current === undefined) {
         await deps.store.put(id, { config });
+        deps.logger.info("会話を作った。", attributes);
         return { conversation: { id, config }, created: true };
       }
       const same = configKeys.every(
         (key) => current.config[key] === config[key],
       );
       if (same) {
+        deps.logger.debug("設定が同じなので置き換えなかった。", {
+          "todaimori.conversation.id": id,
+        });
         return {
           conversation: { id, config: current.config },
           created: false,
@@ -306,21 +356,43 @@ export function createConversations(deps: {
       }
       // 実行は sessionId を I/O の後に書くが、store は同期なので、この get と put の間に割り込まれない。
       await deps.store.put(id, { ...current, config });
+      deps.logger.info("会話の設定を置き換えた。", attributes);
       const conversation = { id, config };
       deps.events.publish({ type: "conversation.updated", conversation });
       return { conversation, created: false };
     },
     async input(id, text, files = []) {
+      // 本文は機微になりうるので、debug にだけ載せる。
+      deps.logger.debug("入力を受け取った。", {
+        "todaimori.conversation.id": id,
+        "todaimori.message.text": text,
+      });
       if ((await deps.store.get(id)) === undefined) {
+        deps.logger.debug("会話が無いので入力を断った。", {
+          "todaimori.conversation.id": id,
+        });
         return "notFound";
       }
       // この確認から runs の更新までの間に await を挟まない。
       if (closing) {
+        deps.logger.warn("server が止まる途中なので入力を断った。", {
+          "todaimori.conversation.id": id,
+        });
         return "closing";
       }
+      const accepted = {
+        "todaimori.conversation.id": id,
+        "todaimori.message.text_length": text.length,
+        "todaimori.input.file_count": files.length,
+      };
       const run = runs.get(id);
       if (run !== undefined) {
         run.queue.push({ text, files });
+        deps.logger.info("入力を受け付けた。", accepted);
+        deps.logger.debug("実行中なので入力を待ち行列に積んだ。", {
+          "todaimori.conversation.id": id,
+          "todaimori.conversation.queued_count": run.queue.length,
+        });
         return "accepted";
       }
       const started: Run = {
@@ -343,19 +415,27 @@ export function createConversations(deps: {
           });
         },
       );
+      deps.logger.info("入力を受け付けた。", accepted);
       return "accepted";
     },
     async close() {
       closing = true;
+      deps.logger.info("会話の入力を締め切った。", {
+        "todaimori.conversation.running_count": runs.size,
+      });
       for (const run of runs.values()) {
         run.queue.length = 0;
       }
       await Promise.allSettled(drains);
     },
     async stopAll() {
+      const runningCount = runs.size;
       await Promise.all(
         [...runs.entries()].map(([id, run]) => stopRun(id, run)),
       );
+      deps.logger.info("全会話の実行を止めた。", {
+        "todaimori.conversation.running_count": runningCount,
+      });
     },
     async stop(id) {
       if ((await deps.store.get(id)) === undefined) {
@@ -407,6 +487,10 @@ export function createConversations(deps: {
       for (const sessionId of sessionIds) {
         try {
           await deps.engine.forget(sessionId);
+          deps.logger.debug("engine の session を消した。", {
+            "todaimori.conversation.id": id,
+            "todaimori.engine.session.id": sessionId,
+          });
         } catch (err) {
           deps.logger.error("engine の session を消すのに失敗した。", {
             "todaimori.conversation.id": id,
@@ -415,6 +499,10 @@ export function createConversations(deps: {
           });
         }
       }
+      deps.logger.info("会話を消した。", {
+        "todaimori.conversation.id": id,
+        "todaimori.engine.session_count": sessionIds.size,
+      });
       return true;
     },
     async running() {

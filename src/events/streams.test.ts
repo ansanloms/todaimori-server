@@ -58,7 +58,7 @@ test("EventStreams.closeAll の後に繋いだ接続は、その場で閉じら�
 
 test("EventStreams.closeAll は読まない接続が居ても、上限で打ち切って終わり、購読を外す", async () => {
   // 上限を短くした一覧を使う。
-  const { app, events, streams, subscriptions } = setup(undefined, {
+  const { app, events, streams, subscriptions, logger } = setup(undefined, {
     closeTimeoutMs: 50,
   });
   // 繋いだまま読まない。流し切りも close も、読まれるまで終わらない。
@@ -78,6 +78,19 @@ test("EventStreams.closeAll は読まない接続が居ても、上限で打ち�
   await streams.closeAll();
 
   assert.equal(subscriptions(), 0);
+  assert.deepEqual(
+    logger.linesOf("warn").map((line) => [line.msg, line.context]),
+    [
+      [
+        "上限内に閉じなかったので SSE の接続を打ち切った。",
+        { "todaimori.subscription.close_timeout_ms": 50 },
+      ],
+    ],
+  );
+  assert.equal(
+    logger.linesOf("info").at(-1)?.context["todaimori.subscription.count"],
+    1,
+  );
   // 打ち切られた接続は、既に流れた分を読むと終端に達する。
   for (;;) {
     const { done } = await reader.read();

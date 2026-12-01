@@ -342,10 +342,12 @@ test("不正な body (400) でも要求の行を出す", async () => {
 
   assert.equal(res.status, 400);
   assert.equal(logger.errors().length, 0);
-  assert.equal(logger.lines.length, 1);
-  assert.equal(logger.lines[0]?.context["http.request.method"], "PUT");
-  assert.equal(logger.lines[0]?.context["url.path"], "/schedulers/a");
-  assert.equal(logger.lines[0]?.context["http.response.status_code"], 400);
+  // 断った理由の debug の行は別に出る。要求の行は info の 1 行だけ。
+  const infos = logger.linesOf("info");
+  assert.equal(infos.length, 1);
+  assert.equal(infos[0]?.context["http.request.method"], "PUT");
+  assert.equal(infos[0]?.context["url.path"], "/schedulers/a");
+  assert.equal(infos[0]?.context["http.response.status_code"], 400);
 });
 
 test("例外で 500 になった要求は、失敗の行に加えて要求の行も出す", async () => {

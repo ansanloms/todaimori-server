@@ -10,11 +10,31 @@ import {
   SimpleLogRecordProcessor,
 } from "@opentelemetry/sdk-logs";
 import type { LogRecordExporter } from "@opentelemetry/sdk-logs";
+import { isLevelEnabled } from "../logLevel.ts";
 import type { LogLevel } from "../logLevel.ts";
 
 // server の出力の出口。OTLP の JSON (OpenTelemetry の file exporter の形式) で、1 行に LogsData 1 つ、その中に LogRecord 1 件を出す。
 // 形と属性の名前の正本は Issue #162。
+// 水準の使い分け。
+// - debug: 受け取った入力・応答の中身 (機微な値はここだけ)、想定内で黙って捨てる分岐、細かい処理の完了と内部の状態の切り替え。
+// - info: 利用者の操作 1 件に対する主要な処理、起動・終了・接続の正常な状態遷移、意図した上限や判断で止めたこと。
+// - warn: 回復できる異常、入力が不正なので断ったこと、終了処理や上限による打ち切り。
+// - error: 例外や相手の拒否で処理が果たせなかったこと (err を付ける)。
+// 1 件の実行・接続の中で大量に出るもの (SDK のメッセージ 1 件ごと、SSE への 1 書き込みごと、イベントを流すごと) は出さず、実行・購読の単位 (始めた・終えた・件数) で出す。
+// 要求の検査で 400 を返し、理由を client に返すもの (body・ID・クエリの検査、規則の無い allowAlways、質問に合わない答え) は debug。返す相手がいないもの (AI の不正な入力など) は warn。
+// 規約: 機微になりうる項目は logger.debug にだけ渡し、ほかの水準には長さや件数を渡す。対象は次の 7 つ。
+// - todaimori.message.text
+// - todaimori.conversation.system_prompt
+// - todaimori.approval.input
+// - todaimori.approval.comment
+// - todaimori.question.items
+// - todaimori.question.answers
+// - todaimori.question.comment
+// ロガーは属性の名前を見ないので、この規約は呼び出し側が守る。
+// token と環境変数の値そのものは、どの水準にも載せない (server.address・server.port は待ち受けの場所で、秘密ではない)。
+// enabled は、その水準が出るか。debug にだけ載せる値の組み立て (JSON.stringify など) が重いとき、出ない水準では組み立てないために使う。
 export interface Logger {
+  enabled(level: LogLevel): boolean;
   debug(msg: string, context?: Record<string, unknown>): void;
   info(msg: string, context?: Record<string, unknown>): void;
   warn(msg: string, context?: Record<string, unknown>): void;
@@ -410,7 +430,7 @@ export function createLogger(deps: {
   serviceName?: string;
   now?: () => Date;
 }): Logger {
-  const threshold = SEVERITY_NUMBERS[deps.level ?? "INFO"];
+  const minLevel = deps.level ?? "INFO";
   // 空文字は既定の名前に落とす。
   const serviceName = deps.serviceName || DEFAULT_SERVICE_NAME;
   const now = deps.now ?? (() => new Date());
@@ -436,10 +456,10 @@ export function createLogger(deps: {
     msg: string,
     context?: Record<string, unknown>,
   ): void {
-    const severityNumber = SEVERITY_NUMBERS[level];
-    if (severityNumber < threshold) {
+    if (!isLevelEnabled(minLevel, level)) {
       return;
     }
+    const severityNumber = SEVERITY_NUMBERS[level];
     try {
       const time = timeOf(now);
       sdkLogger?.emit({
@@ -456,6 +476,7 @@ export function createLogger(deps: {
     }
   }
   return {
+    enabled: (level) => isLevelEnabled(minLevel, level),
     debug: (msg, context) => emit("DEBUG", msg, context),
     info: (msg, context) => emit("INFO", msg, context),
     warn: (msg, context) => emit("WARN", msg, context),
@@ -465,6 +486,7 @@ export function createLogger(deps: {
 
 // 何も出さない logger。定義の生成のように、出力を要らない用途に渡す。
 export const silentLogger: Logger = {
+  enabled: () => false,
   debug() {},
   info() {},
   warn() {},

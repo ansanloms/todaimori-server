@@ -2,6 +2,11 @@
 export const LOG_LEVELS = ["ERROR", "WARN", "INFO", "DEBUG"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
+// level の行が、下限 min で出るか。LOG_LEVELS は重い順なので、並びの位置で比べる。
+export function isLevelEnabled(min: LogLevel, level: LogLevel): boolean {
+  return LOG_LEVELS.indexOf(level) <= LOG_LEVELS.indexOf(min);
+}
+
 function isLogLevel(value: string): value is LogLevel {
   return (LOG_LEVELS as readonly string[]).includes(value);
 }

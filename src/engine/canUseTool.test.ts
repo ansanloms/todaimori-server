@@ -8,6 +8,7 @@ import {
   toQuestionResult,
 } from "./canUseTool.ts";
 import type { QuestionItem } from "../schemas/QuestionItem.ts";
+import { recordingLogger } from "../testing/logger.ts";
 import type { Ask } from "./engine.ts";
 
 const bashSuggestions: PermissionUpdate[] = [
@@ -421,4 +422,131 @@ test("createCanUseTool: 既に abort されていれば、すぐ deny を返す"
   );
 
   assert.equal(result?.behavior, "deny");
+});
+
+test("createCanUseTool: 入力が定義に合わなければ warn で断り、理由は debug にだけ載せる", async () => {
+  const logger = recordingLogger();
+  const ask: Ask = {
+    approval: async () => {
+      throw new Error("使わない。");
+    },
+    question: async () => {
+      throw new Error("使わない。");
+    },
+  };
+
+  await createCanUseTool(ask, logger, () => "session-1")(
+    "AskUserQuestion",
+    { questions: [] },
+    canUseToolOptions(),
+  );
+
+  assert.deepEqual(
+    logger.lines.map((line) => [line.level, line.msg]),
+    [
+      ["warn", "AskUserQuestion の入力が定義に合わないので断った。"],
+      ["debug", "AskUserQuestion の入力が定義に合わないので断った理由。"],
+    ],
+  );
+  assert.deepEqual(logger.lines[0]?.context, {
+    "todaimori.engine.session.id": "session-1",
+  });
+  assert.ok(logger.lines[1]?.context.err instanceof Error);
+});
+
+test("createCanUseTool: 規則を出していない allowAlways を allow に写したことと、中断で断ったことを debug で出す", async () => {
+  const logger = recordingLogger();
+  const ask: Ask = {
+    approval: async () => ({ answer: "allowAlways" }),
+    question: async () => {
+      throw new Error("使わない。");
+    },
+  };
+  await createCanUseTool(ask, logger)(
+    "Bash",
+    { command: "ls" },
+    { ...canUseToolOptions(), suppressAlwaysAllowRule: true },
+  );
+
+  const controller = new AbortController();
+  controller.abort();
+  await createCanUseTool(ask, logger)(
+    "Bash",
+    { command: "ls" },
+    {
+      ...canUseToolOptions(),
+      signal: controller.signal,
+    },
+  );
+
+  const debugs = logger.linesOf("debug");
+  assert.ok(
+    debugs.some(
+      (line) =>
+        line.msg ===
+          "規則を出していないので allowAlways を allow として返した。" &&
+        line.context["todaimori.approval.tool_name"] === "Bash",
+    ),
+  );
+  assert.ok(
+    debugs.some(
+      (line) =>
+        line.msg === "中断したので答えを待たずに断った。" &&
+        line.context["todaimori.approval.tool_name"] === "Bash",
+    ),
+  );
+});
+
+test("createCanUseTool: 質問の中断には、承認の属性を載せない", async () => {
+  const logger = recordingLogger();
+  const ask: Ask = {
+    approval: async () => {
+      throw new Error("使わない。");
+    },
+    question: () => new Promise(() => {}),
+  };
+  const controller = new AbortController();
+  controller.abort();
+
+  await createCanUseTool(ask, logger)(
+    "AskUserQuestion",
+    {
+      questions: [
+        {
+          question: "q",
+          header: "h",
+          options: [
+            { label: "a", description: "A" },
+            { label: "b", description: "B" },
+          ],
+          multiSelect: false,
+        },
+      ],
+    },
+    canUseToolOptions(controller.signal),
+  );
+
+  const aborted = logger
+    .linesOf("debug")
+    .filter((line) => line.msg.includes("中断した"));
+  assert.equal(aborted.length, 1);
+  assert.deepEqual(aborted[0]?.context, {});
+});
+
+test("createCanUseTool: session の ID が決まる前の warn は、session の ID のキーを持たない", async () => {
+  const logger = recordingLogger();
+  const ask: Ask = {
+    approval: async () => {
+      throw new Error("使わない。");
+    },
+    question: async () => {
+      throw new Error("使わない。");
+    },
+  };
+  await createCanUseTool(ask, logger)(
+    "AskUserQuestion",
+    { questions: [] },
+    canUseToolOptions(),
+  );
+  assert.deepEqual(logger.linesOf("warn")[0]?.context, {});
 });

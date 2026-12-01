@@ -5,6 +5,8 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import { silentLogger } from "../logging/logging.ts";
+import type { Logger } from "../logging/logging.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
 import type { QuestionAnswer } from "../schemas/QuestionAnswer.ts";
 import type { QuestionItem } from "../schemas/QuestionItem.ts";
@@ -64,9 +66,11 @@ export interface Engine {
 // - subagent の外で error を持つ assistant message があった実行は、その文を出さない。
 //   result が失敗を報告していなくても、最後まで回してから失敗として throw する。
 //   result が失敗を報告していれば、そちらの失敗だけを throw する (2 回数えない)。
+// result が来たら、logger に debug で残す (SDK の message 1 件ごとには出さない)。
 export async function* toEngineEvents(
   messages: AsyncIterable<SDKMessage>,
   previousSessionId?: string,
+  logger: Logger = silentLogger,
 ): AsyncGenerator<EngineEvent> {
   let sessionId = previousSessionId;
   let failure: Error | undefined;
@@ -91,6 +95,12 @@ export async function* toEngineEvents(
       }
     }
     if (message.type === "result") {
+      logger.debug("SDK の実行が終わった。", {
+        "todaimori.engine.result.subtype": message.subtype,
+        "todaimori.engine.result.num_turns": message.num_turns,
+        "todaimori.engine.result.duration_ms": message.duration_ms,
+        "todaimori.engine.result.is_error": message.is_error,
+      });
       // success でも is_error が true なら、API の失敗で終わった実行である。
       if (message.subtype !== "success") {
         failure = new Error(
@@ -179,29 +189,48 @@ async function* userMessageOf(
 export function createClaudeEngine(deps: {
   cwd: string;
   configDir: string;
+  logger: Logger;
 }): Engine {
+  const { logger } = deps;
   // deleteSession は呼んだ process 自身の env を読み、query の options.env は効かない。
   // 実行が書いた session の置き場と同じ場所を指すように、process の env にも設定する。
   process.env.CLAUDE_CONFIG_DIR = deps.configDir;
   return {
     async *run({ text, files = [], config, sessionId, signal, ask }) {
+      // 実行の session の ID。新しい session は、最初の message で決まる。
+      let currentSessionId = sessionId;
       const messages = query({
         prompt: files.length === 0 ? text : userMessageOf(text, files),
         options: {
           ...buildQueryOptions(deps, { config, sessionId }),
-          canUseTool: createCanUseTool(ask),
+          canUseTool: createCanUseTool(ask, logger, () => currentSessionId),
         },
+      });
+      logger.debug("SDK の実行を始めた。", {
+        "todaimori.engine.session.id": sessionId,
+        "todaimori.conversation.model": config.model,
+        "todaimori.input.file_count": files.length,
       });
       // close の後、SDK の列は例外も result も出さずに正常に終わる。
       // その時点で子 process が 1〜2 秒生きていることがあるが、待たない。
-      const close = () => messages.close();
+      const close = () => {
+        logger.debug("中断したので SDK の列を閉じた。", {
+          "todaimori.engine.session.id": sessionId,
+        });
+        messages.close();
+      };
       if (signal.aborted) {
         close();
       } else {
         signal.addEventListener("abort", close, { once: true });
       }
       try {
-        yield* toEngineEvents(messages, sessionId);
+        for await (const event of toEngineEvents(messages, sessionId, logger)) {
+          if (event.type === "session") {
+            currentSessionId = event.sessionId;
+          }
+          yield event;
+        }
       } finally {
         signal.removeEventListener("abort", close);
       }

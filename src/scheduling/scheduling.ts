@@ -49,7 +49,20 @@ export function createScheduling(deps: {
         if (jobs.get(scheduler.id)?.job === job) {
           jobs.delete(scheduler.id);
         }
+        deps.logger.debug("once の定義を消して job を止めた。", {
+          "todaimori.scheduler.id": scheduler.id,
+        });
       }
+      deps.logger.info("定期実行を発火した。", {
+        "todaimori.scheduler.id": scheduler.id,
+        "todaimori.scheduler.trigger": "schedule",
+        "todaimori.scheduler.once": scheduler.once,
+        "todaimori.message.text_length": scheduler.input.length,
+      });
+      deps.logger.debug("定期実行を発火した。", {
+        "todaimori.scheduler.id": scheduler.id,
+        "todaimori.message.text": scheduler.input,
+      });
       deps.events.publish({
         type: "scheduler.triggered",
         scheduler,
@@ -64,12 +77,19 @@ export function createScheduling(deps: {
   }
 
   function remove(id: string): void {
-    jobs.get(id)?.job.stop();
+    const existing = jobs.get(id);
+    existing?.job.stop();
     jobs.delete(id);
+    if (existing !== undefined) {
+      deps.logger.debug("job を外した。", { "todaimori.scheduler.id": id });
+    }
   }
 
   function set(scheduler: Scheduler): void {
     if (stopped) {
+      deps.logger.debug("止めた後なので job を立てなかった。", {
+        "todaimori.scheduler.id": scheduler.id,
+      });
       return;
     }
     const current = jobs.get(scheduler.id)?.scheduler;
@@ -78,6 +98,9 @@ export function createScheduling(deps: {
       schedulerKeys.every((key) => current[key] === scheduler[key])
     ) {
       // 同じ内容。作り直すと、発火の直前なら次の時刻が先に送られて、その回が失われる。
+      deps.logger.debug("同じ内容なので job を作り直さなかった。", {
+        "todaimori.scheduler.id": scheduler.id,
+      });
       return;
     }
     remove(scheduler.id);
@@ -105,6 +128,11 @@ export function createScheduling(deps: {
       return;
     }
     jobs.set(scheduler.id, { job, scheduler });
+    deps.logger.debug("job を立てた。", {
+      "todaimori.scheduler.id": scheduler.id,
+      "todaimori.scheduler.schedule": scheduler.schedule,
+      "todaimori.scheduler.once": scheduler.once,
+    });
   }
 
   return {
@@ -124,13 +152,20 @@ export function createScheduling(deps: {
       for (const scheduler of stored) {
         set(scheduler);
       }
+      deps.logger.info("保存済みの定義から job を立てた。", {
+        "todaimori.scheduler.count": jobs.size,
+      });
     },
     stop() {
       stopped = true;
+      const count = jobs.size;
       for (const { job } of jobs.values()) {
         job.stop();
       }
       jobs.clear();
+      deps.logger.info("job を全部止めた。", {
+        "todaimori.scheduler.count": count,
+      });
     },
   };
 }

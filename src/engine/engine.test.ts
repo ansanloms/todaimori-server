@@ -4,6 +4,8 @@ import { mock, test } from "node:test";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { buildQueryOptions, toEngineEvents } from "./engine.ts";
 import type { EngineEvent } from "./engine.ts";
+import { silentLogger } from "../logging/logging.ts";
+import { recordingLogger } from "../testing/logger.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
 
 // SDK の message のうち、写しが読む項目だけを持つ偽物を作る。
@@ -243,7 +245,7 @@ test("error の result の後に SDK が throw したら、その throw だけ�
   await assert.rejects(collect(messages(), "s1"), thrown);
 });
 
-const deps = { cwd: "/work", configDir: "/conf" };
+const deps = { cwd: "/work", configDir: "/conf", logger: silentLogger };
 const baseConfig = { model: "m", effort: "high" } as ConversationConfig;
 
 test("buildQueryOptions: config.systemPrompt が無ければ append を持たない", () => {
@@ -531,4 +533,36 @@ test("forget: session ID と cwd を deleteSession に渡し、失敗はその�
     throw failure;
   });
   await assert.rejects(engine.forget("s9"), failure);
+});
+
+test("toEngineEvents: result が来たら debug で結果の要約を出し、SDK の message 1 件ごとには出さない", async () => {
+  const logger = recordingLogger();
+  const messages = (async function* () {
+    yield assistant([text("a")]);
+    yield assistant([text("b")]);
+    yield result({
+      subtype: "success",
+      is_error: false,
+      num_turns: 2,
+      duration_ms: 1234,
+    });
+  })();
+  for await (const _event of toEngineEvents(messages, undefined, logger)) {
+    // 読み切るだけ。
+  }
+  assert.deepEqual(
+    logger.lines.map((line) => [line.level, line.msg, line.context]),
+    [
+      [
+        "debug",
+        "SDK の実行が終わった。",
+        {
+          "todaimori.engine.result.subtype": "success",
+          "todaimori.engine.result.num_turns": 2,
+          "todaimori.engine.result.duration_ms": 1234,
+          "todaimori.engine.result.is_error": false,
+        },
+      ],
+    ],
+  );
 });

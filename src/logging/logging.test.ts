@@ -1174,3 +1174,23 @@ test("下限より低い水準は出さず、下限以上は出す", () => {
     );
   }
 });
+
+test("enabled は、水準が下限以上かを返す", () => {
+  for (const [level, expected] of [
+    ["ERROR", [true, false, false, false]],
+    ["WARN", [true, true, false, false]],
+    ["INFO", [true, true, true, false]],
+    ["DEBUG", [true, true, true, true]],
+  ] as const) {
+    const logger = createLogger({ out: { write: () => true }, level });
+    assert.deepEqual(
+      LOG_LEVELS.map((l) => logger.enabled(l)),
+      expected,
+      level,
+    );
+  }
+  assert.equal(
+    createLogger({ out: { write: () => true } }).enabled("DEBUG"),
+    false,
+  );
+});

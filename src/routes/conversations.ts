@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import * as v from "valibot";
 import { describeRoute } from "hono-openapi";
 import type { Conversations } from "../conversations/conversations.ts";
+import type { Logger } from "../logging/logging.ts";
 import type { ResponsesOf } from "./response.ts";
 import { conversationIdSchema } from "../parameters/ConversationId.ts";
 import { requestPostConversationsIdInputsSchema } from "../schemas/RequestPostConversationsIdInputs.ts";
@@ -51,43 +52,50 @@ const DETAIL_CONVERSATION_NOT_FOUND =
   ResponseFailure_conversationNotFound.detail;
 const DETAIL_SERVER_CLOSING = ResponseFailure_serverClosing.detail;
 
-const validateConversationId = validateId(conversationIdSchema);
-const validateConversationBody = validateBody(
-  requestPutConversationsIdSchema,
-  DETAIL_INVALID_CONFIG,
-);
+const validateConversationId = (logger: Logger) =>
+  validateId(conversationIdSchema, logger);
+const validateConversationBody = (logger: Logger) =>
+  validateBody(
+    requestPutConversationsIdSchema,
+    DETAIL_INVALID_CONFIG,
+    undefined,
+    logger,
+  );
 // 入力の body の上限。files を base64 で載せるので大きく取る。
 const INPUT_BODY_MAX_BYTES = 32 * 1024 * 1024;
 // 超えたら 413 の HTTPException を投げ、app の onError が problem+json に直す。
 const limitInputBody = bodyLimit({ maxSize: INPUT_BODY_MAX_BYTES });
 // text が不正なら text の detail、files を持ち、その形が不正なら files の detail を返す。どちらでもなければ detail 無し。
-const validateInputBody = validateBody(
-  requestPostConversationsIdInputsSchema,
-  (input) => {
-    const body =
-      typeof input === "object" && input !== null
-        ? (input as { text?: unknown; files?: unknown })
-        : {};
-    if (
-      !v.safeParse(
-        requestPostConversationsIdInputsSchema.entries.text,
-        body.text,
-      ).success
-    ) {
-      return DETAIL_INVALID_INPUT_TEXT;
-    }
-    if (
-      "files" in body &&
-      !v.safeParse(
-        requestPostConversationsIdInputsSchema.entries.files,
-        body.files,
-      ).success
-    ) {
-      return DETAIL_INVALID_INPUT_FILES;
-    }
-    return undefined;
-  },
-);
+const validateInputBody = (logger: Logger) =>
+  validateBody(
+    requestPostConversationsIdInputsSchema,
+    (input) => {
+      const body =
+        typeof input === "object" && input !== null
+          ? (input as { text?: unknown; files?: unknown })
+          : {};
+      if (
+        !v.safeParse(
+          requestPostConversationsIdInputsSchema.entries.text,
+          body.text,
+        ).success
+      ) {
+        return DETAIL_INVALID_INPUT_TEXT;
+      }
+      if (
+        "files" in body &&
+        !v.safeParse(
+          requestPostConversationsIdInputsSchema.entries.files,
+          body.files,
+        ).success
+      ) {
+        return DETAIL_INVALID_INPUT_FILES;
+      }
+      return undefined;
+    },
+    undefined,
+    logger,
+  );
 
 const payloadTooLarge = ex(ResponseFailure_payloadTooLarge);
 const conversationNotFound = ex(ResponseFailure_conversationNotFound);
@@ -167,13 +175,14 @@ const postConversationsIdStopResponses = {
 
 export function createConversationsRoutes(deps: {
   conversations: Conversations;
+  logger: Logger;
 }) {
   return new Hono()
     .put(
       "/conversations/:id",
-      validateConversationId,
+      validateConversationId(deps.logger),
       requireJson,
-      validateConversationBody,
+      validateConversationBody(deps.logger),
       describeRoute({
         operationId: "putConversationsId",
         summary: "会話の作成または設定の置き換え。",
@@ -197,10 +206,10 @@ export function createConversationsRoutes(deps: {
     )
     .post(
       "/conversations/:id/inputs",
-      validateConversationId,
+      validateConversationId(deps.logger),
       requireJson,
       limitInputBody,
-      validateInputBody,
+      validateInputBody(deps.logger),
       describeRoute({
         operationId: "postConversationsIdInputs",
         summary: "入力の送信。",
@@ -229,7 +238,7 @@ export function createConversationsRoutes(deps: {
     )
     .delete(
       "/conversations/:id",
-      validateConversationId,
+      validateConversationId(deps.logger),
       describeRoute({
         operationId: "deleteConversationsId",
         summary: "会話の削除。",
@@ -249,7 +258,7 @@ export function createConversationsRoutes(deps: {
     )
     .post(
       "/conversations/:id/stop",
-      validateConversationId,
+      validateConversationId(deps.logger),
       describeRoute({
         operationId: "postConversationsIdStop",
         summary: "実行の停止。",
