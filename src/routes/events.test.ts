@@ -30,23 +30,25 @@ test("GET /events は接続で 1 行、切断で 1 行を info で出し、切�
   const { app, logger } = setup();
   const { reader } = await connect(app);
 
-  assert.equal(logger.lines.length, 1);
-  assert.equal(logger.lines[0]?.level, "info");
-  assert.equal(logger.lines[0]?.msg, "要求を処理した。");
-  assert.equal(logger.lines[0]?.context["url.path"], "/events");
-  assert.equal(logger.lines[0]?.context["http.response.status_code"], 200);
+  // debug の行 (再現) は数えない。
+  assert.equal(logger.linesOf("info").length, 1);
+  assert.equal(logger.linesOf("info")[0]?.msg, "要求を処理した。");
+  assert.equal(logger.linesOf("info")[0]?.context["url.path"], "/events");
+  assert.equal(
+    logger.linesOf("info")[0]?.context["http.response.status_code"],
+    200,
+  );
 
   await reader.cancel();
   // abort の通知を待つ。
-  await waitFor(() => logger.lines.length >= 2);
+  await waitFor(() => logger.linesOf("info").length >= 2);
   // 二重に出ないことを、少し回してから確かめる。
   for (let i = 0; i < 5; i += 1) {
     await new Promise((resolve) => setImmediate(resolve));
   }
 
-  assert.equal(logger.lines.length, 2);
-  const line = logger.lines[1];
-  assert.equal(line?.level, "info");
+  assert.equal(logger.linesOf("info").length, 2);
+  const line = logger.linesOf("info")[1];
   assert.equal(line?.msg, "イベントの購読が切れた。");
   assert.equal(line?.context["url.path"], "/events");
   assert.equal(
@@ -355,7 +357,7 @@ test("GET /events は接続直後に、待っている承認と質問の request
 });
 
 test("読まない接続に上限を超えて流すと、購読が外れ、reader は終端に達する", async () => {
-  const { app, events, subscriptions } = setup();
+  const { app, events, subscriptions, logger } = setup();
   const { reader } = await connect(app);
   assert.equal(subscriptions(), 1);
 
@@ -368,6 +370,17 @@ test("読まない接続に上限を超えて流すと、購読が外れ、reade
   }
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(subscriptions(), 0);
+  const warns = logger.linesOf("warn");
+  assert.equal(warns.length, 1);
+  assert.equal(
+    warns[0]?.msg,
+    "送れていない書き込みが上限を超えたので購読を切った。",
+  );
+  assert.equal(warns[0]?.context["url.path"], "/events");
+  assert.equal(
+    warns[0]?.context["todaimori.subscription.pending_count"],
+    MAX_PENDING_WRITES + 1,
+  );
 
   // 既に流れた分を読むと、終端に達する。溜まっていた残りは届かない。
   for (;;) {
@@ -488,4 +501,18 @@ test("実際の server で、読まない client の未送信が上限を超え�
   } finally {
     dispose();
   }
+});
+
+test("再現で書けた分の数を debug で出す", async () => {
+  const { app, logger, gate, conversations } = setup();
+  await putConversation(app, "a", { config });
+  gate.wait = new Promise(() => {});
+  await conversations.input("a", "x");
+  await conversations.input("a", "y");
+  const { reader } = await connect(app);
+  const replay = logger
+    .linesOf("debug")
+    .find((line) => line.msg === "購読の直後に状態を流し直した。");
+  assert.equal(replay?.context["todaimori.subscription.replay_count"], 1);
+  await reader.cancel();
 });

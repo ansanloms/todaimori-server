@@ -335,13 +335,16 @@ describe("createShutdown", () => {
       close: () => Promise.reject(failure),
     });
     await shutdown();
-    assert.deepEqual(errors, [
-      {
-        level: "error",
-        msg: "server を止める処理に失敗した。",
-        context: { err: failure },
-      },
-    ]);
+    assert.deepEqual(
+      errors.filter((line) => line.level === "error"),
+      [
+        {
+          level: "error",
+          msg: "server を止める処理に失敗した。",
+          context: { err: failure },
+        },
+      ],
+    );
     assert.deepEqual(exits, [1]);
     assert.ok(!calls.includes("server.close"));
   });
@@ -356,13 +359,16 @@ describe("createShutdown", () => {
     });
     void shutdown();
     await shutdown();
-    assert.deepEqual(errors, [
-      {
-        level: "error",
-        msg: "server を止める処理に失敗した。",
-        context: { err: failure },
-      },
-    ]);
+    assert.deepEqual(
+      errors.filter((line) => line.level === "error"),
+      [
+        {
+          level: "error",
+          msg: "server を止める処理に失敗した。",
+          context: { err: failure },
+        },
+      ],
+    );
     assert.deepEqual(exits, [1]);
   });
 
@@ -518,5 +524,72 @@ describe("createShutdown と実際の server", () => {
     } finally {
       dispose();
     }
+  });
+});
+
+describe("createShutdown のログ", () => {
+  it("合図を受けたら info で合図の名前と回数を出し、止めたら終了コードを出す", async () => {
+    const { listeners, errors } = setup();
+    listeners.get("SIGTERM")?.();
+    await new Promise((resolve) => setImmediate(resolve));
+    const infos = errors.filter((line) => line.level === "info");
+    assert.deepEqual(
+      infos.map((line) => [line.msg, line.context]),
+      [
+        [
+          "止まる合図を受けた。",
+          {
+            "todaimori.shutdown.signal": "SIGTERM",
+            "todaimori.shutdown.signal_count": 1,
+          },
+        ],
+        ["server を止めた。", { "todaimori.shutdown.exit_code": 0 }],
+      ],
+    );
+  });
+
+  it("3 回目の合図は warn で出す", async () => {
+    const stuck = Promise.withResolvers<void>();
+    const { listeners, errors, exits } = setup({
+      closeAll: () => stuck.promise,
+      serverClosesCallback: false,
+    });
+    listeners.get("SIGINT")?.();
+    listeners.get("SIGINT")?.();
+    listeners.get("SIGINT")?.();
+    await new Promise((resolve) => setImmediate(resolve));
+    const warns = errors.filter((line) => line.level === "warn");
+    assert.deepEqual(
+      warns.map((line) => [line.msg, line.context]),
+      [
+        [
+          "止まる合図を受けた。",
+          {
+            "todaimori.shutdown.signal": "SIGINT",
+            "todaimori.shutdown.signal_count": 3,
+          },
+        ],
+      ],
+    );
+    assert.ok(exits.includes(1));
+  });
+
+  it("上限内に閉じなければ、残りの接続を閉じたことを warn で出す", async () => {
+    const { errors, shutdown } = setup({
+      serverClosesCallback: false,
+      closeAllConnectionsFinishesClose: true,
+      connectionsCloseTimeoutMs: 20,
+    });
+    await shutdown();
+    const warns = errors.filter((line) => line.level === "warn");
+    assert.deepEqual(
+      warns.map((line) => [line.msg, line.context]),
+      [
+        [
+          "上限内に閉じなかったので残りの接続を閉じた。",
+          { "todaimori.shutdown.connections_close_timeout_ms": 20 },
+        ],
+      ],
+    );
   });
 });

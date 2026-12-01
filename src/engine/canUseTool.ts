@@ -4,6 +4,8 @@ import type {
   PermissionUpdate,
 } from "@anthropic-ai/claude-agent-sdk";
 import * as v from "valibot";
+import { silentLogger } from "../logging/logging.ts";
+import type { Logger } from "../logging/logging.ts";
 import { questionItemsSchema } from "../schemas/Question.ts";
 import type { QuestionAnswer } from "../schemas/QuestionAnswer.ts";
 import type { QuestionItem } from "../schemas/QuestionItem.ts";
@@ -100,16 +102,30 @@ export function toQuestionResult(
 
 // canUseTool を作る。AskUserQuestion は質問、それ以外は承認として ask に問い合わせる。
 // options.signal が abort されたら (close の後)、答えを待たずに deny を返す。中身は使われない。
-export function createCanUseTool(ask: Ask): CanUseTool {
+// sessionId は、実行の session の ID を返す口。ログに載せる。session が決まる前は undefined を返してよい。
+export function createCanUseTool(
+  ask: Ask,
+  logger: Logger = silentLogger,
+  sessionId: () => string | undefined = () => undefined,
+): CanUseTool {
   return async (toolName, input, options) => {
     const answered =
       toolName === "AskUserQuestion"
-        ? askQuestion(ask, input)
-        : askApproval(ask, toolName, input, options);
+        ? askQuestion(ask, input, logger, sessionId)
+        : askApproval(ask, toolName, input, options, logger);
     let onAbort = () => {};
     const aborted = new Promise<PermissionResult>((resolve) => {
-      onAbort = () =>
+      onAbort = () => {
+        // 質問 (AskUserQuestion) の中断には、承認の属性を載せない。
+        if (toolName === "AskUserQuestion") {
+          logger.debug("中断したので質問の答えを待たずに断った。");
+        } else {
+          logger.debug("中断したので答えを待たずに断った。", {
+            "todaimori.approval.tool_name": toolName,
+          });
+        }
         resolve({ behavior: "deny", message: "実行を中断した。" });
+      };
       if (options.signal.aborted) {
         onAbort();
       } else {
@@ -134,6 +150,7 @@ async function askApproval(
     description?: string;
     suppressAlwaysAllowRule?: boolean;
   },
+  logger: Logger,
 ): Promise<PermissionResult> {
   // SDK が「常に許可」を出さないよう求めているときは、規則を付けない。
   const rules = options.suppressAlwaysAllowRule
@@ -148,22 +165,39 @@ async function askApproval(
     ...(rules === undefined ? {} : { rules }),
   });
   // 規則を出していないときの allowAlways は、規則を保存しない許可として写す。
-  return toApprovalResult(
+  const mapped: ApprovalAnswer =
     options.suppressAlwaysAllowRule && answer.answer === "allowAlways"
       ? { answer: "allow" }
-      : answer,
-    input,
-    options.suggestions,
-  );
+      : answer;
+  if (mapped !== answer) {
+    logger.debug("規則を出していないので allowAlways を allow として返した。", {
+      "todaimori.approval.tool_name": toolName,
+    });
+  }
+  return toApprovalResult(mapped, input, options.suggestions);
 }
 
 async function askQuestion(
   ask: Ask,
   input: Record<string, unknown>,
+  logger: Logger,
+  sessionId: () => string | undefined,
 ): Promise<PermissionResult> {
   // input.questions を定義 (questionItemsSchema) の全体に当てて検査する。個数のほか、空の question や label 等も弾く。合わなければ質問を作らずに deny を返す。通ったら input.questions をそのまま流す。
   const result = v.safeParse(questionItemsSchema, input.questions);
   if (!result.success) {
+    const session = sessionId();
+    logger.warn(
+      "AskUserQuestion の入力が定義に合わないので断った。",
+      session === undefined
+        ? undefined
+        : { "todaimori.engine.session.id": session },
+    );
+
+    // 入力の中身が issue に入りうるので、debug にだけ残す。
+    logger.debug("AskUserQuestion の入力が定義に合わないので断った理由。", {
+      err: new v.ValiError(result.issues),
+    });
     return {
       behavior: "deny",
       message: `AskUserQuestion の入力が定義に合わない。\n${v.summarize(result.issues)}`,

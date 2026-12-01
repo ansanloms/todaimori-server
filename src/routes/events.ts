@@ -103,15 +103,25 @@ export function createEventsRoutes(deps: {
             written.then(settle, settle);
             if (pending > MAX_PENDING_WRITES) {
               // abort は onAbort を呼ぶので、購読の解除と callback の終了もそこで済む。
+              // 切断の行は cleanup が出す。切った理由はその前に warn で残す。
+              deps.logger.warn(
+                "送れていない書き込みが上限を超えたので購読を切った。",
+                {
+                  "url.path": c.req.path,
+                  "todaimori.subscription.pending_count": pending,
+                },
+              );
               cleanup("pending-limit");
               forceClose();
             }
           };
-          const write = (event: ServerEvent) => {
+          // 書けたら true、閉じた後で書かなかったら false。
+          const write = (event: ServerEvent): boolean => {
             if (closed) {
-              return;
+              return false;
             }
             track(stream.writeSSE({ data: JSON.stringify(event) }));
+            return true;
           };
           let buffered: ServerEvent[] | undefined = [];
           const unsubscribe = deps.events.subscribe((event) => {
@@ -179,15 +189,25 @@ export function createEventsRoutes(deps: {
           );
 
           try {
+            let replayCount = 0;
             for (const conversation of await deps.conversations.running()) {
-              write({ type: "conversation.running", conversation });
+              if (write({ type: "conversation.running", conversation })) {
+                replayCount += 1;
+              }
             }
             for (const approval of await deps.conversations.approvals()) {
-              write({ type: "approval.requested", approval });
+              if (write({ type: "approval.requested", approval })) {
+                replayCount += 1;
+              }
             }
             for (const question of await deps.conversations.questions()) {
-              write({ type: "question.requested", question });
+              if (write({ type: "question.requested", question })) {
+                replayCount += 1;
+              }
             }
+            deps.logger.debug("購読の直後に状態を流し直した。", {
+              "todaimori.subscription.replay_count": replayCount,
+            });
           } catch (err) {
             // 再現できなければ、失敗を記録して callback を終え、切断だけで伝える。
             cleanup("replay-failed");

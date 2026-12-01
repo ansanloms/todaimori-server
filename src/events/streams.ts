@@ -49,6 +49,9 @@ export function createEventStreams(options: {
         }
       });
       if ((await Promise.race([closed, timedOut])) === "timeout") {
+        logger.warn("上限内に閉じなかったので SSE の接続を打ち切った。", {
+          "todaimori.subscription.close_timeout_ms": closeTimeoutMs,
+        });
         abort();
       }
     } finally {
@@ -60,6 +63,7 @@ export function createEventStreams(options: {
   return {
     register(close, abort) {
       if (closing) {
+        logger.debug("server を止める間に来た接続をすぐ閉じた。");
         closeWithin(close, abort).catch((err: unknown) =>
           logger.error(
             "server を止める間に来た SSE の接続を閉じる処理に失敗した。",
@@ -76,6 +80,7 @@ export function createEventStreams(options: {
     },
     async closeAll() {
       closing = true;
+      const count = closers.size;
       const results = await Promise.allSettled(
         [...closers].map((close) => close()),
       );
@@ -88,6 +93,9 @@ export function createEventStreams(options: {
           });
         }
       }
+      logger.info("SSE の接続を全部閉じた。", {
+        "todaimori.subscription.count": count,
+      });
     },
   };
 }

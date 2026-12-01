@@ -1,5 +1,10 @@
 # syntax=docker/dockerfile:1
-FROM docker.io/node:26-trixie-slim
+
+# Node の版。正本は .node-version で、既定値は置かない (渡し忘れると build が失敗する)。
+# 手元で build するときは docker build --build-arg NODE_VERSION="$(cat .node-version)" . とする。
+# docker.yml は .node-version を読んで build-arg で渡す。
+ARG NODE_VERSION
+FROM docker.io/node:${NODE_VERSION}-trixie-slim
 
 # ca-certificates: curl / Agent SDK 同梱バイナリの TLS 検証。
 # curl: workspace の skill が REST API を叩く手段。

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
 import type { EventHub } from "../events/events.ts";
+import type { Logger } from "../logging/logging.ts";
 import type { ResponsesOf } from "./response.ts";
 import { isValidSchedule } from "../scheduling/scheduling.ts";
 import type { Scheduling } from "../scheduling/scheduling.ts";
@@ -38,20 +39,23 @@ import {
   requireJson,
   validateBody,
   validateId,
-  validatePage,
+  validatePageWith,
 } from "./validate.ts";
 
 const DETAIL_INVALID_SCHEDULE = ResponseFailure_schedulerInvalidSchedule.detail;
 const DETAIL_INVALID_BODY = ResponseFailure_schedulerInvalidBody.detail;
 const DETAIL_NOT_FOUND = ResponseFailure_schedulerNotFound.detail;
 
-const validateSchedulerId = validateId(schedulerIdSchema);
-const validateSchedulerBody = validateBody(
-  requestPutSchedulersIdSchema,
-  DETAIL_INVALID_BODY,
-  (body) =>
-    isValidSchedule(body.schedule) ? undefined : DETAIL_INVALID_SCHEDULE,
-);
+const validateSchedulerId = (logger: Logger) =>
+  validateId(schedulerIdSchema, logger);
+const validateSchedulerBody = (logger: Logger) =>
+  validateBody(
+    requestPutSchedulersIdSchema,
+    DETAIL_INVALID_BODY,
+    (body) =>
+      isValidSchedule(body.schedule) ? undefined : DETAIL_INVALID_SCHEDULE,
+    logger,
+  );
 
 const notFound = problemResponse(
   "定期実行が存在しない場合。ID の形が不正な場合は、定期実行の有無を調べずに 400 を返す。",
@@ -114,11 +118,12 @@ export function createSchedulersRoutes(deps: {
   schedulers: Collection<Scheduler>;
   scheduling: Scheduling;
   events: EventHub;
+  logger: Logger;
 }) {
   return new Hono()
     .get(
       "/schedulers",
-      validatePage,
+      validatePageWith(deps.logger),
       describeRoute({
         operationId: "getSchedulers",
         summary: "定期実行の一覧。",
@@ -135,7 +140,7 @@ export function createSchedulersRoutes(deps: {
     )
     .get(
       "/schedulers/:id",
-      validateSchedulerId,
+      validateSchedulerId(deps.logger),
       describeRoute({
         operationId: "getSchedulersId",
         summary: "定期実行の取得。",
@@ -154,9 +159,9 @@ export function createSchedulersRoutes(deps: {
     )
     .put(
       "/schedulers/:id",
-      validateSchedulerId,
+      validateSchedulerId(deps.logger),
       requireJson,
-      validateSchedulerBody,
+      validateSchedulerBody(deps.logger),
       describeRoute({
         operationId: "putSchedulersId",
         summary: "定期実行の登録と置き換え。",
@@ -173,12 +178,17 @@ export function createSchedulersRoutes(deps: {
         const scheduler: Scheduler = { id, ...body };
         const { created } = await deps.schedulers.put(id, scheduler);
         deps.scheduling.set(scheduler);
+        deps.logger.debug("定期実行の定義を置いた。", {
+          "todaimori.scheduler.id": id,
+          "todaimori.scheduler.schedule": scheduler.schedule,
+          "todaimori.scheduler.once": scheduler.once,
+        });
         return created ? c.json(scheduler, 201) : c.json(scheduler, 200);
       },
     )
     .delete(
       "/schedulers/:id",
-      validateSchedulerId,
+      validateSchedulerId(deps.logger),
       describeRoute({
         operationId: "deleteSchedulersId",
         summary: "定期実行の削除。",
@@ -192,12 +202,15 @@ export function createSchedulersRoutes(deps: {
           return problem(c, 404, DETAIL_NOT_FOUND);
         }
         deps.scheduling.remove(id);
+        deps.logger.debug("定期実行の定義を消した。", {
+          "todaimori.scheduler.id": id,
+        });
         return c.body(null, 204);
       },
     )
     .post(
       "/schedulers/:id/trigger",
-      validateSchedulerId,
+      validateSchedulerId(deps.logger),
       describeRoute({
         operationId: "postSchedulersIdTrigger",
         summary: "定期実行の手での発火。",
@@ -215,6 +228,10 @@ export function createSchedulersRoutes(deps: {
         }
         // 定義は変えない。once が true でも消さない。
         // 繋がっている接続へ書き込みを渡した時点で 204 を返す。届いたかは確かめない。
+        deps.logger.info("定期実行を手で発火した。", {
+          "todaimori.scheduler.id": id,
+          "todaimori.scheduler.trigger": "manual",
+        });
         deps.events.publish({
           type: "scheduler.triggered",
           scheduler: found,

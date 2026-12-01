@@ -9,6 +9,7 @@ import {
 } from "../conversations/conversations.ts";
 import type { Engine, EngineEvent } from "../engine/engine.ts";
 import { recordingLogger } from "./logger.ts";
+import type { LogLevel } from "../logLevel.ts";
 import { createEventStreams } from "../events/streams.ts";
 import { createEventHub } from "../events/events.ts";
 import type { EventHub } from "../events/events.ts";
@@ -30,8 +31,10 @@ export const scheduler: Scheduler = {
 export function setup(
   answerTimeoutMs = 60_000,
   streamOptions: { closeTimeoutMs?: number } = {},
+  // logger の水準の下限。既定は、全部覚える DEBUG。
+  logLevel: LogLevel = "DEBUG",
 ) {
-  const logger = recordingLogger();
+  const logger = recordingLogger(logLevel);
   const streams = createEventStreams({ ...streamOptions, logger });
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);

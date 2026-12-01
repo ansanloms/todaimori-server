@@ -10,6 +10,7 @@ import {
 import { createClaudeEngine } from "./engine/engine.ts";
 import { createEventHub } from "./events/events.ts";
 import { createEventStreams } from "./events/streams.ts";
+import { readLogLevel } from "./logLevel.ts";
 import { createLogger } from "./logging/logging.ts";
 import { schedulerSchema } from "./schemas/Scheduler.ts";
 import { createShutdown } from "./shutdown.ts";
@@ -37,6 +38,9 @@ const answerTimeoutSeconds = readAnswerTimeoutSeconds(
   process.env.TODAIMORI_ANSWER_TIMEOUT_SECONDS,
 );
 
+// ログの水準の下限。
+const logLevel = readLogLevel(process.env.LOG_LEVEL);
+
 const db = openDatabase(join(dataDir, "todaimori.sqlite"));
 const schedulers = createCollection(db, "schedulers", schedulerSchema);
 const conversationStore = createCollection(
@@ -45,12 +49,12 @@ const conversationStore = createCollection(
   conversationRecordSchema,
 );
 // 出力の出口。1 つ作って配る。
-const logger = createLogger({ out: process.stdout });
+const logger = createLogger({ out: process.stdout, level: logLevel });
 const events = createEventHub({ logger });
 const conversations = createConversations({
   store: conversationStore,
   events,
-  engine: createClaudeEngine({ cwd: workspaceDir, configDir }),
+  engine: createClaudeEngine({ cwd: workspaceDir, configDir, logger }),
   answerTimeoutMs: answerTimeoutSeconds * 1000,
   logger,
 });
@@ -68,11 +72,20 @@ const app = createApp({
 });
 
 // API に認証を定義しないため、既定は loopback だけで待ち受ける (HOST・PORT が空文字でも既定に落とす)。
-const server = serve({
-  fetch: app.fetch,
-  port: Number(process.env.PORT || 3000),
-  hostname: process.env.HOST || "127.0.0.1",
-});
+const server = serve(
+  {
+    fetch: app.fetch,
+    port: Number(process.env.PORT || 3000),
+    hostname: process.env.HOST || "127.0.0.1",
+  },
+  (info) => {
+    logger.info("待ち受けを始めた。", {
+      "server.address": info.address,
+      "server.port": info.port,
+      "todaimori.answer_timeout_ms": answerTimeoutSeconds * 1000,
+    });
+  },
+);
 
 // signal の受け口と段階的な停止は createShutdown が持つ。
 createShutdown({

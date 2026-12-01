@@ -31,7 +31,10 @@ export const DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS = 5_000;
 // graceful になるのは、server の process だけに signal が届く止め方 (`kill <PID>` 等) に限る。
 // 端末の Ctrl-C は、同じ process group に居る子 process (claude) にも届くので、1 回で実行が打ち切られる。
 // process group へ SIGINT を 1 回送って数えたところ、`node src/main.ts`・`npm start`・`npm run dev` のどれでも、server は 1 回と数えた。
-export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
+// signal は受けた合図の名前で、ログに載せる。
+export function createShutdown(
+  deps: ShutdownDeps,
+): (signal?: "SIGTERM" | "SIGINT") => Promise<void> {
   const { server, scheduling, conversations, streams, exit, logger } = deps;
   const connectionsCloseTimeoutMs =
     deps.connectionsCloseTimeoutMs ?? DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS;
@@ -49,18 +52,34 @@ export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
     return false;
   }
 
+  // 終了コードをログに残してから終わる。
+  function finish(code: number): void {
+    logger.info("server を止めた。", { "todaimori.shutdown.exit_code": code });
+    exit(code);
+  }
+
   function exitNow(): void {
     server.close();
     closeAllConnections();
-    exit(0);
+    finish(0);
   }
 
-  async function shutdown(): Promise<void> {
+  async function shutdown(signal?: "SIGTERM" | "SIGINT"): Promise<void> {
     signals += 1;
+    // 3 回目以降は、何も待たずに終わる異常な止め方なので warn にする。
+    const received = {
+      "todaimori.shutdown.signal": signal,
+      "todaimori.shutdown.signal_count": signals,
+    };
+    if (signals > 2) {
+      logger.warn("止まる合図を受けた。", received);
+    } else {
+      logger.info("止まる合図を受けた。", received);
+    }
     if (signals > 2) {
       // 実行が abort に応じず stopAll が終わらなくても抜けられるよう、何も待たずに終わる。
       // abort に応じない claude の子 process は、SDK が abort の 5 秒後に送る SIGKILL が process の終了で送られず、server より長く残りうる。
-      exit(1);
+      finish(1);
       return;
     }
     try {
@@ -86,29 +105,38 @@ export function createShutdown(deps: ShutdownDeps): () => Promise<void> {
           timer.unref();
         });
         try {
-          if (
-            (await Promise.race([closed, timedOut])) === "timeout" &&
-            !closeAllConnections()
-          ) {
-            exit(0);
-            return;
+          if ((await Promise.race([closed, timedOut])) === "timeout") {
+            const attributes = {
+              "todaimori.shutdown.connections_close_timeout_ms":
+                connectionsCloseTimeoutMs,
+            };
+            if (closeAllConnections()) {
+              logger.warn(
+                "上限内に閉じなかったので残りの接続を閉じた。",
+                attributes,
+              );
+            } else {
+              logger.warn("閉じる口が無いので待たずに止めた。", attributes);
+              finish(0);
+              return;
+            }
           }
         } finally {
           clearTimeout(timer);
         }
         await closed;
-        exit(0);
+        finish(0);
       } else {
         await conversations.stopAll();
         exitNow();
       }
     } catch (err) {
       logger.error("server を止める処理に失敗した。", { err });
-      exit(1);
+      finish(1);
     }
   }
 
-  deps.on("SIGTERM", () => void shutdown());
-  deps.on("SIGINT", () => void shutdown());
+  deps.on("SIGTERM", () => void shutdown("SIGTERM"));
+  deps.on("SIGINT", () => void shutdown("SIGINT"));
   return shutdown;
 }

@@ -364,3 +364,49 @@ test("croner が例外を投げる式を弾く", () => {
     assert.equal(isValidSchedule(schedule), false, JSON.stringify(schedule));
   }
 });
+
+test("時刻が来て発火すると info で出し、本文は debug にだけ載せる", async (t) => {
+  const { logger, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  scheduling.set(daily);
+  await advance(t, MINUTE);
+
+  const infos = logger
+    .linesOf("info")
+    .filter((l) => l.msg === "定期実行を発火した。");
+  assert.equal(infos.length, 1);
+  assert.deepEqual(infos[0]?.context, {
+    "todaimori.scheduler.id": "daily",
+    "todaimori.scheduler.trigger": "schedule",
+    "todaimori.scheduler.once": false,
+    "todaimori.message.text_length": daily.input.length,
+  });
+  const debugs = logger
+    .linesOf("debug")
+    .filter((l) => l.msg === "定期実行を発火した。");
+  assert.equal(debugs.length, 1);
+  assert.equal(debugs[0]?.context["todaimori.message.text"], daily.input);
+  assert.ok(!JSON.stringify(logger.linesOf("info")).includes(daily.input));
+});
+
+test("job を立てる・外す・作り直さない・止めた後に立てない、の各場面を debug で出し、stop は info で件数を出す", async (t) => {
+  const { logger, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  const debugs = () => logger.linesOf("debug").map((l) => l.msg);
+
+  scheduling.set(daily);
+  scheduling.set(daily);
+  scheduling.remove(daily.id);
+  assert.deepEqual(debugs(), [
+    "job を立てた。",
+    "同じ内容なので job を作り直さなかった。",
+    "job を外した。",
+  ]);
+
+  scheduling.set(daily);
+  scheduling.stop();
+  assert.deepEqual(
+    logger.linesOf("info").map((l) => [l.msg, l.context]),
+    [["job を全部止めた。", { "todaimori.scheduler.count": 1 }]],
+  );
+  scheduling.set(daily);
+  assert.equal(debugs().at(-1), "止めた後なので job を立てなかった。");
+});

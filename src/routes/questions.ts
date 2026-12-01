@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
 import type { Conversations } from "../conversations/conversations.ts";
+import type { Logger } from "../logging/logging.ts";
 import type { ResponsesOf } from "./response.ts";
 import { questionIdSchema } from "../parameters/QuestionId.ts";
 import { requestPostQuestionsIdAnswerSchema } from "../schemas/RequestPostQuestionsIdAnswer.ts";
@@ -40,7 +41,7 @@ import {
   requireJson,
   validateBody,
   validateIssuedId,
-  validatePage,
+  validatePageWith,
 } from "./validate.ts";
 
 // body の形の違反の detail。定義の例の文言に合わせ、例に当たらない違反は detail を付けない。
@@ -68,11 +69,15 @@ function invalidAnswerDetail(input: unknown): string | undefined {
   return undefined;
 }
 
-const validateQuestionId = validateIssuedId(questionIdSchema);
-const validateAnswerBody = validateBody(
-  requestPostQuestionsIdAnswerSchema,
-  invalidAnswerDetail,
-);
+const validateQuestionId = (logger: Logger) =>
+  validateIssuedId(questionIdSchema, logger);
+const validateAnswerBody = (logger: Logger) =>
+  validateBody(
+    requestPostQuestionsIdAnswerSchema,
+    invalidAnswerDetail,
+    undefined,
+    logger,
+  );
 
 const getQuestionsResponses = {
   200: json("処理に成功した場合。", responseGetQuestionsSchema, {
@@ -114,11 +119,14 @@ const INVALID_REPLY_DETAIL = {
   selectionInvalid: ResponseFailure_questionSelectionInvalid.detail,
 };
 
-export function createQuestionsRoutes(deps: { conversations: Conversations }) {
+export function createQuestionsRoutes(deps: {
+  conversations: Conversations;
+  logger: Logger;
+}) {
   return new Hono()
     .get(
       "/questions",
-      validatePage,
+      validatePageWith(deps.logger),
       describeRoute({
         operationId: "getQuestions",
         summary: "待っている質問の一覧。",
@@ -134,9 +142,9 @@ export function createQuestionsRoutes(deps: { conversations: Conversations }) {
     )
     .post(
       "/questions/:id/answer",
-      validateQuestionId,
+      validateQuestionId(deps.logger),
       requireJson,
-      validateAnswerBody,
+      validateAnswerBody(deps.logger),
       describeRoute({
         operationId: "postQuestionsIdAnswer",
         summary: "質問への答え。",

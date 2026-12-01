@@ -39,13 +39,20 @@ export function createApp(deps: {
   app.notFound((c) => problem(c, 404));
 
   // 例外の中身は応答に出さない。原因は onError の差し替えで消える Hono 既定の出力に代えて残す。
-  // Hono の validator が壊れた JSON に投げるような 4xx の HTTPException は、原因を残さず status のまま返す。
+  // Hono の validator が壊れた JSON に投げるような 4xx の HTTPException は、原因を debug にだけ残し、status のまま返す。
   // 5xx の HTTPException は原因を残した上で、その status のまま返す。
   app.onError((err, c) => {
     if (err instanceof HTTPException) {
       const status = err.status;
       if (status >= 500) {
         deps.logger.error("要求の処理で 5xx の HTTPException が起きた。", {
+          "http.request.method": c.req.method,
+          "url.path": c.req.path,
+          "http.response.status_code": status,
+          err,
+        });
+      } else if (status >= 400) {
+        deps.logger.debug("要求の処理で 4xx の HTTPException が起きた。", {
           "http.request.method": c.req.method,
           "url.path": c.req.path,
           "http.response.status_code": status,
