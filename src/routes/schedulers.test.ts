@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import type { createApp } from "../app.ts";
+import { ResponseFailure_invalidQuery } from "../examples/ResponseFailure.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import {
   INVALID_ID,
@@ -11,7 +12,7 @@ import {
   scheduler,
   setup,
   trigger,
-} from "./testing.ts";
+} from "../testing/app.ts";
 
 function put(app: ReturnType<typeof createApp>, id: string, body: unknown) {
   return app.request(`/schedulers/${id}`, {
@@ -33,7 +34,12 @@ test("GET /schedulers は store の中身を返す", async () => {
   const res = await app.request("/schedulers");
 
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), [scheduler]);
+  assert.deepEqual(await res.json(), {
+    items: [scheduler],
+    limit: 100,
+    offset: 0,
+    count: 1,
+  });
 });
 
 test("GET は保存されている schedule をそのまま返す", async () => {
@@ -51,7 +57,12 @@ test("GET は保存されている schedule をそのまま返す", async () => 
 
   const list = await app.request("/schedulers");
   assert.equal(list.status, 200);
-  assert.deepEqual(await list.json(), legacy);
+  assert.deepEqual(await list.json(), {
+    items: legacy,
+    limit: 100,
+    offset: 0,
+    count: legacy.length,
+  });
 
   for (const item of legacy) {
     const one = await app.request(`/schedulers/${item.id}`);
@@ -348,4 +359,69 @@ test("手での発火は、定義が無ければ 404、ID が不正なら 400 �
     "Bad Request",
     INVALID_ID,
   );
+});
+
+async function seeded() {
+  const s = setup();
+  for (const id of ["a", "b", "c"]) {
+    await s.schedulers.put(id, { ...scheduler, id });
+  }
+  return s;
+}
+
+test("GET /schedulers は limit・offset で items を切り出し、count は総件数のままにする", async () => {
+  const { app } = await seeded();
+
+  const res = await app.request("/schedulers?limit=1&offset=1");
+
+  assert.equal(res.status, 200);
+  const page = (await res.json()) as { items: unknown[] };
+  assert.equal(page.items.length, 1);
+  assert.deepEqual(page, { items: page.items, limit: 1, offset: 1, count: 3 });
+  const all = (await (await app.request("/schedulers")).json()) as {
+    items: unknown[];
+  };
+  assert.deepEqual(page.items, [all.items[1]]);
+});
+
+test("GET /schedulers は limit=0 なら items を空にし、count は総件数のままにする", async () => {
+  const { app } = await seeded();
+
+  const res = await app.request("/schedulers?limit=0");
+
+  assert.equal(res.status, 200);
+  const page = await res.json();
+  assert.deepEqual(page, { items: [], limit: 0, offset: 0, count: 3 });
+});
+
+test("GET /schedulers は offset が総件数以上なら items を空にし、count は総件数のままにする", async () => {
+  const { app } = await seeded();
+
+  const res = await app.request("/schedulers?offset=3");
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {
+    items: [],
+    limit: 100,
+    offset: 3,
+    count: 3,
+  });
+});
+
+test("GET /schedulers は limit・offset が 0 以上の整数でなければ 400 を返す", async () => {
+  const { app } = setup();
+
+  for (const query of [
+    "limit=-1",
+    "limit=abc",
+    "offset=1.5",
+    "limit=1&limit=2",
+  ]) {
+    await assertProblem(
+      await app.request(`/schedulers?${query}`),
+      400,
+      "Bad Request",
+      ResponseFailure_invalidQuery.detail,
+    );
+  }
 });

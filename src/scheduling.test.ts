@@ -5,7 +5,7 @@ import { createEventHub } from "./events.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
 import type { ServerEvent } from "./schemas/ServerEvent.ts";
 import { schedulerSchema } from "./schemas/Scheduler.ts";
-import { createScheduling } from "./scheduling.ts";
+import { createScheduling, isValidSchedule } from "./scheduling.ts";
 import { createCollection } from "./store/collection.ts";
 import type { Collection } from "./store/collection.ts";
 import { openDatabase } from "./store/database.ts";
@@ -296,4 +296,24 @@ test("start は list が失敗しても例外を投げず、記録して job を
 
   assert.equal(logged.mock.callCount(), 1);
   assert.deepEqual(received, []);
+});
+
+test("普通の式を受け付ける", () => {
+  for (const schedule of ["0 8 * * *", "*/5 * * * *", "0,30 8-18 * * 1-5"]) {
+    assert.equal(isValidSchedule(schedule), true, schedule);
+  }
+});
+
+test("croner が受ける、名前を使った式を受け付ける", () => {
+  assert.equal(isValidSchedule("0 8 * * MON"), true);
+});
+
+test("決して来ない式を受け付ける", () => {
+  assert.equal(isValidSchedule("0 0 31 2 *"), true);
+});
+
+test("croner が例外を投げる式を弾く", () => {
+  for (const schedule of ["abc", "", "60 * * * *", "* * * * * *"]) {
+    assert.equal(isValidSchedule(schedule), false, JSON.stringify(schedule));
+  }
 });

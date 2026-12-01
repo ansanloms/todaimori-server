@@ -12,7 +12,7 @@ import {
   scheduler,
   setup,
   trigger,
-} from "./testing.ts";
+} from "../testing/app.ts";
 
 test("GET /events は 200 と text/event-stream を返す", async () => {
   const { app } = setup();
@@ -156,12 +156,16 @@ test("GET /events は接続直後に、待っている承認と質問の request
     approvals.splice(
       0,
       1,
-      ...((await (await app.request("/approvals")).json()) as unknown[]),
+      ...(
+        (await (await app.request("/approvals")).json()) as { items: unknown[] }
+      ).items,
     );
     questions.splice(
       0,
       1,
-      ...((await (await app.request("/questions")).json()) as unknown[]),
+      ...(
+        (await (await app.request("/questions")).json()) as { items: unknown[] }
+      ).items,
     );
     await new Promise((resolve) => setImmediate(resolve));
   }

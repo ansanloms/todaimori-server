@@ -1,7 +1,7 @@
 import { resolver } from "hono-openapi";
 import type { OpenAPIV3_1 } from "openapi-types";
 import type * as v from "valibot";
-import type { Declared } from "../response.ts";
+import type { Declared } from "./response.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
@@ -12,6 +12,7 @@ import {
   ResponseFailure_default,
   ResponseFailure_invalidId,
   ResponseFailure_invalidJson,
+  ResponseFailure_invalidQuery,
 } from "../examples/ResponseFailure.ts";
 
 // route の describeRoute に書く定義の部品。
@@ -109,6 +110,7 @@ export const r500 = problem("処理に失敗した場合。", {
 });
 export const invalidId = ex(ResponseFailure_invalidId);
 export const invalidJson = ex(ResponseFailure_invalidJson);
+export const invalidQuery = ex(ResponseFailure_invalidQuery);
 
 // operation の説明 (md)。
 export const operationDescription = (operationId: string) =>

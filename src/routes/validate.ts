@@ -6,6 +6,8 @@ import { problem } from "./problem.ts";
 const DETAIL_INVALID_ID =
   "id は英数字で始まり、英数字と . _ : - だけを含む 128 文字以内の文字列で指定する。";
 
+const DETAIL_INVALID_QUERY = "limit と offset は 0 以上の整数で指定する。";
+
 // path の id は、定期実行も会話も同じ形である。schema は route の operation のものを渡す。
 export function validateId(schema: v.GenericSchema<unknown, { id: string }>) {
   return validator("param", schema, (result, c) => {
@@ -13,6 +15,23 @@ export function validateId(schema: v.GenericSchema<unknown, { id: string }>) {
       return problem(c, 400, DETAIL_INVALID_ID);
     }
   });
+}
+
+// 一覧の query。schema は parameters/Page.ts のものを渡す。
+// typeMode: "output" で、定義に integer・minimum・default を出す。
+export function validatePage(
+  schema: v.GenericSchema<unknown, { limit: number; offset: number }>,
+) {
+  return validator(
+    "query",
+    schema,
+    (result, c) => {
+      if (!result.success) {
+        return problem(c, 400, DETAIL_INVALID_QUERY);
+      }
+    },
+    { options: { typeMode: "output" } },
+  );
 }
 
 // body を取る route で、body の検査の前に Content-Type のメディアタイプを見る。

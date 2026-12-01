@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
 import type { EventHub } from "../events.ts";
-import type { ResponsesOf } from "../response.ts";
-import { isValidSchedule } from "../schedule.ts";
+import type { ResponsesOf } from "./response.ts";
+import { isValidSchedule } from "../scheduling.ts";
 import type { Scheduling } from "../scheduling.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import type { Collection } from "../store/collection.ts";
@@ -10,6 +10,7 @@ import { requestPutSchedulersIdSchema } from "../schemas/RequestPutSchedulersId.
 import { responseGetSchedulersIdSchema } from "../schemas/ResponseGetSchedulersId.ts";
 import { responseGetSchedulersSchema } from "../schemas/ResponseGetSchedulers.ts";
 import { responsePutSchedulersIdSchema } from "../schemas/ResponsePutSchedulersId.ts";
+import { pageSchema } from "../parameters/Page.ts";
 import { schedulerIdSchema } from "../parameters/SchedulerId.ts";
 import { RequestPutSchedulersId_default } from "../examples/RequestPutSchedulersId.ts";
 import {
@@ -26,13 +27,20 @@ import {
   ex,
   invalidId,
   invalidJson,
+  invalidQuery,
   json,
   operationDescription,
   problem as problemResponse,
   r500,
 } from "./responses.ts";
+import { paginate } from "./page.ts";
 import { problem } from "./problem.ts";
-import { requireJson, validateBody, validateId } from "./validate.ts";
+import {
+  requireJson,
+  validateBody,
+  validateId,
+  validatePage,
+} from "./validate.ts";
 
 const DETAIL_INVALID_SCHEDULE =
   "schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。";
@@ -40,6 +48,7 @@ const DETAIL_INVALID_BODY = "body が定義に合わない。";
 const DETAIL_NOT_FOUND = "指定した定期実行が存在しない。";
 
 const validateSchedulerId = validateId(schedulerIdSchema);
+const validateSchedulersPage = validatePage(pageSchema);
 const validateSchedulerBody = validateBody(
   requestPutSchedulersIdSchema,
   DETAIL_INVALID_BODY,
@@ -55,6 +64,9 @@ const notFound = problemResponse(
 const getSchedulersResponses = {
   200: json("処理に成功した場合。", responseGetSchedulersSchema, {
     default: ex(ResponseGetSchedulers_default),
+  }),
+  400: problemResponse("`limit` または `offset` が不正な場合。", {
+    invalidQuery,
   }),
   500: r500,
 };
@@ -110,6 +122,7 @@ export function createSchedulersRoutes(deps: {
 
   app.get(
     "/schedulers",
+    validateSchedulersPage,
     describeRoute({
       operationId: "getSchedulers",
       summary: "定期実行の一覧。",
@@ -118,7 +131,10 @@ export function createSchedulersRoutes(deps: {
       responses: getSchedulersResponses,
     }),
     async (c): Promise<ResponsesOf<typeof getSchedulersResponses>> => {
-      return c.json(await deps.schedulers.list(), 200);
+      return c.json(
+        paginate(await deps.schedulers.list(), c.req.valid("query")),
+        200,
+      );
     },
   );
 

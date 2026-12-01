@@ -47,3 +47,29 @@ export const pd = (name: string) =>
     path.join(import.meta.dirname, `../parameters/${name}.md`),
     "utf8",
   );
+
+// 一覧の応答の entries。項目の schema を受けて、items・limit・offset・count を返す。
+export const pageEntries = <T extends v.GenericSchema>(item: T) => ({
+  items: v.pipe(
+    v.array(item),
+    v.description("`offset` から最大 `limit` 件の項目。"),
+  ),
+  limit: v.pipe(
+    v.number(),
+    v.integer(),
+    v.minValue(0),
+    v.description("適用した件数の上限。query で省かれたら既定の 100。"),
+  ),
+  offset: v.pipe(
+    v.number(),
+    v.integer(),
+    v.minValue(0),
+    v.description("適用した読み飛ばしの件数。query で省かれたら既定の 0。"),
+  ),
+  count: v.pipe(
+    v.number(),
+    v.integer(),
+    v.minValue(0),
+    v.description("`limit`・`offset` を当てる前の総件数。"),
+  ),
+});
