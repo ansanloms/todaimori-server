@@ -16,7 +16,7 @@ import {
   postInput,
   putConversation,
   setup,
-} from "./testing.ts";
+} from "../testing/app.ts";
 
 const item: QuestionItem = {
   question: "どちらか。",
