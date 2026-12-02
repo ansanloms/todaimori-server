@@ -7,9 +7,6 @@ on:
   push:
     branches:
       - main
-  release:
-    types:
-      - published
 
 permissions: {}
 
@@ -62,9 +59,9 @@ jobs:
           build-args: NODE_VERSION=${{ steps.node.outputs.version }}
           push: false
 
-  # release を公開したときだけ、イメージを GHCR へ push する。
+  # main への push のたびに、latest だけを GHCR へ push する。版タグは付けない。
   publish:
-    if: github.event_name == 'release'
+    if: github.event_name == 'push'
     needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -89,15 +86,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # タグは release のタグ名から v を除いた版 (例: 0.1.0)。latest は flavor の既定 (auto) で、
-      # prerelease の版 (例: 0.2.0-rc.1) には付かない (metadata-action の README)。
+      # タグは latest だけ。版タグは付けない。
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v6.2.0
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=semver,pattern={{version}}
+            type=raw,value=latest,enable={{is_default_branch}}
       - name: Build and push image
         uses: docker/build-push-action@v7.4.0
         with:
