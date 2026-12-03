@@ -10,6 +10,7 @@ import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import type { Collection } from "../store/collection.ts";
 import {
   approvalOf,
+  iso,
   questionOf,
   rejectedEvent,
   requestedEvent,
@@ -58,7 +59,7 @@ function checkReply(
 
 // 古い順。同時刻は id の昇順 (UTF-8 のバイト列の順)。
 const byRequest = (a: Entry, b: Entry) =>
-  a.requestedAt - b.requestedAt ||
+  Temporal.Instant.compare(a.requestedAt, b.requestedAt) ||
   Buffer.compare(Buffer.from(a.id), Buffer.from(b.id));
 
 // 待ちを指す id。承認は todaimori.approval.id、質問は todaimori.question.id に載せる。
@@ -73,6 +74,7 @@ function idsOf(entry: Entry): Record<string, string> {
 
 // 承認と質問の待ち。
 export function createWaits(deps: {
+  now: () => Temporal.Instant;
   store: Collection<ConversationRecord>;
   answerTimeoutMs: number;
   publishAll: PublishAll;
@@ -218,14 +220,14 @@ export function createWaits(deps: {
       });
       return;
     }
-    const now = Date.now();
+    const now = deps.now();
     const entry: E = make(
       {
         id: randomUUID(),
         conversationId: id,
         run,
         requestedAt: now,
-        expiresAt: now + deps.answerTimeoutMs,
+        expiresAt: now.add({ milliseconds: Math.trunc(deps.answerTimeoutMs) }),
       },
       setTimeout(() => {
         expire(entry).catch((err: unknown) =>
@@ -244,9 +246,7 @@ export function createWaits(deps: {
       const attributes = {
         ...idsOf(entry),
         "todaimori.approval.tool_name": entry.request.toolName,
-        "todaimori.approval.expires_at": new Date(
-          entry.expiresAt,
-        ).toISOString(),
+        "todaimori.approval.expires_at": iso(entry.expiresAt),
       };
       logger.info("承認を求めた。", attributes);
       // 入力は大きくなりうるので、debug が出るときだけ文字列にする。

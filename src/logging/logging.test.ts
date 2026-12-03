@@ -6,7 +6,7 @@ import * as v from "valibot";
 import { LOG_LEVELS, type LogLevel } from "../logLevel.ts";
 import { createLogger } from "./logging.ts";
 
-const fixed = () => new Date("2026-12-01T00:00:00.123Z");
+const fixed = () => Temporal.Instant.from("2026-12-01T00:00:00.123Z");
 
 // OTLP の AnyValue と属性の、検査用の読み方。
 interface AnyValue {
@@ -196,7 +196,7 @@ test("timeUnixNano は now の時刻の 10 進の文字列で、observedTimeUnix
   const { out, logger } = setup();
   logger.info("始めた。");
   const { record } = parse(out[0]);
-  const expected = String(BigInt(fixed().getTime()) * 1_000_000n);
+  const expected = String(fixed().epochNanoseconds);
   assert.equal(record.timeUnixNano, expected);
   assert.equal(record.observedTimeUnixNano, expected);
 });
@@ -204,9 +204,9 @@ test("timeUnixNano は now の時刻の 10 進の文字列で、observedTimeUnix
 test("now を渡さなければ現在時刻を出す", () => {
   const out: string[] = [];
   const logger = createLogger({ out: { write: (text) => out.push(text) } });
-  const before = BigInt(Date.now()) * 1_000_000n;
+  const before = Temporal.Now.instant().epochNanoseconds;
   logger.error("失敗した。");
-  const after = BigInt(Date.now()) * 1_000_000n;
+  const after = Temporal.Now.instant().epochNanoseconds;
   const time = BigInt(parse(out[0]).record.timeUnixNano);
   assert.ok(time >= before && time <= after);
 });
@@ -1037,16 +1037,6 @@ test("now が投げても、呼び出し元へ投げず、1 行は出る", () =>
   });
   assert.doesNotThrow(() => logger.error("失敗した。"));
   assert.equal(parse(out[0]).record.body.stringValue, "失敗した。");
-});
-
-test("now が不正な Date を返しても 1 行は出て、時刻は現在時刻になる", () => {
-  const out: string[] = [];
-  const logger = createLogger({
-    out: { write: (text) => out.push(text) },
-    now: () => new Date(Number.NaN),
-  });
-  logger.error("失敗した。");
-  assert.match(parse(out[0]).record.timeUnixNano, /^\d+$/);
 });
 
 test("文脈の key を列挙できなければ、属性の無い 1 行を出す", () => {

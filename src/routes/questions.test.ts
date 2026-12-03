@@ -102,11 +102,13 @@ test("GET /questions は待っている質問を、conversation・questions・�
   assert.deepEqual(all[0].questions, [item]);
   assert.equal(typeof all[0].expiresAt, "string");
   const keys = all.map(
-    (q) => [Date.parse(String(q.requestedAt)), String(q.id)] as const,
+    (q) =>
+      [Temporal.Instant.from(String(q.requestedAt)), String(q.id)] as const,
   );
   const sorted = [...keys].sort(
     (a, b) =>
-      a[0] - b[0] || Buffer.compare(Buffer.from(a[1]), Buffer.from(b[1])),
+      Temporal.Instant.compare(a[0], b[0]) ||
+      Buffer.compare(Buffer.from(a[1]), Buffer.from(b[1])),
   );
   assert.deepEqual(keys, sorted);
 });

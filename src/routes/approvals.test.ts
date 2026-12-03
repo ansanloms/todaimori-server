@@ -106,8 +106,10 @@ test("GET /approvals は待っている承認を、conversation・rules・期限
   assert.equal(typeof approval.id, "string");
   assert.equal("description" in approval, false);
   assert.ok(
-    Date.parse(String(approval.expiresAt)) >
-      Date.parse(String(approval.requestedAt)),
+    Temporal.Instant.compare(
+      Temporal.Instant.from(String(approval.expiresAt)),
+      Temporal.Instant.from(String(approval.requestedAt)),
+    ) > 0,
   );
 });
 
@@ -116,10 +118,11 @@ test("GET /approvals は requestedAt の古い順、同時刻は id の昇順に
 
   const keys = (
     approvals as unknown as { id: string; requestedAt: string }[]
-  ).map((a) => [Date.parse(a.requestedAt), a.id] as const);
+  ).map((a) => [Temporal.Instant.from(a.requestedAt), a.id] as const);
   const sorted = [...keys].sort(
     (a, b) =>
-      a[0] - b[0] || Buffer.compare(Buffer.from(a[1]), Buffer.from(b[1])),
+      Temporal.Instant.compare(a[0], b[0]) ||
+      Buffer.compare(Buffer.from(a[1]), Buffer.from(b[1])),
   );
   assert.deepEqual(keys, sorted);
 });

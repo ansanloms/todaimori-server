@@ -106,9 +106,9 @@ describe("createShutdown", () => {
       closeAllConnectionsFinishesClose: true,
       connectionsCloseTimeoutMs: 30,
     });
-    const started = Date.now();
+    const started = performance.now();
     await shutdown();
-    assert.ok(Date.now() - started >= 25);
+    assert.ok(performance.now() - started >= 25);
     assert.deepEqual(calls.slice(-2), [
       "streams.closeAll",
       "server.closeAllConnections",
@@ -223,9 +223,9 @@ describe("createShutdown", () => {
       logger: silentLogger,
       connectionsCloseTimeoutMs,
     });
-    const started = Date.now();
+    const started = performance.now();
     await shutdown();
-    assert.ok(Date.now() - started >= connectionsCloseTimeoutMs - 5);
+    assert.ok(performance.now() - started >= connectionsCloseTimeoutMs - 5);
     assert.deepEqual(exits, [0]);
   });
 
@@ -392,12 +392,12 @@ async function realShutdown(connectionsCloseTimeoutMs: number) {
   const exits: { code: number; at: number }[] = [];
   let closeAllMs = 0;
   let closeAllConnectionsAt: number | undefined;
-  const started = Date.now();
+  const started = performance.now();
   // 後ろ盾が呼ばれたかと、その時刻を記録して、実際の server に渡す。
   const server = {
     close: (callback?: () => void) => void ctx.server.close(callback),
     closeAllConnections() {
-      closeAllConnectionsAt = Date.now() - started;
+      closeAllConnectionsAt = performance.now() - started;
       if ("closeAllConnections" in ctx.server) {
         ctx.server.closeAllConnections();
       }
@@ -409,12 +409,12 @@ async function realShutdown(connectionsCloseTimeoutMs: number) {
     conversations: { close: async () => {}, stopAll: async () => {} },
     streams: {
       async closeAll() {
-        const t = Date.now();
+        const t = performance.now();
         await streams.closeAll();
-        closeAllMs = Date.now() - t;
+        closeAllMs = performance.now() - t;
       },
     },
-    exit: (code) => void exits.push({ code, at: Date.now() - started }),
+    exit: (code) => void exits.push({ code, at: performance.now() - started }),
     on() {},
     logger: ctx.logger,
     connectionsCloseTimeoutMs,
