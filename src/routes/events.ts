@@ -190,8 +190,17 @@ export function createEventsRoutes(deps: {
 
           try {
             let replayCount = 0;
-            for (const conversation of await deps.conversations.running()) {
-              if (write({ type: "conversation.running", conversation })) {
+            for (const {
+              conversation,
+              correlationId,
+            } of await deps.conversations.running()) {
+              if (
+                write({
+                  type: "conversation.running",
+                  conversation,
+                  ...(correlationId === undefined ? {} : { correlationId }),
+                })
+              ) {
                 replayCount += 1;
               }
             }

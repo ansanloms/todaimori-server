@@ -10,3 +10,8 @@ export const RequestPostConversationsIdInputs_withFiles = {
   text: "この地図の宿までの道のりを教えてほしい。",
   files: [{ mediaType: "image/png", data: "iVBORw0KGgoAAAANSUhEUg==" }],
 } satisfies v.InferInput<typeof requestPostConversationsIdInputsSchema>;
+
+export const RequestPostConversationsIdInputs_withCorrelationId = {
+  text: "宿まであと何 km か教えてほしい。",
+  correlationId: "msg-1042",
+} satisfies v.InferInput<typeof requestPostConversationsIdInputsSchema>;

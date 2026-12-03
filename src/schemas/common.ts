@@ -39,6 +39,10 @@ export const clientId = (desc: string) =>
 export const timestamp = (desc: string) =>
   v.pipe(v.string(), v.isoTimestamp(), v.description(desc));
 
+// 入力が付ける不透明な値。server は解釈しない。
+export const correlationId = (desc: string) =>
+  v.optional(v.pipe(v.string(), v.description(desc)));
+
 export const evType = <T extends string>(t: T) =>
   v.pipe(v.literal(t), v.description("イベントの種別。"));
 

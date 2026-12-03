@@ -40,6 +40,12 @@ export const ResponseFailure_conversationInvalidInputFiles = {
   detail:
     "files は mediaType と data を文字列で持つ要素の配列で指定する。どちらも 1 文字以上にする。",
 } satisfies v.InferOutput<typeof responseFailureSchema>;
+export const ResponseFailure_conversationInvalidInputCorrelationId = {
+  type: "about:blank",
+  title: "Bad Request",
+  status: 400,
+  detail: "correlationId は文字列で指定する。",
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 export const ResponseFailure_conversationInvalidInputText = {
   type: "about:blank",
   title: "Bad Request",

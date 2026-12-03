@@ -70,7 +70,7 @@ export type Entry = ApprovalEntry | QuestionEntry;
 // 会話ごとの実行の状態。メモリだけに持つ。
 export type Run = {
   // 待たせた入力。
-  queue: { text: string; files: InputFile[] }[];
+  queue: { text: string; files: InputFile[]; correlationId?: string }[];
   // 答えを待っている承認と質問。要求の順。
   pending: Set<Entry>;
   // 今の実行を中断する。実行ごとに作り直す。
@@ -81,6 +81,8 @@ export type Run = {
   current: Promise<void>;
   // この実行が engine から受け取った最新の sessionId。
   sessionId?: string;
+  // 実行中の入力の correlationId。入力が付けていなければ無い。
+  correlationId?: string;
 };
 
 const iso = (ms: number) => new Date(ms).toISOString();

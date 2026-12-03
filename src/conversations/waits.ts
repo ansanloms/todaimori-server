@@ -176,7 +176,15 @@ export function createWaits(deps: {
       await publishAll(entry.conversationId, run, (conversation) => [
         event(conversation),
         ...(resumed
-          ? [{ type: "conversation.running" as const, conversation }]
+          ? [
+              {
+                type: "conversation.running" as const,
+                conversation,
+                ...(run.correlationId === undefined
+                  ? {}
+                  : { correlationId: run.correlationId }),
+              },
+            ]
           : []),
       ]);
     } catch (err) {

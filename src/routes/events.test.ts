@@ -274,6 +274,33 @@ test("GET /events は接続直後に、実行中の会話の conversation.runnin
   await reader.cancel();
 });
 
+test("GET /events は接続直後の conversation.running に、実行中の入力の correlationId を載せる", async () => {
+  const { app, gate } = setup();
+  gate.wait = new Promise<void>(() => {});
+  await putConversation(app, "chat:1", { config });
+  await putConversation(app, "chat:2", { config });
+  await postInput(app, "chat:1", { text: "こんにちは", correlationId: "id-1" });
+  await postInput(app, "chat:2", { text: "こんにちは" });
+
+  const { reader } = await connect(app);
+  const next = jsonEvents(reader);
+  const replayed = [await next(), await next()];
+
+  assert.deepEqual(
+    replayed.find((event) => event.conversation.id === "chat:1"),
+    {
+      type: "conversation.running",
+      conversation: { id: "chat:1", config },
+      correlationId: "id-1",
+    },
+  );
+  assert.deepEqual(
+    replayed.find((event) => event.conversation.id === "chat:2"),
+    { type: "conversation.running", conversation: { id: "chat:2", config } },
+  );
+  await reader.cancel();
+});
+
 test("GET /events は接続直後に、待っている承認と質問の requested を流し、答え待ちの会話の conversation.running は流さない", async () => {
   const { app, script } = setup();
   script.run = async function* (call) {

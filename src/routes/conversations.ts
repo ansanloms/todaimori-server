@@ -12,6 +12,7 @@ import { responsePutConversationsIdSchema } from "../schemas/ResponsePutConversa
 import {
   RequestPostConversationsIdInputs_default,
   RequestPostConversationsIdInputs_withFiles,
+  RequestPostConversationsIdInputs_withCorrelationId,
 } from "../examples/RequestPostConversationsIdInputs.ts";
 import {
   RequestPutConversationsId_default,
@@ -20,6 +21,7 @@ import {
 import {
   ResponseFailure_conversationInvalidConfig,
   ResponseFailure_conversationInvalidInputFiles,
+  ResponseFailure_conversationInvalidInputCorrelationId,
   ResponseFailure_conversationInvalidInputText,
   ResponseFailure_conversationNotFound,
   ResponseFailure_payloadTooLarge,
@@ -48,6 +50,8 @@ const DETAIL_INVALID_INPUT_TEXT =
   ResponseFailure_conversationInvalidInputText.detail;
 const DETAIL_INVALID_INPUT_FILES =
   ResponseFailure_conversationInvalidInputFiles.detail;
+const DETAIL_INVALID_INPUT_CORRELATION_ID =
+  ResponseFailure_conversationInvalidInputCorrelationId.detail;
 const DETAIL_CONVERSATION_NOT_FOUND =
   ResponseFailure_conversationNotFound.detail;
 const DETAIL_SERVER_CLOSING = ResponseFailure_serverClosing.detail;
@@ -65,14 +69,18 @@ const validateConversationBody = (logger: Logger) =>
 const INPUT_BODY_MAX_BYTES = 32 * 1024 * 1024;
 // 超えたら 413 の HTTPException を投げ、app の onError が problem+json に直す。
 const limitInputBody = bodyLimit({ maxSize: INPUT_BODY_MAX_BYTES });
-// text が不正なら text の detail、files を持ち、その形が不正なら files の detail を返す。どちらでもなければ detail 無し。
+// text が不正なら text の detail、files を持ち、その形が不正なら files の detail、correlationId を持ち、文字列でなければ correlationId の detail を返す。どれでもなければ detail 無し。
 const validateInputBody = (logger: Logger) =>
   validateBody(
     requestPostConversationsIdInputsSchema,
     (input) => {
       const body =
         typeof input === "object" && input !== null
-          ? (input as { text?: unknown; files?: unknown })
+          ? (input as {
+              text?: unknown;
+              files?: unknown;
+              correlationId?: unknown;
+            })
           : {};
       if (
         !v.safeParse(
@@ -90,6 +98,15 @@ const validateInputBody = (logger: Logger) =>
         ).success
       ) {
         return DETAIL_INVALID_INPUT_FILES;
+      }
+      if (
+        "correlationId" in body &&
+        !v.safeParse(
+          requestPostConversationsIdInputsSchema.entries.correlationId,
+          body.correlationId,
+        ).success
+      ) {
+        return DETAIL_INVALID_INPUT_CORRELATION_ID;
       }
       return undefined;
     },
@@ -134,6 +151,9 @@ const postConversationsIdInputsResponses = {
       ),
       conversationInvalidInputFiles: ex(
         ResponseFailure_conversationInvalidInputFiles,
+      ),
+      conversationInvalidInputCorrelationId: ex(
+        ResponseFailure_conversationInvalidInputCorrelationId,
       ),
       invalidId,
       invalidJson,
@@ -218,6 +238,9 @@ export function createConversationsRoutes(deps: {
         requestBody: body(requestPostConversationsIdInputsSchema, {
           default: ex(RequestPostConversationsIdInputs_default),
           withFiles: ex(RequestPostConversationsIdInputs_withFiles),
+          withCorrelationId: ex(
+            RequestPostConversationsIdInputs_withCorrelationId,
+          ),
         }),
         responses: postConversationsIdInputsResponses,
       }),
@@ -225,8 +248,13 @@ export function createConversationsRoutes(deps: {
         c,
       ): Promise<ResponsesOf<typeof postConversationsIdInputsResponses>> => {
         const { id } = c.req.valid("param");
-        const { text, files } = c.req.valid("json");
-        const result = await deps.conversations.input(id, text, files);
+        const { text, files, correlationId } = c.req.valid("json");
+        const result = await deps.conversations.input(
+          id,
+          text,
+          files,
+          correlationId,
+        );
         if (result === "notFound") {
           return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
         }

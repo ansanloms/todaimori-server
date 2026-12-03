@@ -78,6 +78,7 @@ export interface Conversations {
     id: string,
     text: string,
     files?: InputFile[],
+    correlationId?: string,
   ): Promise<"accepted" | "notFound" | "closing">;
   // 会話が無ければ false。実行中なら待たせた入力を捨てて中断し、idle を流し終えてから true を返す。
   // 実行中でなければ何も流さずに true を返す。文脈は残す。
@@ -94,7 +95,7 @@ export interface Conversations {
   // store の削除が throw したら throw する。
   delete(id: string): Promise<boolean>;
   // 答えを待っていない実行中の会話。接続直後の再現に使う。
-  running(): Promise<Conversation[]>;
+  running(): Promise<{ conversation: Conversation; correlationId?: string }[]>;
   // 待っている承認と質問。requestedAt の古い順、同時刻は id の昇順 (UTF-8 のバイト列の順)。
   approvals(): Promise<Approval[]>;
   questions(): Promise<Question[]>;
@@ -184,9 +185,13 @@ export function createConversations(deps: {
   async function execute(
     id: string,
     run: Run,
-    input: { text: string; files: InputFile[] },
+    input: { text: string; files: InputFile[]; correlationId?: string },
     signal: AbortSignal,
   ): Promise<void> {
+    // engine には渡さない。
+    const { correlationId, ...engineInput } = input;
+    const withCorrelationId =
+      correlationId === undefined ? {} : { correlationId };
     const startedAt = performance.now();
     // engine から受け取った応答の数。
     let messageCount = 0;
@@ -194,6 +199,7 @@ export function createConversations(deps: {
       await publish(id, run, (conversation) => ({
         type: "conversation.running",
         conversation,
+        ...withCorrelationId,
       }));
       const record = await deps.store.get(id);
       // 始める前に中断が来たら、engine を呼ばずに終える。
@@ -209,7 +215,7 @@ export function createConversations(deps: {
           "todaimori.conversation.model": config.model,
         });
         for await (const event of deps.engine.run({
-          ...input,
+          ...engineInput,
           config,
           sessionId,
           signal,
@@ -222,6 +228,7 @@ export function createConversations(deps: {
               type: "message.created",
               conversation,
               message: { id: randomUUID(), text: event.text },
+              ...withCorrelationId,
             }));
             messageCount += 1;
             // 応答の本文は機微になりうるので、debug にだけ載せる。
@@ -253,6 +260,7 @@ export function createConversations(deps: {
               status: 500,
               ...(detail === undefined ? {} : { detail }),
             },
+            ...withCorrelationId,
           }));
         } catch (publishErr) {
           deps.logger.error("実行の失敗 (failure) を流すのに失敗した。", {
@@ -271,6 +279,7 @@ export function createConversations(deps: {
       await publish(id, run, (conversation) => ({
         type: "conversation.idle",
         conversation,
+        ...withCorrelationId,
       }));
     } catch (err) {
       deps.logger.error("実行の終わり (idle) を流すのに失敗した。", {
@@ -292,6 +301,7 @@ export function createConversations(deps: {
       for (let input = run.queue.shift(); input !== undefined;) {
         // 取り出しと同時に controller と current を置く。stop・delete はこの間に割り込めない。
         run.abort = new AbortController();
+        run.correlationId = input.correlationId;
         run.current = execute(id, run, input, run.abort.signal);
         await run.current;
         input = run.queue.shift();
@@ -361,7 +371,7 @@ export function createConversations(deps: {
       deps.events.publish({ type: "conversation.updated", conversation });
       return { conversation, created: false };
     },
-    async input(id, text, files = []) {
+    async input(id, text, files = [], correlationId) {
       // 本文は機微になりうるので、debug にだけ載せる。
       deps.logger.debug("入力を受け取った。", {
         "todaimori.conversation.id": id,
@@ -384,10 +394,18 @@ export function createConversations(deps: {
         "todaimori.conversation.id": id,
         "todaimori.message.text_length": text.length,
         "todaimori.input.file_count": files.length,
+        ...(correlationId === undefined
+          ? {}
+          : { "todaimori.input.correlation_id": correlationId }),
+      };
+      const queued = {
+        text,
+        files,
+        ...(correlationId === undefined ? {} : { correlationId }),
       };
       const run = runs.get(id);
       if (run !== undefined) {
-        run.queue.push({ text, files });
+        run.queue.push(queued);
         deps.logger.info("入力を受け付けた。", accepted);
         deps.logger.debug("実行中なので入力を待ち行列に積んだ。", {
           "todaimori.conversation.id": id,
@@ -396,7 +414,7 @@ export function createConversations(deps: {
         return "accepted";
       }
       const started: Run = {
-        queue: [{ text, files }],
+        queue: [queued],
         pending: new Set(),
         abort: new AbortController(),
         deleted: false,
@@ -507,14 +525,20 @@ export function createConversations(deps: {
     },
     async running() {
       // 答えを待つ会話は、承認と質問のイベントで分かるので含めない。
-      const ids = [...runs.entries()]
-        .filter(([, run]) => run.pending.size === 0)
-        .map(([id]) => id);
-      const found: Conversation[] = [];
-      for (const id of ids) {
+      const targets = [...runs.entries()].filter(
+        ([, run]) => run.pending.size === 0,
+      );
+      const found: { conversation: Conversation; correlationId?: string }[] =
+        [];
+      for (const [id, run] of targets) {
         const record = await deps.store.get(id);
         if (record !== undefined) {
-          found.push({ id, config: record.config });
+          found.push({
+            conversation: { id, config: record.config },
+            ...(run.correlationId === undefined
+              ? {}
+              : { correlationId: run.correlationId }),
+          });
         }
       }
       return found;
