@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { sd, nonBlank } from "./common.ts";
+import { sd, nonBlank, correlationId } from "./common.ts";
 import { inputFileSchema } from "./InputFile.ts";
 
 export const requestPostConversationsIdInputsSchema = v.pipe(
@@ -10,6 +10,9 @@ export const requestPostConversationsIdInputsSchema = v.pipe(
         v.array(inputFileSchema),
         v.description("本文に添える画像と PDF。無ければ省くか空にする。"),
       ),
+    ),
+    correlationId: correlationId(
+      "この入力が起こした実行のイベントへ、そのまま載せる値。server は解釈しない。",
     ),
   }),
   v.description(sd("RequestPostConversationsIdInputs")),

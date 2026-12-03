@@ -8,6 +8,7 @@ declare function probe(): {
             systemPrompt?: string | undefined;
         };
     };
+    correlationId?: string | undefined;
 } | {
     type: "failure";
     conversation: {
@@ -25,6 +26,7 @@ declare function probe(): {
         detail?: string | undefined;
         instance?: string | undefined;
     };
+    correlationId?: string | undefined;
 } | {
     type: "conversation.running";
     conversation: {
@@ -35,6 +37,7 @@ declare function probe(): {
             systemPrompt?: string | undefined;
         };
     };
+    correlationId?: string | undefined;
 } | {
     type: "conversation.updated";
     conversation: {
@@ -59,6 +62,7 @@ declare function probe(): {
         id: string;
         text: string;
     };
+    correlationId?: string | undefined;
 } | {
     type: "approval.requested";
     approval: {

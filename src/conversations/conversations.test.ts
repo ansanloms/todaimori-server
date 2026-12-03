@@ -474,7 +474,9 @@ test("running は実行中の会話だけを返す", async () => {
 
   assert.deepEqual(await conversations.running(), []);
   await conversations.input("chat:1", "1");
-  assert.deepEqual(await conversations.running(), [{ id: "chat:1", config }]);
+  assert.deepEqual(await conversations.running(), [
+    { conversation: { id: "chat:1", config } },
+  ]);
 
   open();
   await until(() => idles(events) === 1);
@@ -766,7 +768,9 @@ test("store の削除が失敗したら、実行を中断せず、例外を呼�
   }
 
   assert.equal(calls[0].signal.aborted, false);
-  assert.deepEqual(await conversations.running(), [{ id: "chat:1", config }]);
+  assert.deepEqual(await conversations.running(), [
+    { conversation: { id: "chat:1", config } },
+  ]);
   assert.deepEqual(types(events), ["conversation.running"]);
   assert.deepEqual(await store.get("chat:1"), { config });
 });
@@ -864,14 +868,18 @@ const requestedCount = (events: ServerEvent[]) =>
 
 async function startWaiting(
   script: (call: Call) => AsyncIterable<EngineEvent>,
-  options: { requested?: number; answerTimeoutMs?: number } = {},
+  options: {
+    requested?: number;
+    answerTimeoutMs?: number;
+    correlationId?: string;
+  } = {},
 ) {
   const s = setup(
     (call) => stopAfterAbort(script(call), call.signal),
     options.answerTimeoutMs,
   );
   await s.conversations.put("chat:1", config);
-  await s.conversations.input("chat:1", "1");
+  await s.conversations.input("chat:1", "1", [], options.correlationId);
   await until(() => requestedCount(s.events) >= (options.requested ?? 1));
   return s;
 }
@@ -1685,4 +1693,130 @@ test("stopAll は全会話の実行を中断し、idle を流し終えてから�
   assert.equal(idles(events), 2);
   assert.equal(calls.length, 2);
   assert.deepEqual(await conversations.running(), []);
+});
+
+test("correlationId は入力ごとに、running・message.created・failure・idle に載り、engine には渡らない", async () => {
+  const { conversations, events, calls } = setup(async function* (call) {
+    if (call.text === "bad") {
+      throw new Error("失敗");
+    }
+    yield { type: "text", text: "ok" };
+  });
+  await conversations.put("chat:1", config);
+
+  await conversations.input("chat:1", "a", [], "id-a");
+  await conversations.input("chat:1", "bad", [], "id-bad");
+  await conversations.input("chat:1", "c");
+  await until(() => idles(events) === 3);
+
+  assert.deepEqual(
+    events
+      .filter((event) => event.type !== "conversation.updated")
+      .map((event) => [
+        event.type,
+        "correlationId" in event ? event.correlationId : undefined,
+      ]),
+    [
+      ["conversation.running", "id-a"],
+      ["message.created", "id-a"],
+      ["conversation.idle", "id-a"],
+      ["conversation.running", "id-bad"],
+      ["failure", "id-bad"],
+      ["conversation.idle", "id-bad"],
+      ["conversation.running", undefined],
+      ["message.created", undefined],
+      ["conversation.idle", undefined],
+    ],
+  );
+  // 付けなかった入力のイベントには、キー自体が無い。
+  assert.equal("correlationId" in events[events.length - 1], false);
+  for (const call of calls) {
+    assert.equal("correlationId" in call, false);
+  }
+});
+
+test("running は実行中の入力の correlationId を返す", async () => {
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const { conversations, events } = setup(async function* () {
+    await gate;
+    yield { type: "text", text: "ok" };
+  });
+  await conversations.put("chat:1", config);
+
+  await conversations.input("chat:1", "1", [], "id-1");
+  assert.deepEqual(await conversations.running(), [
+    { conversation: { id: "chat:1", config }, correlationId: "id-1" },
+  ]);
+
+  open();
+  await until(() => idles(events) === 1);
+});
+
+test("承認からの再開の conversation.running に correlationId が載り、approval.* には載らない", async () => {
+  const answers: ApprovalAnswer[] = [];
+  const { conversations, events } = await startWaiting(askApproval(answers), {
+    correlationId: "id-1",
+  });
+  const [id] = await approvalIds(conversations);
+
+  await conversations.answerApproval(id, { answer: "allow" });
+  await until(() => idles(events) === 1);
+
+  assert.deepEqual(
+    events.map((event) => [
+      event.type,
+      "correlationId" in event ? event.correlationId : undefined,
+    ]),
+    [
+      ["conversation.running", "id-1"],
+      ["approval.requested", undefined],
+      ["approval.resolved", undefined],
+      ["conversation.running", "id-1"],
+      ["message.created", "id-1"],
+      ["conversation.idle", "id-1"],
+    ],
+  );
+});
+
+test("質問からの再開の conversation.running に correlationId が載る", async () => {
+  const { conversations, events } = await startWaiting(
+    async function* (call) {
+      await call.ask.question({ questions: [item] });
+      yield { type: "text", text: "done" };
+    },
+    { correlationId: "id-q" },
+  );
+  const [question] = await conversations.questions();
+
+  await conversations.answerQuestion(question.id, {
+    answer: "reply",
+    answers: [{ labels: ["a"] }],
+  });
+  await until(() => idles(events) === 1);
+
+  const runnings = events.filter(
+    (event) => event.type === "conversation.running",
+  );
+  assert.deepEqual(
+    runnings.map((event) => event.correlationId),
+    ["id-q", "id-q"],
+  );
+});
+
+test("input は correlationId を info の「入力を受け付けた。」に載せ、無ければ載せない", async () => {
+  const { conversations, events, logger } = setup();
+  await conversations.put("chat:1", config);
+
+  await conversations.input("chat:1", "1", [], "id-1");
+  await conversations.input("chat:1", "2");
+  await until(() => idles(events) === 2);
+
+  const accepted = logger
+    .linesOf("info")
+    .filter((line) => line.msg === "入力を受け付けた。");
+  assert.equal(accepted[0].context["todaimori.input.correlation_id"], "id-1");
+  assert.equal("todaimori.input.correlation_id" in accepted[1].context, false);
 });
