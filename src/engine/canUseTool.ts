@@ -100,6 +100,14 @@ export function toQuestionResult(
   };
 }
 
+// session が決まっていれば todaimori.engine.session.id を載せる。
+function sessionAttributes(sessionId: () => string | undefined) {
+  const session = sessionId();
+  return session === undefined
+    ? {}
+    : { "todaimori.engine.session.id": session };
+}
+
 // canUseTool を作る。AskUserQuestion は質問、それ以外は承認として ask に問い合わせる。
 // options.signal が abort されたら (close の後)、答えを待たずに deny を返す。中身は使われない。
 // sessionId は、実行の session の ID を返す口。ログに載せる。session が決まる前は undefined を返してよい。
@@ -116,11 +124,15 @@ export function createCanUseTool(
     let onAbort = () => {};
     const aborted = new Promise<PermissionResult>((resolve) => {
       onAbort = () => {
-        // 質問 (AskUserQuestion) の中断には、承認の属性を載せない。
+        // 質問 (AskUserQuestion) の中断には、承認の属性 (tool_name) を載せない。session の ID は載せる。
         if (toolName === "AskUserQuestion") {
-          logger.debug("中断したので質問の答えを待たずに断った。");
+          logger.debug(
+            "中断したので質問の答えを待たずに断った。",
+            sessionAttributes(sessionId),
+          );
         } else {
           logger.debug("中断したので答えを待たずに断った。", {
+            ...sessionAttributes(sessionId),
             "todaimori.approval.tool_name": toolName,
           });
         }
@@ -159,11 +171,8 @@ async function askApproval(
     ? undefined
     : approvalRules(options.suggestions);
   // 「常に許可」が出なかった原因を切り分けるため、SDK が渡した材料を残す。
-  const session = sessionId();
   logger.debug("SDK から承認の求めを受けた。", {
-    ...(session === undefined
-      ? {}
-      : { "todaimori.engine.session.id": session }),
+    ...sessionAttributes(sessionId),
     "todaimori.approval.tool_name": toolName,
     "todaimori.approval.suggestion_count": options.suggestions?.length ?? 0,
     "todaimori.approval.rule_count": rules?.length ?? 0,
@@ -188,6 +197,7 @@ async function askApproval(
       : answer;
   if (mapped !== answer) {
     logger.debug("規則を出していないので allowAlways を allow として返した。", {
+      ...sessionAttributes(sessionId),
       "todaimori.approval.tool_name": toolName,
     });
   }
@@ -203,16 +213,14 @@ async function askQuestion(
   // input.questions を定義 (questionItemsSchema) の全体に当てて検査する。個数のほか、空の question や label 等も弾く。合わなければ質問を作らずに deny を返す。通ったら input.questions をそのまま流す。
   const result = v.safeParse(questionItemsSchema, input.questions);
   if (!result.success) {
-    const session = sessionId();
     logger.warn(
       "AskUserQuestion の入力が定義に合わないので断った。",
-      session === undefined
-        ? undefined
-        : { "todaimori.engine.session.id": session },
+      sessionAttributes(sessionId),
     );
 
     // 入力の中身が issue に入りうるので、debug にだけ残す。
     logger.debug("AskUserQuestion の入力が定義に合わないので断った理由。", {
+      ...sessionAttributes(sessionId),
       err: new v.ValiError(result.issues),
     });
     return {

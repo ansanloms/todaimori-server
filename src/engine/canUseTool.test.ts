@@ -451,6 +451,10 @@ test("createCanUseTool: 入力が定義に合わなければ warn で断り、�
   assert.deepEqual(logger.lines[0]?.context, {
     "todaimori.engine.session.id": "session-1",
   });
+  assert.equal(
+    logger.lines[1]?.context["todaimori.engine.session.id"],
+    "session-1",
+  );
   assert.ok(logger.lines[1]?.context.err instanceof Error);
 });
 
@@ -494,6 +498,40 @@ test("createCanUseTool: 規則を出していない allowAlways を allow に写
         line.msg === "中断したので答えを待たずに断った。" &&
         line.context["todaimori.approval.tool_name"] === "Bash",
     ),
+  );
+});
+
+test("createCanUseTool: session が決まっていれば、規則の写しと承認・質問の中断の行にも session の ID を載せる", async () => {
+  const logger = recordingLogger();
+  const ask: Ask = {
+    approval: async () => ({ answer: "allowAlways" }),
+    question: () => new Promise(() => {}),
+  };
+  const canUseTool = createCanUseTool(ask, logger, () => "session-1");
+  await canUseTool(
+    "Bash",
+    { command: "ls" },
+    { ...canUseToolOptions(), suppressAlwaysAllowRule: true },
+  );
+
+  const controller = new AbortController();
+  controller.abort();
+  const aborted = { ...canUseToolOptions(), signal: controller.signal };
+  await canUseTool("Bash", { command: "ls" }, aborted);
+  await canUseTool("AskUserQuestion", { questions: [] }, aborted);
+
+  const sessionOf = (msg: string) =>
+    logger.linesOf("debug").find((line) => line.msg === msg)?.context[
+      "todaimori.engine.session.id"
+    ];
+  assert.equal(
+    sessionOf("規則を出していないので allowAlways を allow として返した。"),
+    "session-1",
+  );
+  assert.equal(sessionOf("中断したので答えを待たずに断った。"), "session-1");
+  assert.equal(
+    sessionOf("中断したので質問の答えを待たずに断った。"),
+    "session-1",
   );
 });
 
