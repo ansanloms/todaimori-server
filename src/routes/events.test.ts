@@ -487,9 +487,9 @@ test("実際の server でも、読まずに buffer を埋めた client が居�
     }
 
     // 前提として、close が上限まで掛かった (上限の経路を通った) ことを確かめる。
-    const started = Date.now();
+    const started = performance.now();
     await streams.closeAll();
-    assert.ok(Date.now() - started >= closeTimeoutMs - 10);
+    assert.ok(performance.now() - started >= closeTimeoutMs - 10);
 
     assert.equal(await closesWithin(2_000), "closed");
   } finally {

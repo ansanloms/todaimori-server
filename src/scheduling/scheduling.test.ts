@@ -18,9 +18,30 @@ const daily: Scheduler = {
   once: false,
 };
 
-// timer と Date を mock し、from の時刻から始める。
-function setup(t: TestContext, from: Date) {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: from.getTime() });
+// ローカル時刻 (年・月・日・時・分・秒・ミリ秒) の epoch ミリ秒。
+function localMs(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second = 0,
+  millisecond = 0,
+): number {
+  return Temporal.PlainDateTime.from({
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    second,
+    millisecond,
+  }).toZonedDateTime(Temporal.Now.timeZoneId()).epochMilliseconds;
+}
+
+// timer を mock し、croner が読む Date も mock して、from (epoch ミリ秒) の時刻から始める。
+function setup(t: TestContext, from: number) {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: from });
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
   const logger = recordingLogger();
@@ -48,7 +69,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 test("時刻が来ると schedule の scheduler.triggered が流れ、次の時刻でも流れる", async (t) => {
-  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
 
   await advance(t, 30_000);
@@ -65,7 +86,7 @@ test("時刻が来ると schedule の scheduler.triggered が流れ、次の時�
 test("once が true の定義は、時刻が来ると消えてからイベントが流れ、次の時刻では流れない", async (t) => {
   const { schedulers, events, received, scheduling } = setup(
     t,
-    new Date(2026, 0, 1, 7, 59),
+    localMs(2026, 1, 1, 7, 59),
   );
   const once: Scheduler = { ...daily, once: true };
   await schedulers.put(once.id, once);
@@ -88,7 +109,7 @@ test("once が true の定義は、時刻が来ると消えてからイベント
 test("once の定義が発火した後に、同じ内容で定義を作り直すと、もう一度発火する", async (t) => {
   const { schedulers, received, scheduling } = setup(
     t,
-    new Date(2026, 0, 1, 7, 59),
+    localMs(2026, 1, 1, 7, 59),
   );
   const once: Scheduler = { ...daily, once: true };
   await schedulers.put(once.id, once);
@@ -107,7 +128,7 @@ test("once の定義が発火した後に、同じ内容で定義を作り直す
 test("once が false の定義は、発火の後も store に残る", async (t) => {
   const { schedulers, received, scheduling } = setup(
     t,
-    new Date(2026, 0, 1, 7, 59),
+    localMs(2026, 1, 1, 7, 59),
   );
   await schedulers.put(daily.id, daily);
   scheduling.set(daily);
@@ -119,7 +140,7 @@ test("once が false の定義は、発火の後も store に残る", async (t) 
 });
 
 test("置き換えると古い schedule の時刻は発火せず、新しい定義で流れる", async (t) => {
-  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
   const replaced: Scheduler = {
     ...daily,
@@ -138,7 +159,7 @@ test("置き換えると古い schedule の時刻は発火せず、新しい定�
 });
 
 test("remove の後は流れない", async (t) => {
-  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
   scheduling.remove(daily.id);
   scheduling.remove("none");
@@ -149,7 +170,7 @@ test("remove の後は流れない", async (t) => {
 });
 
 test("stop の後は、立てていた job が発火しない", async (t) => {
-  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
   scheduling.set({ ...daily, id: "other" });
 
@@ -159,7 +180,7 @@ test("stop の後は、立てていた job が発火しない", async (t) => {
 });
 
 test("stop の後に set しても、job は立たず発火しない", async (t) => {
-  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
   scheduling.stop();
 
   scheduling.set(daily);
@@ -170,7 +191,7 @@ test("stop の後に set しても、job は立たず発火しない", async (t)
 test("start は保存済みの定義を読んで発火させる", async (t) => {
   const { schedulers, received, scheduling } = setup(
     t,
-    new Date(2026, 0, 1, 7, 59),
+    localMs(2026, 1, 1, 7, 59),
   );
   await schedulers.put(daily.id, daily);
 
@@ -184,7 +205,7 @@ test("曜日の名前を使った式 (0 8 * * MON) も発火する", async (t) =
   // 2026-01-05 は月曜日。
   const { schedulers, received, scheduling } = setup(
     t,
-    new Date(2026, 0, 5, 7, 59),
+    localMs(2026, 1, 5, 7, 59),
   );
   const legacy: Scheduler = { ...daily, id: "legacy", schedule: "0 8 * * MON" };
   await schedulers.put(legacy.id, legacy);
@@ -200,7 +221,7 @@ test("曜日の名前を使った式 (0 8 * * MON) も発火する", async (t) =
 test("解釈できない式は記録して飛ばし、決して来ない式は発火せず、他の定義は発火する", async (t) => {
   const { schedulers, received, scheduling, logger } = setup(
     t,
-    new Date(2026, 0, 1, 7, 59),
+    localMs(2026, 1, 1, 7, 59),
   );
   await schedulers.put("broken", { ...daily, id: "broken", schedule: "a b c" });
   await schedulers.put("never", {
@@ -230,7 +251,7 @@ test("解釈できない式は記録して飛ばし、決して来ない式は�
 test("once の削除が失敗すると、流れず、記録され、次の時刻でやり直す", async (t) => {
   const { schedulers, events, received, logger } = setup(
     t,
-    new Date(2026, 0, 1, 7, 59),
+    localMs(2026, 1, 1, 7, 59),
   );
   let failing = true;
   const flaky: Collection<Scheduler> = {
@@ -270,11 +291,11 @@ test("once の削除が失敗すると、流れず、記録され、次の時刻
 });
 
 test("同じ内容で set し直しても job は作り直されず、発火の直前でもその回が流れる", async (t) => {
-  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
 
   // 目標の時刻 (8:00:00) を 2 ミリ秒過ぎたが、timer の callback はまだ動いていない状態にする。
-  t.mock.timers.setTime(new Date(2026, 0, 1, 8, 0, 0, 2).getTime());
+  t.mock.timers.setTime(localMs(2026, 1, 1, 8, 0, 0, 2));
   scheduling.set({ ...daily });
   await advance(t, MINUTE);
 
@@ -284,7 +305,7 @@ test("同じ内容で set し直しても job は作り直されず、発火の�
 });
 
 test("input だけが違う set は作り直され、次の発火で新しい定義が流れる", async (t) => {
-  const { received, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
   const replaced: Scheduler = { ...daily, input: "新しい" };
   scheduling.set(replaced);
@@ -299,7 +320,7 @@ test("input だけが違う set は作り直され、次の発火で新しい定
 test("once だけが違う set も作り直され、新しい定義で一度だけ流れる", async (t) => {
   const { schedulers, received, scheduling } = setup(
     t,
-    new Date(2026, 0, 1, 7, 59),
+    localMs(2026, 1, 1, 7, 59),
   );
   const once: Scheduler = { ...daily, once: true };
   await schedulers.put(once.id, once);
@@ -319,7 +340,7 @@ test("once だけが違う set も作り直され、新しい定義で一度だ�
 test("start は list が失敗しても例外を投げず、記録して job を立てない", async (t) => {
   const { schedulers, events, received, logger } = setup(
     t,
-    new Date(2026, 0, 1, 7, 59),
+    localMs(2026, 1, 1, 7, 59),
   );
   const broken: Collection<Scheduler> = {
     ...schedulers,
@@ -366,7 +387,7 @@ test("croner が例外を投げる式を弾く", () => {
 });
 
 test("時刻が来て発火すると info で出し、本文は debug にだけ載せる", async (t) => {
-  const { logger, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  const { logger, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
   await advance(t, MINUTE);
 
@@ -389,7 +410,7 @@ test("時刻が来て発火すると info で出し、本文は debug にだけ�
 });
 
 test("job を立てる・外す・作り直さない・止めた後に立てない、の各場面を debug で出し、stop は info で件数を出す", async (t) => {
-  const { logger, scheduling } = setup(t, new Date(2026, 0, 1, 7, 59));
+  const { logger, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
   const debugs = () => logger.linesOf("debug").map((l) => l.msg);
 
   scheduling.set(daily);

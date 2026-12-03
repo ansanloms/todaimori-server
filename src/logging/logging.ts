@@ -410,17 +410,18 @@ function createResource(serviceName: string) {
   }
 }
 
-// 時刻。now が投げる、または不正な Date を返したら undefined にして、SDK に現在時刻を取らせる。
-function timeOf(now: () => Date): Date | undefined {
+// 時刻。Temporal.Instant を OTel の HrTime ([秒, ナノ秒]) にする。now が投げたら undefined にして、SDK に現在時刻を取らせる。
+function timeOf(now: () => Temporal.Instant): [number, number] | undefined {
   try {
-    const time = now();
-    return Number.isFinite(time.getTime()) ? time : undefined;
+    const ns = now().epochNanoseconds;
+    const sec = ns / 1_000_000_000n;
+    return [Number(sec), Number(ns - sec * 1_000_000_000n)];
   } catch {
     return undefined;
   }
 }
 
-// out は出力先。level はログの水準の下限で、既定は INFO。これより低い水準は出さない。serviceName は resource の service.name の既定 (環境変数 OTEL_SERVICE_NAME が優先) と scope の名前。now は時刻の取り方で、テストから固定できるようにする。
+// out は出力先。level はログの水準の下限で、既定は INFO。これより低い水準は出さない。serviceName は resource の service.name の既定 (環境変数 OTEL_SERVICE_NAME が優先) と scope の名前。now は時刻の取り方 (Temporal.Instant を返す) で、テストから固定できるようにする。
 // 出力の失敗で、呼び出し元も process も落とさない。
 // - SDK・serializer・write・now・文脈の読み取りが同期に投げた失敗は、ここで握りつぶす。
 // - 非同期に届く失敗 (EPIPE など) は stream の error event になる。出力が on を持てば、error の listener を 1 度だけ付けて捨てる。
@@ -429,12 +430,12 @@ export function createLogger(deps: {
   out: Output;
   level?: LogLevel;
   serviceName?: string;
-  now?: () => Date;
+  now?: () => Temporal.Instant;
 }): Logger {
   const minLevel = deps.level ?? "INFO";
   // 空文字は既定の名前に落とす。
   const serviceName = deps.serviceName || DEFAULT_SERVICE_NAME;
-  const now = deps.now ?? (() => new Date());
+  const now = deps.now ?? (() => Temporal.Now.instant());
   try {
     deps.out.on?.("error", () => {});
   } catch {

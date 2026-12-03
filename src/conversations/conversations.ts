@@ -120,6 +120,8 @@ export function createConversations(deps: {
   // 承認と質問の期限 (ミリ秒)。
   answerTimeoutMs: number;
   logger: Logger;
+  // 時刻の取り方。テストから固定できるようにする。
+  now?: () => Temporal.Instant;
 }): Conversations {
   const runs = new Map<string, Run>();
   // 始めた drain。close が終わりを待つ。
@@ -146,6 +148,12 @@ export function createConversations(deps: {
   }
 
   const waits = createWaits({
+    // ミリ秒に切り捨てる。応答の requestedAt と並び順を、同じ精度で揃える。
+    now: () =>
+      (deps.now ?? Temporal.Now.instant)().round({
+        smallestUnit: "millisecond",
+        roundingMode: "floor",
+      }),
     store: deps.store,
     answerTimeoutMs: deps.answerTimeoutMs,
     publishAll,

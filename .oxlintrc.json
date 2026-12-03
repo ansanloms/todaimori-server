@@ -8,7 +8,11 @@
     "curly": "error",
     "typescript/no-explicit-any": "error",
     "prefer-const": "error",
-    "no-console": "error"
+    "no-console": "error",
+    "no-restricted-globals": [
+      "error",
+      { "name": "Date", "message": "Date は使わず Temporal を使う。" }
+    ]
   },
   "overrides": [
     {

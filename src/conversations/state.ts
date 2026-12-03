@@ -50,9 +50,8 @@ export type EntryBase = {
   id: string;
   conversationId: string;
   run: Run;
-  // epoch ミリ秒。
-  requestedAt: number;
-  expiresAt: number;
+  requestedAt: Temporal.Instant;
+  expiresAt: Temporal.Instant;
   timer: ReturnType<typeof setTimeout>;
 };
 type ApprovalEntry = EntryBase & {
@@ -85,7 +84,9 @@ export type Run = {
   correlationId?: string;
 };
 
-const iso = (ms: number) => new Date(ms).toISOString();
+// 応答の書式は ミリ秒までの ISO 8601 (.sssZ 固定)。
+export const iso = (t: Temporal.Instant) =>
+  t.toString({ smallestUnit: "millisecond" });
 
 export function approvalOf(
   entry: ApprovalEntry,

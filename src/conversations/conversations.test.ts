@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
+import type { TestContext } from "node:test";
 import {
   createConversations,
   conversationRecordSchema,
@@ -83,6 +84,7 @@ function setup(
     yield { type: "text", text: `echo: ${call.text}` };
   },
   answerTimeoutMs = 60_000,
+  now?: () => Temporal.Instant,
 ) {
   const store = createCollection(
     openDatabase(":memory:"),
@@ -114,6 +116,7 @@ function setup(
     engine,
     answerTimeoutMs,
     logger,
+    now,
   });
   return { conversations, store, events, calls, forgotten, forget, logger };
 }
@@ -866,17 +869,32 @@ const requestedCount = (events: ServerEvent[]) =>
       event.type === "question.requested",
   ).length;
 
+// setTimeout を mock し、tick と同じ量だけ進む時計を返す。
+function mockClock(t: TestContext, startMs: number) {
+  t.mock.timers.enable({ apis: ["setTimeout"], now: startMs });
+  let ms = startMs;
+  return {
+    now: () => Temporal.Instant.fromEpochMilliseconds(ms),
+    tick(amount: number) {
+      ms += amount;
+      t.mock.timers.tick(amount);
+    },
+  };
+}
+
 async function startWaiting(
   script: (call: Call) => AsyncIterable<EngineEvent>,
   options: {
     requested?: number;
     answerTimeoutMs?: number;
     correlationId?: string;
+    now?: () => Temporal.Instant;
   } = {},
 ) {
   const s = setup(
     (call) => stopAfterAbort(script(call), call.signal),
     options.answerTimeoutMs,
+    options.now,
   );
   await s.conversations.put("chat:1", config);
   await s.conversations.input("chat:1", "1", [], options.correlationId);
@@ -1089,19 +1107,30 @@ test("同じ承認への 2 つ目の答えと、無い ID への答えは notFou
 });
 
 test("期限が切れると approval.rejected (expired)、idle の順に流し、期限の時刻を載せる", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const clock = mockClock(t, 1_000_000);
   const { conversations, events } = await startWaiting(askApproval([]), {
     answerTimeoutMs: 1000,
+    now: clock.now,
   });
   const [approval] = await conversations.approvals();
-  assert.equal(approval.requestedAt, new Date(1_000_000).toISOString());
-  assert.equal(approval.expiresAt, new Date(1_001_000).toISOString());
+  assert.equal(
+    approval.requestedAt,
+    Temporal.Instant.fromEpochMilliseconds(1_000_000).toString({
+      smallestUnit: "millisecond",
+    }),
+  );
+  assert.equal(
+    approval.expiresAt,
+    Temporal.Instant.fromEpochMilliseconds(1_001_000).toString({
+      smallestUnit: "millisecond",
+    }),
+  );
 
-  t.mock.timers.tick(999);
+  clock.tick(999);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(events.length, 2);
 
-  t.mock.timers.tick(1);
+  clock.tick(1);
   await until(() => idles(events) === 1);
 
   assert.deepEqual(kinds(events), [
@@ -1113,8 +1142,23 @@ test("期限が切れると approval.rejected (expired)、idle の順に流し�
   assert.deepEqual(await conversations.approvals(), []);
 });
 
+test("answerTimeoutMs が整数でなくても承認を求められ、expiresAt は ms に切り捨てる", async (t) => {
+  const clock = mockClock(t, 1_000_000);
+  const { conversations } = await startWaiting(askApproval([]), {
+    answerTimeoutMs: 1000.9999999999999,
+    now: clock.now,
+  });
+  const [approval] = await conversations.approvals();
+  assert.equal(
+    approval.expiresAt,
+    Temporal.Instant.fromEpochMilliseconds(1_001_000).toString({
+      smallestUnit: "millisecond",
+    }),
+  );
+});
+
 test("期限切れで、ほかの待ちは cancelled で打ち切られ、待たせた入力は続けて実行する", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const clock = mockClock(t, 0);
   const { conversations, events, calls } = await startWaiting(
     async function* (call) {
       if (call.text === "1") {
@@ -1125,11 +1169,11 @@ test("期限切れで、ほかの待ちは cancelled で打ち切られ、待た
       }
       yield { type: "text", text: "next" };
     },
-    { requested: 2, answerTimeoutMs: 1000 },
+    { requested: 2, answerTimeoutMs: 1000, now: clock.now },
   );
   await conversations.input("chat:1", "2");
 
-  t.mock.timers.tick(1000);
+  clock.tick(1000);
   await until(() => idles(events) === 2);
 
   assert.deepEqual(kinds(events).slice(3), [
@@ -1144,31 +1188,33 @@ test("期限切れで、ほかの待ちは cancelled で打ち切られ、待た
 });
 
 test("答えた承認の timer は消え、期限が過ぎても何も流れない", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const clock = mockClock(t, 0);
   const { conversations, events } = await startWaiting(askApproval([]), {
     answerTimeoutMs: 1000,
+    now: clock.now,
   });
   const [id] = await approvalIds(conversations);
   await conversations.answerApproval(id, { answer: "allow" });
   await until(() => idles(events) === 1);
   const before = events.length;
 
-  t.mock.timers.tick(5000);
+  clock.tick(5000);
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(events.length, before);
 });
 
 test("答えと期限切れが重なっても、先に確定した方だけが効く", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const clock = mockClock(t, 0);
   const answers: ApprovalAnswer[] = [];
   const { conversations, events } = await startWaiting(askApproval(answers), {
     answerTimeoutMs: 1000,
+    now: clock.now,
   });
   const [id] = await approvalIds(conversations);
 
   const answering = conversations.answerApproval(id, { answer: "allow" });
-  t.mock.timers.tick(1000);
+  clock.tick(1000);
   await answering;
   await until(() => idles(events) === 1);
 
@@ -1287,16 +1333,16 @@ test("comment の無い decline は comment を載せない", async () => {
 });
 
 test("質問の期限切れは question.rejected (expired)、idle の順に流す", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const clock = mockClock(t, 0);
   const { events } = await startWaiting(
     async function* (call) {
       await call.ask.question({ questions: [item] });
       yield* [] as EngineEvent[];
     },
-    { answerTimeoutMs: 1000 },
+    { answerTimeoutMs: 1000, now: clock.now },
   );
 
-  t.mock.timers.tick(1000);
+  clock.tick(1000);
   await until(() => idles(events) === 1);
 
   assert.deepEqual(kinds(events).slice(2), [
@@ -1428,17 +1474,21 @@ test("待ちが在る間に実行が失敗すると、failure、cancelled、idle
 });
 
 test("approvals と questions は全会話の待ちを requestedAt の古い順、同時刻は id のバイト列の昇順で返す", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-  const { conversations, events } = setup(async function* (call) {
-    await call.ask.approval(tool);
-    yield* [] as EngineEvent[];
-  });
+  const clock = mockClock(t, 0);
+  const { conversations, events } = setup(
+    async function* (call) {
+      await call.ask.approval(tool);
+      yield* [] as EngineEvent[];
+    },
+    undefined,
+    clock.now,
+  );
   for (const id of ["chat:1", "chat:2", "chat:3"]) {
     await conversations.put(id, config);
   }
   await conversations.input("chat:1", "x");
   await until(() => requestedCount(events) === 1);
-  t.mock.timers.tick(10);
+  clock.tick(10);
   await conversations.input("chat:2", "x");
   await conversations.input("chat:3", "x");
   await until(() => requestedCount(events) === 3);
