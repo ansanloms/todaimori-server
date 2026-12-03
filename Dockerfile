@@ -6,21 +6,25 @@
 ARG NODE_VERSION
 FROM docker.io/node:${NODE_VERSION}-trixie-slim
 
+# bubblewrap: CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 のとき、Claude Code が子 process (Bash・hook・stdio MCP) を
+# 別の user・PID namespace で動かし、認証情報を環境から除くのに使う。
 # ca-certificates: curl / Agent SDK 同梱バイナリの TLS 検証。
 # curl: workspace の skill が REST API を叩く手段。
 # git: Claude Code が使う。
 # jq: workspace の skill が REST API 応答を整形する手段。
 # tini: PID 1 の init。Claude Code の子 process や Bash の背景 process の孤児を回収し、zombie を溜めない。
 # tzdata: TZ を解決するため。TZ は実行時に環境変数で渡す。
-# Claude Code のサンドボックス (bubblewrap・socat) は入れていない。Docker の既定の seccomp の下では
-# bwrap が namespace を作れないので、この構成では使えない。
+# Docker の既定の seccomp の下では bwrap が namespace を作れない。使うには、既定のプロファイルに
+# unshare・clone・mount・umount2・pivot_root を許可として足した seccomp プロファイルを、実行時に
+# security_opt で渡す (配備側の責務)。
+# socat は入れていない。Claude Code の sandbox のネットワーク隔離は使えない。
 # apt のパッケージの版は固定しない (hadolint DL3008)。Debian のミラーは古い版を消すので、版を固定すると
 # build が壊れる。base image の trixie の範囲で上がることを許す。
 # hadolint ignore=DL3008
 RUN <<EOF
 	set -e
 	apt-get update
-	apt-get install -y --no-install-recommends ca-certificates curl git jq tini tzdata
+	apt-get install -y --no-install-recommends bubblewrap ca-certificates curl git jq tini tzdata
 	apt-get clean
 	rm -rf /var/lib/apt/lists/*
 EOF
