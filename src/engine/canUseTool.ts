@@ -112,7 +112,7 @@ export function createCanUseTool(
     const answered =
       toolName === "AskUserQuestion"
         ? askQuestion(ask, input, logger, sessionId)
-        : askApproval(ask, toolName, input, options, logger);
+        : askApproval(ask, toolName, input, options, logger, sessionId);
     let onAbort = () => {};
     const aborted = new Promise<PermissionResult>((resolve) => {
       onAbort = () => {
@@ -149,13 +149,30 @@ async function askApproval(
     suggestions?: PermissionUpdate[];
     description?: string;
     suppressAlwaysAllowRule?: boolean;
+    decisionReason?: string;
   },
   logger: Logger,
+  sessionId: () => string | undefined,
 ): Promise<PermissionResult> {
   // SDK が「常に許可」を出さないよう求めているときは、規則を付けない。
   const rules = options.suppressAlwaysAllowRule
     ? undefined
     : approvalRules(options.suggestions);
+  // 「常に許可」が出なかった原因を切り分けるため、SDK が渡した材料を残す。
+  const session = sessionId();
+  logger.debug("SDK から承認の求めを受けた。", {
+    ...(session === undefined
+      ? {}
+      : { "todaimori.engine.session.id": session }),
+    "todaimori.approval.tool_name": toolName,
+    "todaimori.approval.suggestion_count": options.suggestions?.length ?? 0,
+    "todaimori.approval.rule_count": rules?.length ?? 0,
+    "todaimori.approval.suppress_always_allow_rule":
+      options.suppressAlwaysAllowRule ?? false,
+    ...(options.decisionReason === undefined || options.decisionReason === ""
+      ? {}
+      : { "todaimori.approval.decision_reason": options.decisionReason }),
+  });
   const answer = await ask.approval({
     toolName,
     input,

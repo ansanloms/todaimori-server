@@ -497,6 +497,80 @@ test("createCanUseTool: 規則を出していない allowAlways を allow に写
   );
 });
 
+test("createCanUseTool: 承認を求めるとき、SDK が渡した材料を debug で出す", async () => {
+  const logger = recordingLogger();
+  const ask: Ask = {
+    approval: async () => ({ answer: "allow" }),
+    question: async () => {
+      throw new Error("使わない。");
+    },
+  };
+  const received = (): Record<string, unknown>[] =>
+    logger
+      .linesOf("debug")
+      .filter((line) => line.msg === "SDK から承認の求めを受けた。")
+      .map((line) => line.context);
+
+  await createCanUseTool(ask, logger)(
+    "Bash",
+    { command: "ls" },
+    {
+      ...canUseToolOptions(),
+      suggestions: [
+        {
+          type: "addRules",
+          rules: [{ toolName: "Bash", ruleContent: "ls:*" }],
+          behavior: "allow",
+          destination: "session",
+        },
+        { type: "setMode", mode: "acceptEdits", destination: "session" },
+      ],
+      decisionReason: "理由",
+    },
+  );
+  assert.deepEqual(received(), [
+    {
+      "todaimori.approval.tool_name": "Bash",
+      "todaimori.approval.suggestion_count": 2,
+      "todaimori.approval.rule_count": 1,
+      "todaimori.approval.suppress_always_allow_rule": false,
+      "todaimori.approval.decision_reason": "理由",
+    },
+  ]);
+
+  await createCanUseTool(ask, logger)(
+    "Bash",
+    { command: "ls" },
+    {
+      ...canUseToolOptions(),
+      suppressAlwaysAllowRule: true,
+      suggestions: [
+        {
+          type: "addRules",
+          rules: [{ toolName: "Bash", ruleContent: "ls:*" }],
+          behavior: "allow",
+          destination: "session",
+        },
+      ],
+      decisionReason: "",
+    },
+  );
+  assert.deepEqual(received()[1], {
+    "todaimori.approval.tool_name": "Bash",
+    "todaimori.approval.suggestion_count": 1,
+    "todaimori.approval.rule_count": 0,
+    "todaimori.approval.suppress_always_allow_rule": true,
+  });
+
+  await createCanUseTool(ask, logger, () => "session-1")(
+    "Bash",
+    { command: "ls" },
+    canUseToolOptions(),
+  );
+  assert.equal(received()[2]["todaimori.engine.session.id"], "session-1");
+  assert.equal("todaimori.engine.session.id" in received()[0], false);
+});
+
 test("createCanUseTool: 質問の中断には、承認の属性を載せない", async () => {
   const logger = recordingLogger();
   const ask: Ask = {

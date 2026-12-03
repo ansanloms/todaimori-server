@@ -22,11 +22,12 @@ import type { LogLevel } from "../logLevel.ts";
 // - error: 例外や相手の拒否で処理が果たせなかったこと (err を付ける)。
 // 1 件の実行・接続の中で大量に出るもの (SDK のメッセージ 1 件ごと、SSE への 1 書き込みごと、イベントを流すごと) は出さず、実行・購読の単位 (始めた・終えた・件数) で出す。
 // 要求の検査で 400 を返し、理由を client に返すもの (body・ID・クエリの検査、規則の無い allowAlways、質問に合わない答え) は debug。返す相手がいないもの (AI の不正な入力など) は warn。
-// 規約: 機微になりうる項目は logger.debug にだけ渡し、ほかの水準には長さや件数を渡す。対象は次の 7 つ。
+// 規約: 機微になりうる項目は logger.debug にだけ渡し、ほかの水準には長さや件数を渡す。対象は次の 8 つ。
 // - todaimori.message.text
 // - todaimori.conversation.system_prompt
 // - todaimori.approval.input
 // - todaimori.approval.comment
+// - todaimori.approval.decision_reason
 // - todaimori.question.items
 // - todaimori.question.answers
 // - todaimori.question.comment
