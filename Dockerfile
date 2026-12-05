@@ -29,6 +29,14 @@ RUN <<EOF
 	rm -rf /var/lib/apt/lists/*
 EOF
 
+# ベースイメージの node ユーザ (uid・gid 1000) を todaimori に改名する。ホームは /home/todaimori になる。
+# uid・gid は 1000 のまま保つ。ホスト側の mount の所有者と、同じディレクトリを書く client の uid に合わせるため。
+RUN <<EOF
+	set -e
+	groupmod --new-name todaimori node
+	usermod --login todaimori --home /home/todaimori --move-home node
+EOF
+
 # /data は実行時データの置き場。永続化したい場合は、ここにホストのディレクトリか volume を mount する。
 # ホスト側のディレクトリは、uid 1000 が書ける状態にしておく。
 RUN <<EOF
@@ -60,7 +68,7 @@ COPY src ./src
 # ホストへポートを公開しない。公開する場合は 127.0.0.1 に bind する (例: 127.0.0.1:3000:3000)。
 ENV HOST=0.0.0.0 PORT=3000 TODAIMORI_DATA_DIR=/data
 
-# node ユーザ (uid・gid 1000)。hadolint DL3066 のため数値で指定する。
+# todaimori ユーザ (uid・gid 1000)。hadolint DL3066 のため数値で指定する。
 USER 1000:1000
 
 # tini を PID 1 にし、SIGTERM を node に届ける。npm を介さず node を直接起動する。
