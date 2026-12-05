@@ -194,6 +194,49 @@ test("put は内容が違えば config を丸ごと置き換え、sessionId を�
   ]);
 });
 
+test("put は permissionMode だけが違えば置き換え、conversation.updated を流す", async () => {
+  const { conversations, store, events } = setup();
+  await conversations.put("chat:1", config);
+
+  const next: ConversationConfig = { ...config, permissionMode: "plan" };
+  const result = await conversations.put("chat:1", next);
+
+  assert.deepEqual(result, {
+    conversation: { id: "chat:1", config: next },
+    created: false,
+  });
+  assert.deepEqual(await store.get("chat:1"), { config: next });
+  assert.deepEqual(events, [
+    {
+      type: "conversation.updated",
+      conversation: { id: "chat:1", config: next },
+    },
+  ]);
+});
+
+test("put は同じ permissionMode なら何も変えず、イベントを流さない", async () => {
+  const { conversations, store, events } = setup();
+  const withMode: ConversationConfig = { ...config, permissionMode: "plan" };
+  await conversations.put("chat:1", withMode);
+
+  const result = await conversations.put("chat:1", { ...withMode });
+
+  assert.equal(result.created, false);
+  assert.deepEqual(await store.get("chat:1"), { config: withMode });
+  assert.deepEqual(events, []);
+});
+
+test("permissionMode が無いまま保存された会話を読め、実行の config にも permissionMode が無い", async () => {
+  const { conversations, store, events, calls } = setup();
+  await store.put("chat:1", { config });
+
+  await conversations.input("chat:1", "1");
+  await until(() => idles(events) === 1);
+
+  assert.deepEqual(calls[0].config, config);
+  assert.equal("permissionMode" in calls[0].config, false);
+});
+
 test("input は会話が無ければ notFound を返し、実行しない", async () => {
   const { conversations, events, calls } = setup();
 

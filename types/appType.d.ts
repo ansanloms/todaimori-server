@@ -45,6 +45,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                             model: string;
                             effort: string;
                             systemPrompt?: string | undefined;
+                            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
                         };
                     };
                     toolName: string;
@@ -233,6 +234,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                             model: string;
                             effort: string;
                             systemPrompt?: string | undefined;
+                            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
                         };
                     };
                     questions: {
@@ -418,6 +420,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         model: string;
                         effort: string;
                         systemPrompt?: string | undefined;
+                        permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
                     };
                 };
             };
@@ -428,6 +431,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                     model: string;
                     effort: string;
                     systemPrompt?: string | undefined;
+                    permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
                 };
             };
             outputFormat: "json";
@@ -442,6 +446,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         model: string;
                         effort: string;
                         systemPrompt?: string | undefined;
+                        permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
                     };
                 };
             };
@@ -452,6 +457,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                     model: string;
                     effort: string;
                     systemPrompt?: string | undefined;
+                    permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
                 };
             };
             outputFormat: "json";
@@ -466,6 +472,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         model: string;
                         effort: string;
                         systemPrompt?: string | undefined;
+                        permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
                     };
                 };
             };
@@ -489,6 +496,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         model: string;
                         effort: string;
                         systemPrompt?: string | undefined;
+                        permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
                     };
                 };
             };
@@ -512,6 +520,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         model: string;
                         effort: string;
                         systemPrompt?: string | undefined;
+                        permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
                     };
                 };
             };

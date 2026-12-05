@@ -152,7 +152,12 @@ export function buildQueryOptions(
     // user は設定用ディレクトリを読む (覚えた許可の規則が在る)。
     // project は cwd である workspace の CLAUDE.md と .claude/ (rules・skills・settings.json) を読む。
     settingSources: ["user", "project"],
-    permissionMode: "default",
+    // 省くと SDK は settings の permissions.defaultMode か auto を選ぶので、無ければ default を明示する。
+    permissionMode: config.permissionMode ?? "default",
+    // bypassPermissions は、この項目が無いと SDK が受け付けない。
+    ...(config.permissionMode === "bypassPermissions"
+      ? { allowDangerouslySkipPermissions: true }
+      : {}),
     env: { ...process.env, CLAUDE_CONFIG_DIR: deps.configDir },
   };
 }

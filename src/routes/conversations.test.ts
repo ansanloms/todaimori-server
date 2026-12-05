@@ -44,6 +44,15 @@ test("PUT /conversations/{id} は作成で 201、置き換えで 200 を返す",
   });
 });
 
+test("PUT /conversations/{id} は permissionMode を受け、応答の config に返す", async () => {
+  const { app } = setup();
+  const withMode = { ...config, permissionMode: "acceptEdits" };
+
+  const created = await putConversation(app, "chat:1", { config: withMode });
+  assert.equal(created.status, 201);
+  assert.deepEqual(await created.json(), { id: "chat:1", config: withMode });
+});
+
 test("PUT /conversations/{id} は不正な ID・config・未知の項目に 400 を返す", async () => {
   const { app } = setup();
 
@@ -58,6 +67,7 @@ test("PUT /conversations/{id} は不正な ID・config・未知の項目に 400 
     { config: { model: "haiku" } },
     { config: { model: "", effort: "low" } },
     { config: { ...config, systemPrompt: "  " } },
+    { config: { ...config, permissionMode: "nope" } },
     { config, extra: 1 },
   ]) {
     await assertProblem(
