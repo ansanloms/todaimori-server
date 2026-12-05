@@ -15,5 +15,6 @@ export const ResponsePutConversationsId_systemPrompt = {
     model: "opus",
     effort: "high",
     systemPrompt: "回答は日本語で、結論から先に書く。",
+    permissionMode: "acceptEdits",
   },
 } satisfies v.InferOutput<typeof responsePutConversationsIdSchema>;

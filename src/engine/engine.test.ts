@@ -271,6 +271,31 @@ test("buildQueryOptions: config.systemPrompt があれば append に付く", () 
   });
 });
 
+test("buildQueryOptions: permissionMode を付けるとその値が届き、allowDangerouslySkipPermissions は付かない", () => {
+  const options = buildQueryOptions(deps, {
+    config: { ...baseConfig, permissionMode: "acceptEdits" },
+  });
+
+  assert.equal(options.permissionMode, "acceptEdits");
+  assert.equal("allowDangerouslySkipPermissions" in options, false);
+});
+
+test("buildQueryOptions: bypassPermissions では allowDangerouslySkipPermissions を true にする", () => {
+  const options = buildQueryOptions(deps, {
+    config: { ...baseConfig, permissionMode: "bypassPermissions" },
+  });
+
+  assert.equal(options.permissionMode, "bypassPermissions");
+  assert.equal(options.allowDangerouslySkipPermissions, true);
+});
+
+test("buildQueryOptions: permissionMode が無ければ default を渡し、allowDangerouslySkipPermissions は付かない", () => {
+  const options = buildQueryOptions(deps, { config: baseConfig });
+
+  assert.equal(options.permissionMode, "default");
+  assert.equal("allowDangerouslySkipPermissions" in options, false);
+});
+
 test("buildQueryOptions: resume は sessionId があるときだけ付く", () => {
   const without = buildQueryOptions(deps, { config: baseConfig });
   const withId = buildQueryOptions(deps, {

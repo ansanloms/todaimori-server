@@ -6,6 +6,7 @@ declare function probe(): {
             model: string;
             effort: string;
             systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
         };
     };
     correlationId?: string | undefined;
@@ -17,6 +18,7 @@ declare function probe(): {
             model: string;
             effort: string;
             systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
         };
     };
     failure: {
@@ -35,6 +37,7 @@ declare function probe(): {
             model: string;
             effort: string;
             systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
         };
     };
     correlationId?: string | undefined;
@@ -46,6 +49,7 @@ declare function probe(): {
             model: string;
             effort: string;
             systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
         };
     };
 } | {
@@ -56,6 +60,7 @@ declare function probe(): {
             model: string;
             effort: string;
             systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
         };
     };
     message: {
@@ -73,6 +78,7 @@ declare function probe(): {
                 model: string;
                 effort: string;
                 systemPrompt?: string | undefined;
+                permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
             };
         };
         toolName: string;
@@ -94,6 +100,7 @@ declare function probe(): {
                 model: string;
                 effort: string;
                 systemPrompt?: string | undefined;
+                permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
             };
         };
         toolName: string;
@@ -115,6 +122,7 @@ declare function probe(): {
                 model: string;
                 effort: string;
                 systemPrompt?: string | undefined;
+                permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
             };
         };
         toolName: string;
@@ -138,6 +146,7 @@ declare function probe(): {
                 model: string;
                 effort: string;
                 systemPrompt?: string | undefined;
+                permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
             };
         };
         questions: {
@@ -162,6 +171,7 @@ declare function probe(): {
                 model: string;
                 effort: string;
                 systemPrompt?: string | undefined;
+                permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
             };
         };
         questions: {
@@ -190,6 +200,7 @@ declare function probe(): {
                 model: string;
                 effort: string;
                 systemPrompt?: string | undefined;
+                permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
             };
         };
         questions: {
