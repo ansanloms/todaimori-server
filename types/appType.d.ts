@@ -426,6 +426,54 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
             };
         } | {
             output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 400;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    config: {
+                        model: string;
+                        effort: string;
+                        systemPrompt?: string | undefined;
+                        permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+                    };
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 500;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    config: {
+                        model: string;
+                        effort: string;
+                        systemPrompt?: string | undefined;
+                        permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+                    };
+                };
+            };
+        } | {
+            output: {
                 id: string;
                 config: {
                     model: string;
@@ -462,54 +510,6 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
             };
             outputFormat: "json";
             status: 201;
-            input: {
-                param: {
-                    id: string;
-                };
-            } & {
-                json: {
-                    config: {
-                        model: string;
-                        effort: string;
-                        systemPrompt?: string | undefined;
-                        permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
-                    };
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 400;
-            input: {
-                param: {
-                    id: string;
-                };
-            } & {
-                json: {
-                    config: {
-                        model: string;
-                        effort: string;
-                        systemPrompt?: string | undefined;
-                        permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
-                    };
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 500;
             input: {
                 param: {
                     id: string;
@@ -859,20 +859,6 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
     "/schedulers/:id": {
         $get: {
             output: {
-                id: string;
-                input: string;
-                schedule: string;
-                once: boolean;
-            };
-            outputFormat: "json";
-            status: 200;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        } | {
-            output: {
                 type: string;
                 title: string;
                 status: number;
@@ -916,6 +902,20 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                     id: string;
                 };
             };
+        } | {
+            output: {
+                id: string;
+                input: string;
+                schedule: string;
+                once: boolean;
+            };
+            outputFormat: "json";
+            status: 200;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
         };
     };
 } & {
@@ -930,46 +930,6 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
             };
             outputFormat: "json";
             status: 400;
-            input: {
-                param: {
-                    id: string;
-                };
-            } & {
-                json: {
-                    input: string;
-                    schedule: string;
-                    once?: boolean | undefined;
-                };
-            };
-        } | {
-            output: {
-                id: string;
-                input: string;
-                schedule: string;
-                once: boolean;
-            };
-            outputFormat: "json";
-            status: 200;
-            input: {
-                param: {
-                    id: string;
-                };
-            } & {
-                json: {
-                    input: string;
-                    schedule: string;
-                    once?: boolean | undefined;
-                };
-            };
-        } | {
-            output: {
-                id: string;
-                input: string;
-                schedule: string;
-                once: boolean;
-            };
-            outputFormat: "json";
-            status: 201;
             input: {
                 param: {
                     id: string;
@@ -1012,6 +972,46 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
             };
             outputFormat: "json";
             status: 500;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
+                };
+            };
+        } | {
+            output: {
+                id: string;
+                input: string;
+                schedule: string;
+                once: boolean;
+            };
+            outputFormat: "json";
+            status: 200;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
+                };
+            };
+        } | {
+            output: {
+                id: string;
+                input: string;
+                schedule: string;
+                once: boolean;
+            };
+            outputFormat: "json";
+            status: 201;
             input: {
                 param: {
                     id: string;

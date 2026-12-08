@@ -1,33 +1,54 @@
 declare function probe(): {
-    type: "conversation.updated";
-    conversation: {
+    type: "approval.rejected";
+    approval: {
         id: string;
-        config: {
-            model: string;
-            effort: string;
-            systemPrompt?: string | undefined;
-            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+        conversation: {
+            id: string;
+            config: {
+                model: string;
+                effort: string;
+                systemPrompt?: string | undefined;
+                permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+            };
         };
+        toolName: string;
+        input: {
+            [x: string]: unknown;
+        };
+        description?: string | undefined;
+        rules?: string[] | undefined;
+        requestedAt: string;
+        expiresAt: string;
     };
+    reason: "cancelled" | "declined" | "expired";
+    comment?: string | undefined;
 } | {
-    type: "failure";
-    conversation: {
+    type: "question.rejected";
+    question: {
         id: string;
-        config: {
-            model: string;
-            effort: string;
-            systemPrompt?: string | undefined;
-            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+        conversation: {
+            id: string;
+            config: {
+                model: string;
+                effort: string;
+                systemPrompt?: string | undefined;
+                permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+            };
         };
+        questions: {
+            question: string;
+            header: string;
+            options: {
+                label: string;
+                description: string;
+            }[];
+            multiSelect: boolean;
+        }[];
+        requestedAt: string;
+        expiresAt: string;
     };
-    failure: {
-        type: string;
-        title: string;
-        status: number;
-        detail?: string | undefined;
-        instance?: string | undefined;
-    };
-    correlationId?: string | undefined;
+    reason: "cancelled" | "declined" | "expired";
+    comment?: string | undefined;
 } | {
     type: "conversation.running";
     conversation: {
@@ -52,6 +73,17 @@ declare function probe(): {
         };
     };
     correlationId?: string | undefined;
+} | {
+    type: "conversation.updated";
+    conversation: {
+        id: string;
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+        };
+    };
 } | {
     type: "message.delta";
     conversation: {
@@ -82,6 +114,25 @@ declare function probe(): {
     message: {
         id: string;
         text: string;
+    };
+    correlationId?: string | undefined;
+} | {
+    type: "failure";
+    conversation: {
+        id: string;
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+        };
+    };
+    failure: {
+        type: string;
+        title: string;
+        status: number;
+        detail?: string | undefined;
+        instance?: string | undefined;
     };
     correlationId?: string | undefined;
 } | {
@@ -128,30 +179,6 @@ declare function probe(): {
         requestedAt: string;
         expiresAt: string;
     };
-} | {
-    type: "approval.rejected";
-    approval: {
-        id: string;
-        conversation: {
-            id: string;
-            config: {
-                model: string;
-                effort: string;
-                systemPrompt?: string | undefined;
-                permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
-            };
-        };
-        toolName: string;
-        input: {
-            [x: string]: unknown;
-        };
-        description?: string | undefined;
-        rules?: string[] | undefined;
-        requestedAt: string;
-        expiresAt: string;
-    };
-    reason: "cancelled" | "declined" | "expired";
-    comment?: string | undefined;
 } | {
     type: "question.requested";
     question: {
@@ -206,33 +233,6 @@ declare function probe(): {
         labels?: string[] | undefined;
         text?: string | undefined;
     }[];
-} | {
-    type: "question.rejected";
-    question: {
-        id: string;
-        conversation: {
-            id: string;
-            config: {
-                model: string;
-                effort: string;
-                systemPrompt?: string | undefined;
-                permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
-            };
-        };
-        questions: {
-            question: string;
-            header: string;
-            options: {
-                label: string;
-                description: string;
-            }[];
-            multiSelect: boolean;
-        }[];
-        requestedAt: string;
-        expiresAt: string;
-    };
-    reason: "cancelled" | "declined" | "expired";
-    comment?: string | undefined;
 } | {
     type: "scheduler.triggered";
     scheduler: {

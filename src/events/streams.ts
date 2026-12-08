@@ -1,4 +1,5 @@
 import type { Logger } from "../logging/logging.ts";
+import { raceTimeout } from "../raceTimeout.ts";
 
 // 閉じるのを待つ上限 (ミリ秒)。超えた接続は abort で打ち切り、node の応答があればその socket も破棄する。
 // 流し切りと close は client が読むまで終わらない。読まずに繋いだままの client が 1 つ居ても、shutdown を止めないための上限。
@@ -29,33 +30,24 @@ export function createEventStreams(options: {
     close: () => Promise<void>,
     abort: () => void,
   ): Promise<void> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let expired = false;
-    const timedOut = new Promise<"timeout">((resolve) => {
-      timer = setTimeout(() => {
-        expired = true;
-        resolve("timeout");
-      }, closeTimeoutMs);
-    });
-    try {
+    const result = await raceTimeout(closeTimeoutMs, (isExpired) => {
       // close が同期に投げても rejected の promise にする。
       const closed = new Promise<void>((resolve) => resolve(close()));
       // 上限を超えた後の失敗は race に拾われないので、ここで出力する。上限内の失敗は race 経由で呼び出し側が出力する。
       closed.catch((err: unknown) => {
-        if (expired) {
+        if (isExpired()) {
           logger.error("SSE の接続を閉じる処理が、上限を超えた後に失敗した。", {
             err,
           });
         }
       });
-      if ((await Promise.race([closed, timedOut])) === "timeout") {
-        logger.warn("上限内に閉じなかったので SSE の接続を打ち切った。", {
-          "todaimori.subscription.close_timeout_ms": closeTimeoutMs,
-        });
-        abort();
-      }
-    } finally {
-      clearTimeout(timer);
+      return closed;
+    });
+    if (result === "timeout") {
+      logger.warn("上限内に閉じなかったので SSE の接続を打ち切った。", {
+        "todaimori.subscription.close_timeout_ms": closeTimeoutMs,
+      });
+      abort();
     }
   }
   // closeAll が呼ばれた後は、新しい接続を登録せず、その場で閉じる。
