@@ -9,7 +9,7 @@ import { createApp } from "../app.ts";
 import { silentLogger } from "../logging/logging.ts";
 
 // 版の正本は package.json である。
-const { version } = JSON.parse(
+const { version }: { version: string } = JSON.parse(
   readFileSync(path.join(import.meta.dirname, "../../package.json"), "utf8"),
 );
 

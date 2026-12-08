@@ -37,6 +37,7 @@ mkdirSync(configDir, { recursive: true });
 const answerTimeoutSeconds = readAnswerTimeoutSeconds(
   process.env.TODAIMORI_ANSWER_TIMEOUT_SECONDS,
 );
+const answerTimeoutMs = answerTimeoutSeconds * 1000;
 
 // ログの水準の下限。
 const logLevel = readLogLevel(process.env.LOG_LEVEL);
@@ -55,7 +56,7 @@ const conversations = createConversations({
   store: conversationStore,
   events,
   engine: createClaudeEngine({ cwd: workspaceDir, configDir, logger }),
-  answerTimeoutMs: answerTimeoutSeconds * 1000,
+  answerTimeoutMs,
   logger,
 });
 const scheduling = createScheduling({ schedulers, events, logger });
@@ -82,7 +83,7 @@ const server = serve(
     logger.info("待ち受けを始めた。", {
       "server.address": info.address,
       "server.port": info.port,
-      "todaimori.answer_timeout_ms": answerTimeoutSeconds * 1000,
+      "todaimori.answer_timeout_ms": answerTimeoutMs,
     });
   },
 );
