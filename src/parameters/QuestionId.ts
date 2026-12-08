@@ -1,9 +1,9 @@
 import * as v from "valibot";
-import { pd } from "../schemas/common.ts";
+import { nonEmpty, pd } from "../schemas/common.ts";
 
 export const questionIdSchema = v.pipe(
   v.object({
-    id: v.pipe(v.string(), v.minLength(1), v.description(pd("QuestionId"))),
+    id: nonEmpty(pd("QuestionId")),
   }),
   v.metadata({ ref: "QuestionId" }),
 );
