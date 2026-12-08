@@ -13,6 +13,7 @@ import {
   scheduler,
   setup,
   trigger,
+  until,
 } from "../testing/app.ts";
 import { MAX_PENDING_WRITES } from "./events.ts";
 
@@ -41,7 +42,7 @@ test("GET /events は接続で 1 行、切断で 1 行を info で出し、切�
 
   await reader.cancel();
   // abort の通知を待つ。
-  await waitFor(() => logger.linesOf("info").length >= 2);
+  await until(() => logger.linesOf("info").length >= 2);
   // 二重に出ないことを、少し回してから確かめる。
   for (let i = 0; i < 5; i += 1) {
     await new Promise((resolve) => setImmediate(resolve));
@@ -66,7 +67,7 @@ test("server を止めて閉じた切断の行には、その理由を添える"
   await reader.cancel();
   const isClosed = (line: { msg: string }) =>
     line.msg === "イベントの購読が切れた。";
-  await waitFor(() => logger.lines.some(isClosed));
+  await until(() => logger.lines.some(isClosed));
   // 二重に出ないことを、少し回してから確かめる。
   for (let i = 0; i < 5; i += 1) {
     await new Promise((resolve) => setImmediate(resolve));
@@ -82,14 +83,6 @@ test("server を止めて閉じた切断の行には、その理由を添える"
   );
 });
 
-// 条件が満たされるまで、event loop を回して待つ。回数で打ち切り、時間の絶対値には頼らない。
-async function waitFor(condition: () => boolean) {
-  for (let i = 0; i < 1000 && !condition(); i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  assert.ok(condition());
-}
-
 test("GET /events は再現が失敗すると、失敗を logger に出し、console.error には出さず、接続を閉じる", async (t) => {
   const consoleError = t.mock.method(console, "error", () => {});
   const { app, logger, conversations, subscriptions } = setup();
@@ -102,7 +95,7 @@ test("GET /events は再現が失敗すると、失敗を logger に出し、con
   const { reader } = await connect(app);
   // 接続が閉じれば、body は終わる。
   assert.equal((await reader.read()).done, true);
-  await waitFor(() => logger.errors().length > 0);
+  await until(() => logger.errors().length > 0);
 
   assert.equal(consoleError.mock.callCount(), 0);
   assert.equal(logger.errors().length, 1);
@@ -144,13 +137,13 @@ test("GET /events は再現の後に想定しない例外が起きても、後�
   };
 
   const { reader } = await connect(app);
-  await waitFor(() => subscriptions() === 1);
+  await until(() => subscriptions() === 1);
   assert.equal(registered, 1);
   events.publish({ bad: 1n } as never);
   open();
   // 接続が閉じれば、body は終わる。
   assert.equal((await reader.read()).done, true);
-  await waitFor(() => logger.errors().length > 0);
+  await until(() => logger.errors().length > 0);
 
   assert.equal(consoleError.mock.callCount(), 0);
   assert.equal(logger.errors().length, 1);

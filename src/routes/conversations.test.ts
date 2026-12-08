@@ -9,6 +9,7 @@ import {
   postInput,
   putConversation,
   setup,
+  until,
 } from "../testing/app.ts";
 
 const INVALID_CONFIG = "config に受け付けられない値または項目がある。";
@@ -18,14 +19,6 @@ const INVALID_INPUT_FILES =
   "files は mediaType と data を文字列で持つ要素の配列で指定する。どちらも 1 文字以上にする。";
 const INVALID_INPUT_CORRELATION_ID = "correlationId は文字列で指定する。";
 const CONVERSATION_NOT_FOUND = "指定した会話が存在しない。";
-
-// 条件が満ちるまで、イベントループを回して待つ。
-async function until(condition: () => boolean): Promise<void> {
-  for (let i = 0; i < 1000 && !condition(); i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  assert.ok(condition(), "条件が満ちなかった。");
-}
 
 test("PUT /conversations/{id} は作成で 201、置き換えで 200 を返す", async () => {
   const { app } = setup();

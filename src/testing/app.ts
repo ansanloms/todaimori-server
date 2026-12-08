@@ -175,16 +175,28 @@ export const TRIGGERED = `data: ${JSON.stringify({
 
 export const config = { model: "haiku", effort: "low" };
 
+// JSON (body が文字列ならそのまま) を送る。
+export function sendJson(
+  app: ReturnType<typeof createApp>,
+  method: string,
+  path: string,
+  body: unknown,
+  init: RequestInit = {},
+) {
+  return app.request(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+    ...init,
+  });
+}
+
 export function putConversation(
   app: ReturnType<typeof createApp>,
   id: string,
   body: unknown,
 ) {
-  return app.request(`/conversations/${id}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: typeof body === "string" ? body : JSON.stringify(body),
-  });
+  return sendJson(app, "PUT", `/conversations/${id}`, body);
 }
 
 export function postInput(
@@ -192,11 +204,37 @@ export function postInput(
   id: string,
   body: unknown,
 ) {
-  return app.request(`/conversations/${id}/inputs`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: typeof body === "string" ? body : JSON.stringify(body),
-  });
+  return sendJson(app, "POST", `/conversations/${id}/inputs`, body);
+}
+
+// 条件が満たされるまで、event loop を回して待つ。回数で打ち切り、時間の絶対値には頼らない。
+export async function until(
+  condition: () => boolean,
+  message = "条件が満ちなかった。",
+): Promise<void> {
+  for (let i = 0; i < 1000 && !condition(); i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.ok(condition(), message);
+}
+
+// 一覧 (path) が n 件以上になるまで GET を取り直し、その items を返す。
+export async function itemsOf<T>(
+  app: ReturnType<typeof createApp>,
+  path: string,
+  n: number,
+  message: string,
+): Promise<T[]> {
+  for (let i = 0; i < 1000; i += 1) {
+    const { items } = (await (await app.request(path)).json()) as {
+      items: T[];
+    };
+    if (items.length >= n) {
+      return items;
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  throw new Error(message);
 }
 
 // 1 件ずつ JSON に読む。1 回の read に複数件が入っても取りこぼさない。

@@ -13,6 +13,7 @@ import type {
   QuestionReply,
 } from "../engine/engine.ts";
 import { createEventHub } from "../events/events.ts";
+import { until } from "../testing/app.ts";
 import { recordingLogger } from "../testing/logger.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
 import type { QuestionItem } from "../schemas/QuestionItem.ts";
@@ -128,14 +129,6 @@ const untilAborted = (call: Call): AsyncIterable<EngineEvent> => ({
     yield* [] as EngineEvent[];
   },
 });
-
-// 条件が満ちるまで、イベントループを回して待つ。
-async function until(condition: () => boolean): Promise<void> {
-  for (let i = 0; i < 1000 && !condition(); i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  assert.ok(condition(), "条件が満ちなかった。");
-}
 
 const types = (events: ServerEvent[]) => events.map((event) => event.type);
 const idles = (events: ServerEvent[]) =>

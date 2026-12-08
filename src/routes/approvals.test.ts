@@ -20,6 +20,8 @@ import {
   postInput,
   putConversation,
   setup,
+  sendJson,
+  itemsOf,
 } from "../testing/app.ts";
 
 const withRules: ApprovalRequest = {
@@ -29,20 +31,13 @@ const withRules: ApprovalRequest = {
 };
 
 // 承認が n 件になるまで GET /approvals を取り直す。
-async function approvalsOf(
-  app: ReturnType<typeof setup>["app"],
-  n: number,
-): Promise<{ id: string; toolName: string; rules?: string[] }[]> {
-  for (let i = 0; i < 1000; i += 1) {
-    const { items } = (await (await app.request("/approvals")).json()) as {
-      items: { id: string }[];
-    };
-    if (items.length >= n) {
-      return items as never;
-    }
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  throw new Error("承認が揃わなかった。");
+function approvalsOf(app: ReturnType<typeof setup>["app"], n: number) {
+  return itemsOf<{ id: string; toolName: string; rules?: string[] }>(
+    app,
+    "/approvals",
+    n,
+    "承認が揃わなかった。",
+  );
 }
 
 function answer(
@@ -51,12 +46,7 @@ function answer(
   body: unknown,
   init: RequestInit = {},
 ) {
-  return app.request(`/approvals/${id}/answer`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: typeof body === "string" ? body : JSON.stringify(body),
-    ...init,
-  });
+  return sendJson(app, "POST", `/approvals/${id}/answer`, body, init);
 }
 
 // 承認を 1 件求め、答えを記録して終わる実行を始める。
