@@ -81,7 +81,7 @@ function abortable(ask: Ask, signal: AbortSignal): Ask {
 
 function setup(
   script: (call: Call) => AsyncIterable<EngineEvent> = async function* (call) {
-    yield { type: "text", text: `echo: ${call.text}` };
+    yield { type: "text", messageId: "m1", text: `echo: ${call.text}` };
   },
   answerTimeoutMs = 60_000,
   now?: () => Temporal.Instant,
@@ -289,8 +289,8 @@ test("input の files は engine に渡り、待たせた入力でも入力ご�
 
 test("text は 1 件ごとに message.created になり、id が異なる", async () => {
   const { conversations, events } = setup(async function* () {
-    yield { type: "text", text: "1 つ目" };
-    yield { type: "text", text: "2 つ目" };
+    yield { type: "text", messageId: "m1", text: "1 つ目" };
+    yield { type: "text", messageId: "m2", text: "2 つ目" };
   });
   await conversations.put("chat:1", config);
 
@@ -303,6 +303,40 @@ test("text は 1 件ごとに message.created になり、id が異なる", asyn
     ["1 つ目", "2 つ目"],
   );
   assert.notEqual(created[0].message.id, created[1].message.id);
+});
+
+test("delta は message.delta として流れ、続く message.created と message.id が同じになる", async () => {
+  const { conversations, events, logger } = setup(async function* () {
+    yield { type: "delta", messageId: "m1", text: "こん" };
+    yield { type: "delta", messageId: "m1", text: "にちは" };
+    yield { type: "text", messageId: "m1", text: "こんにちは" };
+  });
+  await conversations.put("chat:1", config);
+
+  await conversations.input("chat:1", "やあ", [], "corr-1");
+  await until(() => idles(events) === 1);
+
+  assert.deepEqual(types(events), [
+    "conversation.running",
+    "message.delta",
+    "message.delta",
+    "message.created",
+    "conversation.idle",
+  ]);
+  const [, first, second, created] = events;
+  assert.equal(first.type, "message.delta");
+  assert.equal(second.type, "message.delta");
+  assert.equal(created.type, "message.created");
+  assert.deepEqual(first.message, { id: "m1" });
+  assert.equal(first.text, "こん");
+  assert.equal(second.text, "にちは");
+  assert.equal(first.correlationId, "corr-1");
+  assert.equal(created.message.id, "m1");
+  // 断片はログに出さない。応答を流した行は message.created の 1 件だけである。
+  assert.equal(
+    logger.lines.filter((line) => line.msg === "応答を流した。").length,
+    1,
+  );
 });
 
 test("複数の入力は 1 件ずつ直列に実行し、idle の後に次の running が流れる", async () => {
@@ -333,7 +367,7 @@ test("失敗すると failure、idle の順に流し、原因の文と ID を載
       if (call.text === "1") {
         throw thrown;
       }
-      yield { type: "text", text: "ok" };
+      yield { type: "text", messageId: "m1", text: "ok" };
     },
   );
   await conversations.put("chat:1", config);
@@ -454,7 +488,7 @@ test("failure の detail は、message が文字列でない Error (数値) で�
 test("session を保存し、次の実行へ渡す", async () => {
   const { conversations, store, events, calls } = setup(async function* () {
     yield { type: "session", sessionId: "session-1" };
-    yield { type: "text", text: "ok" };
+    yield { type: "text", messageId: "m1", text: "ok" };
   });
   await conversations.put("chat:1", config);
 
@@ -480,7 +514,7 @@ test("実行中の put は、その実行を元の設定のまま続け、次の
     if (call.text === "1") {
       await gate;
     }
-    yield { type: "text", text: "ok" };
+    yield { type: "text", messageId: "m1", text: "ok" };
   });
   await conversations.put("chat:1", config);
   await conversations.input("chat:1", "1");
@@ -513,7 +547,7 @@ test("running は実行中の会話だけを返す", async () => {
   });
   const { conversations, events } = setup(async function* () {
     await gate;
-    yield { type: "text", text: "ok" };
+    yield { type: "text", messageId: "m1", text: "ok" };
   });
   await conversations.put("chat:1", config);
   await conversations.put("chat:2", config);
@@ -538,7 +572,7 @@ test("会話ごとに並んで動く", async () => {
     if (call.text === "slow") {
       await gate;
     }
-    yield { type: "text", text: "ok" };
+    yield { type: "text", messageId: "m1", text: "ok" };
   });
   await conversations.put("chat:1", config);
   await conversations.put("chat:2", config);
@@ -663,7 +697,7 @@ test("stop の後の入力は実行され、sessionId を引き継ぐ", async ()
       await aborted(call.signal);
       return;
     }
-    yield { type: "text", text: "ok" };
+    yield { type: "text", messageId: "m1", text: "ok" };
   });
   await conversations.put("chat:1", config);
   await conversations.input("chat:1", "1");
@@ -770,7 +804,7 @@ test("delete の後に同じ ID で作り直した会話は、sessionId 無し�
       yield { type: "session", sessionId: "late-session" };
       return;
     }
-    yield { type: "text", text: "ok" };
+    yield { type: "text", messageId: "m1", text: "ok" };
   });
   await conversations.put("chat:1", config);
   await conversations.input("chat:1", "old");
@@ -900,7 +934,7 @@ const kinds = (events: ServerEvent[]) =>
 function askApproval(answers: ApprovalAnswer[]) {
   return async function* (call: Call): AsyncGenerator<EngineEvent> {
     answers.push(await call.ask.approval(tool));
-    yield { type: "text", text: "done" };
+    yield { type: "text", messageId: "m1", text: "done" };
   };
 }
 
@@ -1057,9 +1091,9 @@ test("comment の無い deny は実行を終え、ほかの待ちを cancelled �
           call.ask.approval(tool),
           call.ask.question({ questions: [item] }),
         ]);
-        yield { type: "text", text: "届かない" };
+        yield { type: "text", messageId: "m1", text: "届かない" };
       } else {
-        yield { type: "text", text: "next" };
+        yield { type: "text", messageId: "m1", text: "next" };
       }
     },
     { requested: 3 },
@@ -1210,7 +1244,7 @@ test("期限切れで、ほかの待ちは cancelled で打ち切られ、待た
           call.ask.question({ questions: [item] }),
         ]);
       }
-      yield { type: "text", text: "next" };
+      yield { type: "text", messageId: "m1", text: "next" };
     },
     { requested: 2, answerTimeoutMs: 1000, now: clock.now },
   );
@@ -1276,7 +1310,7 @@ test("質問への reply は question.resolved (answers 付き)、conversation.r
   const replies: QuestionReply[] = [];
   const { conversations, events } = await startWaiting(async function* (call) {
     replies.push(await call.ask.question({ questions: [item, multiItem] }));
-    yield { type: "text", text: "done" };
+    yield { type: "text", messageId: "m1", text: "done" };
   });
   const [question] = await conversations.questions();
   assert.deepEqual(events[1], { type: "question.requested", question });
@@ -1341,7 +1375,7 @@ test("decline は question.rejected (declined・comment 付き) を流し、実�
   const replies: QuestionReply[] = [];
   const { conversations, events } = await startWaiting(async function* (call) {
     replies.push(await call.ask.question({ questions: [item] }));
-    yield { type: "text", text: "done" };
+    yield { type: "text", messageId: "m1", text: "done" };
   });
   const [{ id }] = await conversations.questions();
 
@@ -1716,7 +1750,7 @@ test("close は待たせた入力を捨て、実行中の実行が終わって�
   });
   const { conversations, events, calls } = setup(async function* (call) {
     await gate;
-    yield { type: "text", text: `echo: ${call.text}` };
+    yield { type: "text", messageId: "m1", text: `echo: ${call.text}` };
   });
   await conversations.put("chat:1", config);
   await conversations.input("chat:1", "1");
@@ -1793,7 +1827,7 @@ test("correlationId は入力ごとに、running・message.created・failure・i
     if (call.text === "bad") {
       throw new Error("失敗");
     }
-    yield { type: "text", text: "ok" };
+    yield { type: "text", messageId: "m1", text: "ok" };
   });
   await conversations.put("chat:1", config);
 
@@ -1835,7 +1869,7 @@ test("running は実行中の入力の correlationId を返す", async () => {
   });
   const { conversations, events } = setup(async function* () {
     await gate;
-    yield { type: "text", text: "ok" };
+    yield { type: "text", messageId: "m1", text: "ok" };
   });
   await conversations.put("chat:1", config);
 
@@ -1878,7 +1912,7 @@ test("質問からの再開の conversation.running に correlationId が載る"
   const { conversations, events } = await startWaiting(
     async function* (call) {
       await call.ask.question({ questions: [item] });
-      yield { type: "text", text: "done" };
+      yield { type: "text", messageId: "m1", text: "done" };
     },
     { correlationId: "id-q" },
   );

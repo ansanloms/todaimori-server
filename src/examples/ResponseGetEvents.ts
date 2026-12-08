@@ -110,6 +110,20 @@ export const event_failure = {
     detail: "実行が失敗した: assistant message の error: rate_limit",
   },
 } satisfies ServerEvent;
+export const event_messageDelta = {
+  type: "message.delta",
+  conversation: {
+    id: "c-0001",
+    config: {
+      model: "opus",
+      effort: "high",
+    },
+  },
+  message: {
+    id: "m-0001",
+  },
+  text: "宿まであと ",
+} satisfies ServerEvent;
 export const event_messageCreated = {
   type: "message.created",
   conversation: {

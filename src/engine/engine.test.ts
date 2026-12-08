@@ -34,7 +34,7 @@ async function* stream(...messages: SDKMessage[]) {
   yield* messages;
 }
 
-async function collect(
+async function collectRaw(
   messages: AsyncIterable<SDKMessage>,
   previousSessionId?: string,
 ): Promise<EngineEvent[]> {
@@ -44,6 +44,37 @@ async function collect(
   }
   return events;
 }
+
+// messageId が空でない文字列であることを確かめ、比べやすいよう "<id>" に置き換える。
+async function collect(
+  messages: AsyncIterable<SDKMessage>,
+  previousSessionId?: string,
+): Promise<EngineEvent[]> {
+  return (await collectRaw(messages, previousSessionId)).map((event) => {
+    if (event.type === "session") {
+      return event;
+    }
+    assert.equal(typeof event.messageId, "string");
+    assert.notEqual(event.messageId, "");
+    return { ...event, messageId: "<id>" };
+  });
+}
+
+function streamEvent(event: object, parentToolUseId: string | null = null) {
+  return fake({
+    type: "stream_event",
+    event,
+    parent_tool_use_id: parentToolUseId,
+    session_id: "s1",
+  });
+}
+
+const blockStart = (index: number, type = "text") =>
+  streamEvent({ type: "content_block_start", index, content_block: { type } });
+const blockDelta = (index: number, delta: object) =>
+  streamEvent({ type: "content_block_delta", index, delta });
+const textDelta = (index: number, value: string) =>
+  blockDelta(index, { type: "text_delta", text: value });
 
 const text = (value: string) => ({ type: "text", text: value });
 const success = { subtype: "success", is_error: false, result: "" };
@@ -59,7 +90,7 @@ test("session_id が最初に現れたとき session を出し、同じ値では
 
   assert.deepEqual(events, [
     { type: "session", sessionId: "s1" },
-    { type: "text", text: "こんにちは" },
+    { type: "text", messageId: "<id>", text: "こんにちは" },
   ]);
 });
 
@@ -82,8 +113,8 @@ test("text block を 1 つずつ text として出し、空の text と他の bl
   );
 
   assert.deepEqual(events, [
-    { type: "text", text: "1 つ目" },
-    { type: "text", text: "2 つ目" },
+    { type: "text", messageId: "<id>", text: "1 つ目" },
+    { type: "text", messageId: "<id>", text: "2 つ目" },
   ]);
 });
 
@@ -102,8 +133,8 @@ test("tool を挟んでも、文の block だけを出す", async () => {
   );
 
   assert.deepEqual(events, [
-    { type: "text", text: "調べる。" },
-    { type: "text", text: "読んだ。" },
+    { type: "text", messageId: "<id>", text: "調べる。" },
+    { type: "text", messageId: "<id>", text: "読んだ。" },
   ]);
 });
 
@@ -117,7 +148,10 @@ test("subagent の中の文は出さない", async () => {
     "s1",
   );
 
-  assert.deepEqual(events, [{ type: "text", text: "本体の文" }]);
+  assert.deepEqual(
+    events.map((event) => event.type === "text" && event.text),
+    ["本体の文"],
+  );
 });
 
 function assistantWithError(textValue: string, error: string) {
@@ -146,7 +180,10 @@ test("error を持つ assistant message の文は出さず、成功の result �
     }
   }, /authentication_failed/);
 
-  assert.deepEqual(events, [{ type: "text", text: "本体の文" }]);
+  assert.deepEqual(
+    events.map((event) => event.type === "text" && event.text),
+    ["本体の文"],
+  );
 });
 
 test("error を持つ assistant message の後に result の失敗が来たら、result の失敗だけを throw する", async () => {
@@ -198,7 +235,10 @@ test("error の result は stream を最後まで回してから throw する", 
   }, /error_during_execution: 壊れた/);
 
   assert.deepEqual(seen, ["result の後"]);
-  assert.deepEqual(events, [{ type: "text", text: "後の文" }]);
+  assert.deepEqual(
+    events.map((event) => event.type === "text" && event.text),
+    ["後の文"],
+  );
 });
 
 test("is_error が true の success も失敗にする", async () => {
@@ -407,10 +447,11 @@ test("run: 実行中に abort されると messages.close() が呼ばれ、event
   }
 
   assert.equal(messages.close.mock.callCount(), 1);
-  assert.deepEqual(events, [
-    { type: "session", sessionId: "s1" },
-    { type: "text", text: "途中" },
-  ]);
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ["session", "text"],
+  );
+  assert.equal(events[1].type === "text" && events[1].text, "途中");
 });
 
 test("run: files が無ければ query の prompt は string で、あれば user message 1 件の AsyncIterable になる", async (t) => {
@@ -590,4 +631,129 @@ test("toEngineEvents: result が来たら debug で結果の要約を出し、SD
       ],
     ],
   );
+});
+
+test("stream_event の text_delta を delta として出し、続く text と messageId が同じになる", async () => {
+  const events = await collectRaw(
+    stream(
+      streamEvent({ type: "message_start" }),
+      blockStart(0),
+      textDelta(0, "宿まで"),
+      textDelta(0, "あと 40 km だ。"),
+      streamEvent({ type: "content_block_stop", index: 0 }),
+      assistant([text("宿まであと 40 km だ。")]),
+      result(success),
+    ),
+    "s1",
+  );
+
+  assert.equal(events.length, 3);
+  const [first, second, created] = events;
+  assert.equal(first.type, "delta");
+  assert.equal(second.type, "delta");
+  assert.equal(created.type, "text");
+  assert.equal(first.type === "delta" && first.text, "宿まで");
+  assert.equal(second.type === "delta" && second.text, "あと 40 km だ。");
+  assert.equal(typeof (created as { messageId: string }).messageId, "string");
+  assert.equal(
+    (first as { messageId: string }).messageId,
+    (created as { messageId: string }).messageId,
+  );
+  assert.equal(
+    (second as { messageId: string }).messageId,
+    (created as { messageId: string }).messageId,
+  );
+});
+
+test("text block が 2 つある message で、それぞれの delta と text の messageId が対応する", async () => {
+  const ids = (events: EngineEvent[]) =>
+    events.map((event) => (event.type === "session" ? "" : event.messageId));
+  // SDK が block ごとに assistant message を分ける形。
+  const split = await collectRaw(
+    stream(
+      streamEvent({ type: "message_start" }),
+      blockStart(0),
+      textDelta(0, "A"),
+      blockStart(1),
+      textDelta(1, "B"),
+      assistant([text("A")]),
+      assistant([text("B")]),
+      result(success),
+    ),
+    "s1",
+  );
+  // message 単位でまとめて出す形。
+  const merged = await collectRaw(
+    stream(
+      streamEvent({ type: "message_start" }),
+      blockStart(0),
+      textDelta(0, "A"),
+      blockStart(1),
+      textDelta(1, "B"),
+      assistant([text("A"), text("B")]),
+      result(success),
+    ),
+    "s1",
+  );
+
+  for (const events of [split, merged]) {
+    assert.deepEqual(
+      events.map((event) => event.type),
+      ["delta", "delta", "text", "text"],
+    );
+    const [a, b, textA, textB] = ids(events);
+    assert.notEqual(a, b);
+    assert.equal(textA, a);
+    assert.equal(textB, b);
+  }
+});
+
+test("subagent の中の stream_event と、text 以外の delta は出さない", async () => {
+  const events = await collect(
+    stream(
+      streamEvent({ type: "message_start" }, "toolu_1"),
+      blockStart(0),
+      textDelta(0, "本体の断片"),
+      streamEvent(
+        {
+          type: "content_block_start",
+          index: 5,
+          content_block: { type: "text" },
+        },
+        "toolu_1",
+      ),
+      streamEvent(
+        {
+          type: "content_block_delta",
+          index: 5,
+          delta: { type: "text_delta", text: "subagent の断片" },
+        },
+        "toolu_1",
+      ),
+      blockStart(1, "thinking"),
+      blockDelta(1, { type: "thinking_delta", thinking: "考え中" }),
+      blockDelta(0, { type: "text_delta", text: "" }),
+      result(success),
+    ),
+    "s1",
+  );
+
+  assert.deepEqual(events, [
+    { type: "delta", messageId: "<id>", text: "本体の断片" },
+  ]);
+});
+
+test("stream_event が無ければ、text だけを今までどおり出す", async () => {
+  const events = await collect(
+    stream(assistant([text("文")]), result(success)),
+    "s1",
+  );
+
+  assert.deepEqual(events, [{ type: "text", messageId: "<id>", text: "文" }]);
+});
+
+test("buildQueryOptions: includePartialMessages を true にする", () => {
+  const options = buildQueryOptions(deps, { config: baseConfig });
+
+  assert.equal(options.includePartialMessages, true);
 });

@@ -4,7 +4,7 @@
 
 ### correlationId
 
-`correlationId` は任意の文字列で、入力に付けると、その入力が起こした実行の `conversation.running`・`message.created`・`failure`・`conversation.idle` にそのまま載る。server は値を解釈せず、長さも文字種も検査しない。付けなければ、イベントにも付かない。承認と質問のイベントには載らない。
+`correlationId` は任意の文字列で、入力に付けると、その入力が起こした実行の `conversation.running`・`message.delta`・`message.created`・`failure`・`conversation.idle` にそのまま載る。server は値を解釈せず、長さも文字種も検査しない。付けなければ、イベントにも付かない。承認と質問のイベントには載らない。
 
 ### ファイル
 

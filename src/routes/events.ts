@@ -15,6 +15,7 @@ import {
   event_conversationUpdated,
   event_failure,
   event_messageCreated,
+  event_messageDelta,
   event_questionRejected,
   event_questionRequested,
   event_questionResolved,
@@ -52,6 +53,7 @@ export function createEventsRoutes(deps: {
       responses: {
         200: sseResponse("処理に成功した場合。", {
           conversationRunning: event_conversationRunning,
+          messageDelta: event_messageDelta,
           messageCreated: event_messageCreated,
           conversationIdle: event_conversationIdle,
           failure: event_failure,

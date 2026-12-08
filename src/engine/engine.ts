@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { deleteSession, query } from "@anthropic-ai/claude-agent-sdk";
 import type {
   EffortLevel,
@@ -15,7 +16,8 @@ import { createCanUseTool } from "./canUseTool.ts";
 // エンジンが流す出来事。SDK の語彙はこの外に出さない。
 export type EngineEvent =
   | { type: "session"; sessionId: string }
-  | { type: "text"; text: string };
+  | { type: "delta"; messageId: string; text: string }
+  | { type: "text"; messageId: string; text: string };
 
 // 実行が利用者に求める承認。rules は「今後は聞かない」で覚える規則の表示用の文字列で、無ければ覚えられない。
 export type ApprovalRequest = {
@@ -60,7 +62,12 @@ export interface Engine {
 
 // SDK の message の列を EngineEvent に写す。
 // - session_id が前と違えば session を出す (previousSessionId が最初の「前」)。
+// - subagent の外の stream_event について、text block の text_delta を delta として出す。text block ごとに ID を振る。
 // - subagent の外で error を持たない assistant message について、空でない text block を 1 つずつ text として出す。
+//   text の messageId は、同じ text block の delta の ID と同じである。
+//   SDK が assistant message を block ごとに出すか message 単位で出すかに依らないよう、
+//   ID は text block の開始順に待ち行列へ積み、完成した text block が content の順に先頭から取る。
+//   stream_event が無ければ待ち行列は空で、ID は text ごとに新しく振る。
 // - result が失敗なら、stream を最後まで回してから throw する。
 //   SDK は error の result の後にも throw するので、そのときはその throw が先に抜ける。
 // - subagent の外で error を持つ assistant message があった実行は、その文を出さない。
@@ -75,12 +82,42 @@ export async function* toEngineEvents(
   let sessionId = previousSessionId;
   let failure: Error | undefined;
   let assistantError: string | undefined;
+  // delta に振った ID のうち、完成した text block がまだ取っていないもの。message_start で空にする。
+  let pendingIds: string[] = [];
+  // いま流れている message の text block の index と、その ID。
+  let blockIds = new Map<number, string>();
   for await (const message of messages) {
     const messageSessionId =
       "session_id" in message ? message.session_id : undefined;
     if (messageSessionId !== undefined && messageSessionId !== sessionId) {
       sessionId = messageSessionId;
       yield { type: "session", sessionId };
+    }
+    if (
+      message.type === "stream_event" &&
+      message.parent_tool_use_id === null
+    ) {
+      const event = message.event;
+      if (event.type === "message_start") {
+        pendingIds = [];
+        blockIds = new Map();
+      } else if (
+        event.type === "content_block_start" &&
+        event.content_block.type === "text"
+      ) {
+        const id = randomUUID();
+        pendingIds.push(id);
+        blockIds.set(event.index, id);
+      } else if (
+        event.type === "content_block_delta" &&
+        event.delta.type === "text_delta" &&
+        event.delta.text !== ""
+      ) {
+        const id = blockIds.get(event.index);
+        if (id !== undefined) {
+          yield { type: "delta", messageId: id, text: event.delta.text };
+        }
+      }
     }
     // error を持つ assistant message の文は、失敗の原因を含むので出さず、実行の失敗として覚える。
     if (message.type === "assistant" && message.parent_tool_use_id === null) {
@@ -89,8 +126,13 @@ export async function* toEngineEvents(
         continue;
       }
       for (const block of message.message.content) {
-        if (block.type === "text" && block.text !== "") {
-          yield { type: "text", text: block.text };
+        if (block.type !== "text") {
+          continue;
+        }
+        // 空の text block も ID を 1 つ取って捨てる。
+        const messageId = pendingIds.shift() ?? randomUUID();
+        if (block.text !== "") {
+          yield { type: "text", messageId, text: block.text };
         }
       }
     }
@@ -134,6 +176,8 @@ export function buildQueryOptions(
   const { config, sessionId } = input;
   return {
     cwd: deps.cwd,
+    // text が完成する前の断片を stream_event で受け、delta として流す。
+    includePartialMessages: true,
     ...(sessionId === undefined ? {} : { resume: sessionId }),
     model: config.model,
     // effort の値は検査しない。SDK は effort を検証せずに渡し、受けない値 (例: turbo) でも失敗せずに実行される。

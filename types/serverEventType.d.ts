@@ -1,5 +1,5 @@
 declare function probe(): {
-    type: "conversation.idle";
+    type: "conversation.updated";
     conversation: {
         id: string;
         config: {
@@ -9,7 +9,6 @@ declare function probe(): {
             permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
         };
     };
-    correlationId?: string | undefined;
 } | {
     type: "failure";
     conversation: {
@@ -42,7 +41,7 @@ declare function probe(): {
     };
     correlationId?: string | undefined;
 } | {
-    type: "conversation.updated";
+    type: "conversation.idle";
     conversation: {
         id: string;
         config: {
@@ -52,6 +51,23 @@ declare function probe(): {
             permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
         };
     };
+    correlationId?: string | undefined;
+} | {
+    type: "message.delta";
+    conversation: {
+        id: string;
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+        };
+    };
+    message: {
+        id: string;
+    };
+    text: string;
+    correlationId?: string | undefined;
 } | {
     type: "message.created";
     conversation: {
