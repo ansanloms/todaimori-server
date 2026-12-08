@@ -19,6 +19,8 @@ import {
   postInput,
   putConversation,
   setup,
+  sendJson,
+  itemsOf,
 } from "../testing/app.ts";
 
 const item: QuestionItem = {
@@ -31,20 +33,13 @@ const item: QuestionItem = {
   multiSelect: false,
 };
 
-async function questionsOf(
-  app: ReturnType<typeof setup>["app"],
-  n: number,
-): Promise<{ id: string; questions: QuestionItem[] }[]> {
-  for (let i = 0; i < 1000; i += 1) {
-    const { items } = (await (await app.request("/questions")).json()) as {
-      items: { id: string }[];
-    };
-    if (items.length >= n) {
-      return items as never;
-    }
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  throw new Error("質問が揃わなかった。");
+function questionsOf(app: ReturnType<typeof setup>["app"], n: number) {
+  return itemsOf<{ id: string; questions: QuestionItem[] }>(
+    app,
+    "/questions",
+    n,
+    "質問が揃わなかった。",
+  );
 }
 
 function answer(
@@ -53,12 +48,7 @@ function answer(
   body: unknown,
   init: RequestInit = {},
 ) {
-  return app.request(`/questions/${id}/answer`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: typeof body === "string" ? body : JSON.stringify(body),
-    ...init,
-  });
+  return sendJson(app, "POST", `/questions/${id}/answer`, body, init);
 }
 
 async function start(count = 1) {

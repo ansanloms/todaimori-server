@@ -13,6 +13,7 @@ import {
   setup,
   scheduler,
   trigger,
+  until,
 } from "./testing/app.ts";
 import type { LoggedLine } from "./testing/logger.ts";
 
@@ -33,13 +34,6 @@ const SECRETS = [
   SECRET_ANSWER,
   SECRET_REJECT,
 ];
-
-async function waitFor(condition: () => boolean) {
-  for (let i = 0; i < 1000 && !condition(); i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  assert.ok(condition());
-}
 
 // 水準と本文が合う行を全部返す。
 function found(lines: LoggedLine[], level: LoggedLine["level"], msg: string) {
@@ -136,9 +130,7 @@ test("会話の作成・入力・実行の終わり・停止・削除で、水�
   await app.request("/conversations/chat:1/stop", { method: "POST" });
   const stopped = one(logger.lines, "info", "会話の実行を止めた。");
   assert.equal(stopped.context["todaimori.conversation.discarded_count"], 1);
-  await waitFor(
-    () => found(logger.lines, "info", "実行を終えた。").length === 1,
-  );
+  await until(() => found(logger.lines, "info", "実行を終えた。").length === 1);
   const finished = one(logger.lines, "info", "実行を終えた。");
   assert.deepEqual(Object.keys(finished.context).sort(), [
     "todaimori.conversation.id",
@@ -152,9 +144,7 @@ test("会話の作成・入力・実行の終わり・停止・削除で、水�
   // 応答を流すと、本文は debug にだけ載り、info には数と長さだけが載る。
   gate.wait = undefined;
   await postInput(app, "chat:1", { text: SECRET_TEXT });
-  await waitFor(
-    () => found(logger.lines, "info", "実行を終えた。").length === 2,
-  );
+  await until(() => found(logger.lines, "info", "実行を終えた。").length === 2);
   const second = found(logger.lines, "info", "実行を終えた。")[1];
   assert.equal(second?.context["todaimori.run.message_count"], 1);
   assert.equal(second?.context["todaimori.run.aborted"], false);
@@ -209,9 +199,7 @@ test("承認を求めて答えを受けると、水準・本文・属性を出�
   };
   await putConversation(app, "chat:1", { config });
   await postInput(app, "chat:1", { text: "go" });
-  await waitFor(
-    () => found(logger.lines, "info", "承認を求めた。").length === 1,
-  );
+  await until(() => found(logger.lines, "info", "承認を求めた。").length === 1);
 
   const requested = one(logger.lines, "info", "承認を求めた。");
   assert.deepEqual(Object.keys(requested.context).sort(), [
@@ -262,9 +250,7 @@ test("質問を求めて答えを受けると、水準・本文・属性を出�
   };
   await putConversation(app, "chat:1", { config });
   await postInput(app, "chat:1", { text: "go" });
-  await waitFor(
-    () => found(logger.lines, "info", "質問を求めた。").length === 1,
-  );
+  await until(() => found(logger.lines, "info", "質問を求めた。").length === 1);
 
   const requested = one(logger.lines, "info", "質問を求めた。");
   assert.deepEqual(Object.keys(requested.context).sort(), [
@@ -321,9 +307,7 @@ test("質問を断ると、断る理由は debug にだけ載せる", async () =
   };
   await putConversation(app, "chat:1", { config });
   await postInput(app, "chat:1", { text: "go" });
-  await waitFor(
-    () => found(logger.lines, "info", "質問を求めた。").length === 1,
-  );
+  await until(() => found(logger.lines, "info", "質問を求めた。").length === 1);
   const id = String(
     one(logger.lines, "info", "質問を求めた。").context[
       "todaimori.question.id"
@@ -410,7 +394,7 @@ test("承認を拒否で終えても、期限切れで終えても、waits の�
   declined.script.run = askUntilAborted;
   await putConversation(declined.app, "chat:1", { config });
   await postInput(declined.app, "chat:1", { text: "go" });
-  await waitFor(
+  await until(
     () => found(declined.logger.lines, "info", "承認を求めた。").length === 1,
   );
   const id = String(
@@ -423,7 +407,7 @@ test("承認を拒否で終えても、期限切れで終えても、waits の�
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ answer: "deny" }),
   });
-  await waitFor(
+  await until(
     () => found(declined.logger.lines, "info", "実行を終えた。").length === 1,
   );
   const stopped = one(
@@ -445,7 +429,7 @@ test("承認を拒否で終えても、期限切れで終えても、waits の�
   expired.script.run = askUntilAborted;
   await putConversation(expired.app, "chat:1", { config });
   await postInput(expired.app, "chat:1", { text: "go" });
-  await waitFor(
+  await until(
     () => found(expired.logger.lines, "info", "実行を終えた。").length === 1,
   );
   assert.equal(
@@ -483,7 +467,7 @@ test("debug が出ない水準では、承認の入力と質問の中身を文�
     };
     await putConversation(app, "chat:1", { config });
     await postInput(app, "chat:1", { text: "go" });
-    await waitFor(
+    await until(
       () => found(logger.lines, "info", "承認を求めた。").length === 1,
     );
     assert.equal(stringified, expected, level);
@@ -513,9 +497,7 @@ test("質問を断ったときの debug は、答えのキーを持たない", a
   };
   await putConversation(app, "chat:1", { config });
   await postInput(app, "chat:1", { text: "go" });
-  await waitFor(
-    () => found(logger.lines, "info", "質問を求めた。").length === 1,
-  );
+  await until(() => found(logger.lines, "info", "質問を求めた。").length === 1);
   const id = String(
     one(logger.lines, "info", "質問を求めた。").context[
       "todaimori.question.id"

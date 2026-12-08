@@ -1,11 +1,12 @@
 import type { Logger } from "./logging/logging.ts";
+import { raceTimeout } from "./raceTimeout.ts";
 
 // 止めるときに触る server。serve の戻り値の型は HTTP/2 の server も含むので、必要な口だけを受ける。
-export interface ShutdownServer {
+interface ShutdownServer {
   close(callback?: () => void): unknown;
 }
 
-export interface ShutdownDeps {
+interface ShutdownDeps {
   server: ShutdownServer;
   scheduling: { stop(): void };
   conversations: { close(): Promise<void>; stopAll(): Promise<void> };
@@ -96,33 +97,25 @@ export function createShutdown(
         // 超えたら、残りの接続を閉じて終わらせる。その接続の未送信と処理中の要求は失われる。
         // 例えば、読まない client の未送信が少ないと stream の close は終わるが、node の応答は drain を待ち続け、socket が残る。
         // 閉じる口を持たない server では、上限までは待つが、上限が来ても何も閉じられず closed がいつ終わるか分からないので、待たずに残りの接続を閉じないまま終わる。
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timedOut = new Promise<"timeout">((resolve) => {
-          timer = setTimeout(
-            () => resolve("timeout"),
-            connectionsCloseTimeoutMs,
-          );
-          timer.unref();
-        });
-        try {
-          if ((await Promise.race([closed, timedOut])) === "timeout") {
-            const attributes = {
-              "todaimori.shutdown.connections_close_timeout_ms":
-                connectionsCloseTimeoutMs,
-            };
-            if (closeAllConnections()) {
-              logger.warn(
-                "上限内に閉じなかったので残りの接続を閉じた。",
-                attributes,
-              );
-            } else {
-              logger.warn("閉じる口が無いので待たずに止めた。", attributes);
-              finish(0);
-              return;
-            }
+        if (
+          (await raceTimeout(connectionsCloseTimeoutMs, () => closed, {
+            unref: true,
+          })) === "timeout"
+        ) {
+          const attributes = {
+            "todaimori.shutdown.connections_close_timeout_ms":
+              connectionsCloseTimeoutMs,
+          };
+          if (closeAllConnections()) {
+            logger.warn(
+              "上限内に閉じなかったので残りの接続を閉じた。",
+              attributes,
+            );
+          } else {
+            logger.warn("閉じる口が無いので待たずに止めた。", attributes);
+            finish(0);
+            return;
           }
-        } finally {
-          clearTimeout(timer);
         }
         await closed;
         finish(0);

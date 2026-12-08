@@ -30,7 +30,7 @@ import {
   invalidQuery,
   json,
   operationDescription,
-  problem as problemResponse,
+  problemResponse,
   r500,
 } from "./responses.ts";
 import { paginate } from "./page.ts";
@@ -42,18 +42,16 @@ import {
   validatePageWith,
 } from "./validate.ts";
 
-const DETAIL_INVALID_SCHEDULE = ResponseFailure_schedulerInvalidSchedule.detail;
-const DETAIL_INVALID_BODY = ResponseFailure_schedulerInvalidBody.detail;
-const DETAIL_NOT_FOUND = ResponseFailure_schedulerNotFound.detail;
-
 const validateSchedulerId = (logger: Logger) =>
   validateId(schedulerIdSchema, logger);
 const validateSchedulerBody = (logger: Logger) =>
   validateBody(
     requestPutSchedulersIdSchema,
-    DETAIL_INVALID_BODY,
+    ResponseFailure_schedulerInvalidBody.detail,
     (body) =>
-      isValidSchedule(body.schedule) ? undefined : DETAIL_INVALID_SCHEDULE,
+      isValidSchedule(body.schedule)
+        ? undefined
+        : ResponseFailure_schedulerInvalidSchedule.detail,
     logger,
   );
 
@@ -152,7 +150,7 @@ export function createSchedulersRoutes(deps: {
         const { id } = c.req.valid("param");
         const found = await deps.schedulers.get(id);
         if (found === undefined) {
-          return problem(c, 404, DETAIL_NOT_FOUND);
+          return problem(c, 404, ResponseFailure_schedulerNotFound.detail);
         }
         return c.json(found, 200);
       },
@@ -199,7 +197,7 @@ export function createSchedulersRoutes(deps: {
       async (c): Promise<ResponsesOf<typeof deleteSchedulersIdResponses>> => {
         const { id } = c.req.valid("param");
         if (!(await deps.schedulers.delete(id))) {
-          return problem(c, 404, DETAIL_NOT_FOUND);
+          return problem(c, 404, ResponseFailure_schedulerNotFound.detail);
         }
         deps.scheduling.remove(id);
         deps.logger.debug("定期実行の定義を消した。", {
@@ -224,7 +222,7 @@ export function createSchedulersRoutes(deps: {
         const { id } = c.req.valid("param");
         const found = await deps.schedulers.get(id);
         if (found === undefined) {
-          return problem(c, 404, DETAIL_NOT_FOUND);
+          return problem(c, 404, ResponseFailure_schedulerNotFound.detail);
         }
         // 定義は変えない。once が true でも消さない。
         // 繋がっている接続へ書き込みを渡した時点で 204 を返す。届いたかは確かめない。

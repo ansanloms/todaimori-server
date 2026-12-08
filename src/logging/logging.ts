@@ -44,7 +44,7 @@ export interface Logger {
 
 // 書き込み先。process.stdout が当てはまる。
 // on は stream の error event を受ける口。pipe の読み手が居なくなったときの EPIPE は、write の呼び出しが返った後に error event として届く。
-export interface Output {
+interface Output {
   write(text: string): unknown;
   on?(event: "error", listener: (err: unknown) => void): unknown;
 }

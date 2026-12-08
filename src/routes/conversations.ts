@@ -39,29 +39,18 @@ import {
   invalidJson,
   json,
   operationDescription,
-  problem as problemResponse,
+  problemResponse,
   r500,
 } from "./responses.ts";
 import { problem } from "./problem.ts";
-import { requireJson, validateBody, validateId } from "./validate.ts";
-
-const DETAIL_INVALID_CONFIG = ResponseFailure_conversationInvalidConfig.detail;
-const DETAIL_INVALID_INPUT_TEXT =
-  ResponseFailure_conversationInvalidInputText.detail;
-const DETAIL_INVALID_INPUT_FILES =
-  ResponseFailure_conversationInvalidInputFiles.detail;
-const DETAIL_INVALID_INPUT_CORRELATION_ID =
-  ResponseFailure_conversationInvalidInputCorrelationId.detail;
-const DETAIL_CONVERSATION_NOT_FOUND =
-  ResponseFailure_conversationNotFound.detail;
-const DETAIL_SERVER_CLOSING = ResponseFailure_serverClosing.detail;
+import { asRecord, requireJson, validateBody, validateId } from "./validate.ts";
 
 const validateConversationId = (logger: Logger) =>
   validateId(conversationIdSchema, logger);
 const validateConversationBody = (logger: Logger) =>
   validateBody(
     requestPutConversationsIdSchema,
-    DETAIL_INVALID_CONFIG,
+    ResponseFailure_conversationInvalidConfig.detail,
     undefined,
     logger,
   );
@@ -74,21 +63,14 @@ const validateInputBody = (logger: Logger) =>
   validateBody(
     requestPostConversationsIdInputsSchema,
     (input) => {
-      const body =
-        typeof input === "object" && input !== null
-          ? (input as {
-              text?: unknown;
-              files?: unknown;
-              correlationId?: unknown;
-            })
-          : {};
+      const body = asRecord(input) ?? {};
       if (
         !v.safeParse(
           requestPostConversationsIdInputsSchema.entries.text,
           body.text,
         ).success
       ) {
-        return DETAIL_INVALID_INPUT_TEXT;
+        return ResponseFailure_conversationInvalidInputText.detail;
       }
       if (
         "files" in body &&
@@ -97,7 +79,7 @@ const validateInputBody = (logger: Logger) =>
           body.files,
         ).success
       ) {
-        return DETAIL_INVALID_INPUT_FILES;
+        return ResponseFailure_conversationInvalidInputFiles.detail;
       }
       if (
         "correlationId" in body &&
@@ -106,7 +88,7 @@ const validateInputBody = (logger: Logger) =>
           body.correlationId,
         ).success
       ) {
-        return DETAIL_INVALID_INPUT_CORRELATION_ID;
+        return ResponseFailure_conversationInvalidInputCorrelationId.detail;
       }
       return undefined;
     },
@@ -256,10 +238,10 @@ export function createConversationsRoutes(deps: {
           correlationId,
         );
         if (result === "notFound") {
-          return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
+          return problem(c, 404, ResponseFailure_conversationNotFound.detail);
         }
         if (result === "closing") {
-          return problem(c, 503, DETAIL_SERVER_CLOSING);
+          return problem(c, 503, ResponseFailure_serverClosing.detail);
         }
         return c.body(null, 202);
       },
@@ -279,7 +261,7 @@ export function createConversationsRoutes(deps: {
       ): Promise<ResponsesOf<typeof deleteConversationsIdResponses>> => {
         const { id } = c.req.valid("param");
         if (!(await deps.conversations.delete(id))) {
-          return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
+          return problem(c, 404, ResponseFailure_conversationNotFound.detail);
         }
         return c.body(null, 204);
       },
@@ -299,7 +281,7 @@ export function createConversationsRoutes(deps: {
       ): Promise<ResponsesOf<typeof postConversationsIdStopResponses>> => {
         const { id } = c.req.valid("param");
         if (!(await deps.conversations.stop(id))) {
-          return problem(c, 404, DETAIL_CONVERSATION_NOT_FOUND);
+          return problem(c, 404, ResponseFailure_conversationNotFound.detail);
         }
         return c.body(null, 204);
       },
