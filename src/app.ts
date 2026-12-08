@@ -8,7 +8,7 @@ import { createApprovalsRoutes } from "./routes/approvals.ts";
 import { createConversationsRoutes } from "./routes/conversations.ts";
 import type { EventStreams } from "./events/streams.ts";
 import { createEventsRoutes } from "./routes/events.ts";
-import { problem } from "./routes/problem.ts";
+import { anyProblem, problem } from "./routes/problem.ts";
 import { requestLog } from "./requestLog.ts";
 import { createQuestionsRoutes } from "./routes/questions.ts";
 import { createSchedulersRoutes } from "./routes/schedulers.ts";
@@ -57,14 +57,14 @@ export function createApp(deps: {
           err,
         });
       }
-      return problem(c, status);
+      return anyProblem(c, status);
     }
     deps.logger.error("要求の処理で想定しない例外が起きた。", {
       "http.request.method": c.req.method,
       "url.path": c.req.path,
       err,
     });
-    return problem(c, 500);
+    return anyProblem(c, 500);
   });
 
   return app;
