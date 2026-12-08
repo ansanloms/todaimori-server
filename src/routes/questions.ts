@@ -32,12 +32,13 @@ import {
   invalidQuery,
   json,
   operationDescription,
-  problem as problemResponse,
+  problemResponse,
   r500,
 } from "./responses.ts";
 import { paginate } from "./page.ts";
 import { problem } from "./problem.ts";
 import {
+  asRecord,
   requireJson,
   validateBody,
   validateIssuedId,
@@ -48,10 +49,8 @@ import {
 // answer が reply・decline のどれでもない場合 (無い、object でない body を含む) は answer の文言にする。
 // reply に answers が無い場合、reply に comment を付けた場合、decline に answers を付けた場合も例に当たる。
 function invalidAnswerDetail(input: unknown): string | undefined {
-  const object =
-    typeof input === "object" && input !== null ? input : undefined;
-  const answer =
-    object !== undefined && "answer" in object ? object.answer : undefined;
+  const object = asRecord(input);
+  const answer = object?.answer;
   if (object === undefined || (answer !== "reply" && answer !== "decline")) {
     return ResponseFailure_questionInvalidAnswer.detail;
   }

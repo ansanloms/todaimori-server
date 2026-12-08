@@ -16,7 +16,7 @@ import {
 } from "../examples/ResponseFailure.ts";
 
 // route の describeRoute に書く定義の部品。
-// json()・problem()・empty() の戻り値は responses の宣言になり、handler の戻り値の型も導く (ResponsesOf)。
+// json()・problemResponse()・empty() の戻り値は responses の宣言になり、handler の戻り値の型も導く (ResponsesOf)。
 type Examples = Record<string, OpenAPIV3_1.ExampleObject>;
 
 export const ex = (value: unknown): OpenAPIV3_1.ExampleObject => ({ value });
@@ -40,7 +40,7 @@ export const json = <S extends Schema & v.GenericSchema>(
   content: { "application/json": { schema: resolver(schema), examples } },
 });
 
-export const problem = (
+export const problemResponse = (
   description: string,
   examples: Examples,
 ): Declared<v.InferOutput<typeof responseFailureSchema>> & {
@@ -105,7 +105,7 @@ export const sseResponse = (
 });
 
 // 複数の route が使う応答と例。
-export const r500 = problem("処理に失敗した場合。", {
+export const r500 = problemResponse("処理に失敗した場合。", {
   processingFailed: ex(ResponseFailure_default),
 });
 export const invalidId = ex(ResponseFailure_invalidId);
