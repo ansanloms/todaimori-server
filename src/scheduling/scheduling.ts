@@ -15,6 +15,8 @@ export interface Scheduling {
 
 // 定義の field。schema の key から取るので、field が増えても比較から漏れない。
 const schedulerKeys = Object.keys(schedulerEntries) as Array<keyof Scheduler>;
+const sameScheduler = (a: Scheduler, b: Scheduler) =>
+  schedulerKeys.every((key) => a[key] === b[key]);
 
 // 定義 1 つにつき croner の job を 1 つ持つ。時間帯は渡さず、process のものに任せる。
 export function createScheduling(deps: {
@@ -93,10 +95,7 @@ export function createScheduling(deps: {
       return;
     }
     const current = jobs.get(scheduler.id)?.scheduler;
-    if (
-      current !== undefined &&
-      schedulerKeys.every((key) => current[key] === scheduler[key])
-    ) {
+    if (current !== undefined && sameScheduler(current, scheduler)) {
       // 同じ内容。作り直すと、発火の直前なら次の時刻が先に送られて、その回が失われる。
       deps.logger.debug("同じ内容なので job を作り直さなかった。", {
         "todaimori.scheduler.id": scheduler.id,

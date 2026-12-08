@@ -88,6 +88,23 @@ export type Run = {
 export const iso = (t: Temporal.Instant) =>
   t.toString({ smallestUnit: "millisecond" });
 
+// correlationId が設定されているときだけ足す spread 用。
+export const correlationIdOf = (
+  correlationId: string | undefined,
+): { correlationId?: string } =>
+  correlationId === undefined ? {} : { correlationId };
+
+export function runningEvent(
+  conversation: Conversation,
+  correlationId: string | undefined,
+): ServerEvent {
+  return {
+    type: "conversation.running",
+    conversation,
+    ...correlationIdOf(correlationId),
+  };
+}
+
 export function approvalOf(
   entry: ApprovalEntry,
   conversation: Conversation,
