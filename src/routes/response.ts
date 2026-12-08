@@ -20,11 +20,11 @@ type OperationResponse<Responses extends Record<string, unknown>> = {
     : never;
 }[keyof Responses & string];
 
-// 応答の宣言 (json()・problem()・empty()) が型だけで持つ body の型。実行時には key が無い。
+// 応答の宣言 (json()・problemResponse()・empty()) が型だけで持つ body の型。実行時には key が無い。
 declare const bodyType: unique symbol;
 export type Declared<Body> = { readonly [bodyType]?: Body };
 
-// responses の宣言 (status -> json()/problem()/empty()) から、handler の戻り値の型を導く。
+// responses の宣言 (status -> json()/problemResponse()/empty()) から、handler の戻り値の型を導く。
 // 宣言の key は数値なので、OperationResponse が読む文字列の key にする。
 export type ResponsesOf<R> = OperationResponse<{
   [K in keyof R & (string | number) as `${K}`]: R[K] extends Declared<

@@ -27,12 +27,13 @@ import {
   invalidQuery,
   json,
   operationDescription,
-  problem as problemResponse,
+  problemResponse,
   r500,
 } from "./responses.ts";
 import { paginate } from "./page.ts";
 import { problem } from "./problem.ts";
 import {
+  asRecord,
   requireJson,
   validateBody,
   validateIssuedId,
@@ -44,10 +45,8 @@ import {
 // answer が allow・allowAlways・deny のどれでもない場合 (無い、object でない body を含む) は answer の文言にする。
 // answer が allow・allowAlways で comment のキーがある場合は comment の文言にする。
 function invalidAnswerDetail(input: unknown): string | undefined {
-  const object =
-    typeof input === "object" && input !== null ? input : undefined;
-  const answer =
-    object !== undefined && "answer" in object ? object.answer : undefined;
+  const object = asRecord(input);
+  const answer = object?.answer;
   if (answer === "allow" || answer === "allowAlways") {
     return object !== undefined && "comment" in object
       ? ResponseFailure_approvalCommentNotAllowed.detail

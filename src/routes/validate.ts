@@ -10,6 +10,12 @@ import type { Logger } from "../logging/logging.ts";
 import { pageSchema } from "../parameters/Page.ts";
 import { problem } from "./problem.ts";
 
+// body の検査前の入力 (unknown) を、key を読める object にする。object でなければ undefined。
+export const asRecord = (input: unknown): Record<string, unknown> | undefined =>
+  typeof input === "object" && input !== null
+    ? (input as Record<string, unknown>)
+    : undefined;
+
 // 検査で断った要求を debug で残す。logger が無ければ残さない。
 function logRejected(
   logger: Logger | undefined,
@@ -81,7 +87,6 @@ type PageValidator = MiddlewareHandler<
 // logger を渡すと、断った要求を debug で残す。
 export const validatePageWith = (logger?: Logger) =>
   pageValidator(logger) as PageValidator;
-export const validatePage: PageValidator = validatePageWith();
 
 // body を取る route で、body の検査の前に Content-Type のメディアタイプを見る。
 // Hono の json の検証は application/*+json も JSON として受けるので、定義どおり application/json に絞る。
