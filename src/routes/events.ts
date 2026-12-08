@@ -7,19 +7,19 @@ import type { EventHub } from "../events/events.ts";
 import type { EventStreams } from "../events/streams.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import {
-  event_approvalRejected,
-  event_approvalRequested,
-  event_approvalResolved,
-  event_conversationIdle,
-  event_conversationRunning,
-  event_conversationUpdated,
-  event_failure,
-  event_messageCreated,
-  event_messageDelta,
-  event_questionRejected,
-  event_questionRequested,
-  event_questionResolved,
-  event_schedulerTriggered,
+  ResponseGetEvents_approvalRejected,
+  ResponseGetEvents_approvalRequested,
+  ResponseGetEvents_approvalResolved,
+  ResponseGetEvents_conversationIdle,
+  ResponseGetEvents_conversationRunning,
+  ResponseGetEvents_conversationUpdated,
+  ResponseGetEvents_failure,
+  ResponseGetEvents_messageCreated,
+  ResponseGetEvents_messageDelta,
+  ResponseGetEvents_questionRejected,
+  ResponseGetEvents_questionRequested,
+  ResponseGetEvents_questionResolved,
+  ResponseGetEvents_schedulerTriggered,
 } from "../examples/ResponseGetEvents.ts";
 import { operationDescription, r500, sseResponse } from "./responses.ts";
 
@@ -52,19 +52,19 @@ export function createEventsRoutes(deps: {
       description: operationDescription("getEvents"),
       responses: {
         200: sseResponse("処理に成功した場合。", {
-          conversationRunning: event_conversationRunning,
-          messageDelta: event_messageDelta,
-          messageCreated: event_messageCreated,
-          conversationIdle: event_conversationIdle,
-          failure: event_failure,
-          conversationUpdated: event_conversationUpdated,
-          approvalRequested: event_approvalRequested,
-          approvalResolved: event_approvalResolved,
-          approvalRejected: event_approvalRejected,
-          questionRequested: event_questionRequested,
-          questionResolved: event_questionResolved,
-          questionRejected: event_questionRejected,
-          schedulerTriggered: event_schedulerTriggered,
+          conversationRunning: ResponseGetEvents_conversationRunning,
+          messageDelta: ResponseGetEvents_messageDelta,
+          messageCreated: ResponseGetEvents_messageCreated,
+          conversationIdle: ResponseGetEvents_conversationIdle,
+          failure: ResponseGetEvents_failure,
+          conversationUpdated: ResponseGetEvents_conversationUpdated,
+          approvalRequested: ResponseGetEvents_approvalRequested,
+          approvalResolved: ResponseGetEvents_approvalResolved,
+          approvalRejected: ResponseGetEvents_approvalRejected,
+          questionRequested: ResponseGetEvents_questionRequested,
+          questionResolved: ResponseGetEvents_questionResolved,
+          questionRejected: ResponseGetEvents_questionRejected,
+          schedulerTriggered: ResponseGetEvents_schedulerTriggered,
         }),
         500: r500,
       },
@@ -192,17 +192,15 @@ export function createEventsRoutes(deps: {
 
           try {
             let replayCount = 0;
-            for (const {
-              conversation,
-              correlationId,
-            } of await deps.conversations.running()) {
-              if (
-                write({
-                  type: "conversation.running",
-                  conversation,
-                  ...(correlationId === undefined ? {} : { correlationId }),
-                })
-              ) {
+            for (const run of await deps.conversations.running()) {
+              // correlationId は、設定されているときだけ足す。
+              const { correlationId } = run;
+              const event: ServerEvent = {
+                type: "conversation.running",
+                conversation: run.conversation,
+                ...(correlationId === undefined ? {} : { correlationId }),
+              };
+              if (write(event)) {
                 replayCount += 1;
               }
             }

@@ -1,7 +1,7 @@
 // OpenAPI の定義に載せる例。型は schema から付く。
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 
-export const event_approvalRejected = {
+export const ResponseGetEvents_approvalRejected = {
   type: "approval.rejected",
   approval: {
     id: "a-0002",
@@ -22,7 +22,7 @@ export const event_approvalRejected = {
   reason: "declined",
   comment: "dist は消さずに、ビルドだけ実行してくれ。",
 } satisfies ServerEvent;
-export const event_approvalRequested = {
+export const ResponseGetEvents_approvalRequested = {
   type: "approval.requested",
   approval: {
     id: "a-0001",
@@ -43,7 +43,7 @@ export const event_approvalRequested = {
     expiresAt: "2026-11-26T09:10:00Z",
   },
 } satisfies ServerEvent;
-export const event_approvalResolved = {
+export const ResponseGetEvents_approvalResolved = {
   type: "approval.resolved",
   approval: {
     id: "a-0001",
@@ -64,7 +64,7 @@ export const event_approvalResolved = {
     expiresAt: "2026-11-26T09:10:00Z",
   },
 } satisfies ServerEvent;
-export const event_conversationIdle = {
+export const ResponseGetEvents_conversationIdle = {
   type: "conversation.idle",
   conversation: {
     id: "c-0001",
@@ -74,7 +74,7 @@ export const event_conversationIdle = {
     },
   },
 } satisfies ServerEvent;
-export const event_conversationRunning = {
+export const ResponseGetEvents_conversationRunning = {
   type: "conversation.running",
   conversation: {
     id: "c-0001",
@@ -84,7 +84,7 @@ export const event_conversationRunning = {
     },
   },
 } satisfies ServerEvent;
-export const event_conversationUpdated = {
+export const ResponseGetEvents_conversationUpdated = {
   type: "conversation.updated",
   conversation: {
     id: "c-0001",
@@ -94,7 +94,7 @@ export const event_conversationUpdated = {
     },
   },
 } satisfies ServerEvent;
-export const event_failure = {
+export const ResponseGetEvents_failure = {
   type: "failure",
   conversation: {
     id: "c-0001",
@@ -110,7 +110,7 @@ export const event_failure = {
     detail: "実行が失敗した: assistant message の error: rate_limit",
   },
 } satisfies ServerEvent;
-export const event_messageDelta = {
+export const ResponseGetEvents_messageDelta = {
   type: "message.delta",
   conversation: {
     id: "c-0001",
@@ -124,7 +124,7 @@ export const event_messageDelta = {
   },
   text: "宿まであと ",
 } satisfies ServerEvent;
-export const event_messageCreated = {
+export const ResponseGetEvents_messageCreated = {
   type: "message.created",
   conversation: {
     id: "c-0001",
@@ -138,7 +138,7 @@ export const event_messageCreated = {
     text: "宿まであと 40 km だ。",
   },
 } satisfies ServerEvent;
-export const event_questionRejected = {
+export const ResponseGetEvents_questionRejected = {
   type: "question.rejected",
   question: {
     id: "q-0001",
@@ -187,7 +187,7 @@ export const event_questionRejected = {
   reason: "declined",
   comment: "宿は後で決めるので、先に経路だけ決めてくれ。",
 } satisfies ServerEvent;
-export const event_questionRequested = {
+export const ResponseGetEvents_questionRequested = {
   type: "question.requested",
   question: {
     id: "q-0001",
@@ -234,7 +234,7 @@ export const event_questionRequested = {
     expiresAt: "2026-11-27T09:10:00Z",
   },
 } satisfies ServerEvent;
-export const event_questionResolved = {
+export const ResponseGetEvents_questionResolved = {
   type: "question.resolved",
   question: {
     id: "q-0001",
@@ -289,7 +289,7 @@ export const event_questionResolved = {
     },
   ],
 } satisfies ServerEvent;
-export const event_schedulerTriggered = {
+export const ResponseGetEvents_schedulerTriggered = {
   type: "scheduler.triggered",
   scheduler: {
     id: "discord:morning-brief",
