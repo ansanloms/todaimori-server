@@ -17,6 +17,7 @@ import type {
   QuestionAnswerInput,
   Run,
 } from "./state.ts";
+import { correlationIdOf, runningEvent } from "./state.ts";
 import { createWaits } from "./waits.ts";
 
 export { conversationRecordSchema } from "./state.ts";
@@ -63,6 +64,10 @@ function requireRecord(
 const configKeys = Object.keys(
   conversationConfigEntries,
 ) as (keyof ConversationConfig)[];
+
+// 設定が同じか。schema の key から取るので、field が増えても比較から漏れない。
+const sameConfig = (a: ConversationConfig, b: ConversationConfig) =>
+  configKeys.every((key) => a[key] === b[key]);
 
 // 会話の作成・設定の置き換えと、入力に対する AI の実行。HTTP を知らない。
 export interface Conversations {
@@ -197,17 +202,14 @@ export function createConversations(deps: {
   ): Promise<void> {
     // engine には渡さない。
     const { correlationId, ...engineInput } = input;
-    const withCorrelationId =
-      correlationId === undefined ? {} : { correlationId };
+    const withCorrelationId = correlationIdOf(correlationId);
     const startedAt = performance.now();
     // engine から受け取った応答の数。
     let messageCount = 0;
     try {
-      await publish(id, run, (conversation) => ({
-        type: "conversation.running",
-        conversation,
-        ...withCorrelationId,
-      }));
+      await publish(id, run, (conversation) =>
+        runningEvent(conversation, correlationId),
+      );
       const record = await deps.store.get(id);
       // 始める前に中断が来たら、engine を呼ばずに終える。
       if (signal.aborted) {
@@ -368,10 +370,7 @@ export function createConversations(deps: {
         deps.logger.info("会話を作った。", attributes);
         return { conversation: { id, config }, created: true };
       }
-      const same = configKeys.every(
-        (key) => current.config[key] === config[key],
-      );
-      if (same) {
+      if (sameConfig(current.config, config)) {
         deps.logger.debug("設定が同じなので置き換えなかった。", {
           "todaimori.conversation.id": id,
         });
@@ -417,7 +416,7 @@ export function createConversations(deps: {
       const queued = {
         text,
         files,
-        ...(correlationId === undefined ? {} : { correlationId }),
+        ...correlationIdOf(correlationId),
       };
       const run = runs.get(id);
       if (run !== undefined) {
@@ -551,9 +550,7 @@ export function createConversations(deps: {
         if (record !== undefined) {
           found.push({
             conversation: { id, config: record.config },
-            ...(run.correlationId === undefined
-              ? {}
-              : { correlationId: run.correlationId }),
+            ...correlationIdOf(run.correlationId),
           });
         }
       }

@@ -14,6 +14,7 @@ import {
   questionOf,
   rejectedEvent,
   requestedEvent,
+  runningEvent,
 } from "./state.ts";
 import type {
   AnswerApprovalResult,
@@ -177,17 +178,7 @@ export function createWaits(deps: {
     try {
       await publishAll(entry.conversationId, run, (conversation) => [
         event(conversation),
-        ...(resumed
-          ? [
-              {
-                type: "conversation.running" as const,
-                conversation,
-                ...(run.correlationId === undefined
-                  ? {}
-                  : { correlationId: run.correlationId }),
-              },
-            ]
-          : []),
+        ...(resumed ? [runningEvent(conversation, run.correlationId)] : []),
       ]);
     } catch (err) {
       // 答えは適用済みなので、発行の失敗は呼び出し側へ出さない。
@@ -359,12 +350,14 @@ export function createWaits(deps: {
     };
     logger.info("承認に答えが出た。", approvalAttributes);
     // 拒否の理由は機微になりうるので、debug にだけ載せる。
-    logger.debug("承認に答えが出た。", {
-      ...approvalAttributes,
-      ...(answer.answer === "deny"
-        ? { "todaimori.approval.comment": answer.comment }
-        : {}),
-    });
+    if (logger.enabled("DEBUG")) {
+      logger.debug("承認に答えが出た。", {
+        ...approvalAttributes,
+        ...(answer.answer === "deny"
+          ? { "todaimori.approval.comment": answer.comment }
+          : {}),
+      });
+    }
     if (answer.answer === "deny") {
       const { comment } = answer;
       if (comment === undefined) {
