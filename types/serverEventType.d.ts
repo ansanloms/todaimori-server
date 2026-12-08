@@ -1,4 +1,32 @@
 declare function probe(): {
+    type: "conversation.running";
+    conversation: {
+        id: string;
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+        };
+    };
+    correlationId?: string | undefined;
+} | {
+    type: "message.created";
+    conversation: {
+        id: string;
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+        };
+    };
+    message: {
+        id: string;
+        text: string;
+    };
+    correlationId?: string | undefined;
+} | {
     type: "approval.rejected";
     approval: {
         id: string;
@@ -50,18 +78,6 @@ declare function probe(): {
     reason: "cancelled" | "declined" | "expired";
     comment?: string | undefined;
 } | {
-    type: "conversation.running";
-    conversation: {
-        id: string;
-        config: {
-            model: string;
-            effort: string;
-            systemPrompt?: string | undefined;
-            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
-        };
-    };
-    correlationId?: string | undefined;
-} | {
     type: "conversation.idle";
     conversation: {
         id: string;
@@ -99,22 +115,6 @@ declare function probe(): {
         id: string;
     };
     text: string;
-    correlationId?: string | undefined;
-} | {
-    type: "message.created";
-    conversation: {
-        id: string;
-        config: {
-            model: string;
-            effort: string;
-            systemPrompt?: string | undefined;
-            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
-        };
-    };
-    message: {
-        id: string;
-        text: string;
-    };
     correlationId?: string | undefined;
 } | {
     type: "failure";

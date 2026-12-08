@@ -1,8 +1,6 @@
-import { STATUS_CODES } from "node:http";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "./logging/logging.ts";
-import type { Failure } from "./schemas/Failure.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
 import type { Conversations } from "./conversations/conversations.ts";
 import type { EventHub } from "./events/events.ts";
@@ -10,7 +8,7 @@ import { createApprovalsRoutes } from "./routes/approvals.ts";
 import { createConversationsRoutes } from "./routes/conversations.ts";
 import type { EventStreams } from "./events/streams.ts";
 import { createEventsRoutes } from "./routes/events.ts";
-import { PROBLEM_JSON, problem } from "./routes/problem.ts";
+import { anyProblem, problem } from "./routes/problem.ts";
 import { requestLog } from "./requestLog.ts";
 import { createQuestionsRoutes } from "./routes/questions.ts";
 import { createSchedulersRoutes } from "./routes/schedulers.ts";
@@ -59,24 +57,14 @@ export function createApp(deps: {
           err,
         });
       }
-      const body: Failure = {
-        type: "about:blank",
-        title: STATUS_CODES[status] ?? "",
-        status,
-      };
-      return c.json(body, status, PROBLEM_JSON);
+      return anyProblem(c, status);
     }
     deps.logger.error("要求の処理で想定しない例外が起きた。", {
       "http.request.method": c.req.method,
       "url.path": c.req.path,
       err,
     });
-    const body: Failure = {
-      type: "about:blank",
-      title: "Internal Server Error",
-      status: 500,
-    };
-    return c.json(body, 500, PROBLEM_JSON);
+    return anyProblem(c, 500);
   });
 
   return app;
