@@ -1,15 +1,4 @@
 declare function probe(): {
-    type: "conversation.updated";
-    conversation: {
-        id: string;
-        config: {
-            model: string;
-            effort: string;
-            systemPrompt?: string | undefined;
-            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
-        };
-    };
-} | {
     type: "failure";
     conversation: {
         id: string;
@@ -52,6 +41,17 @@ declare function probe(): {
         };
     };
     correlationId?: string | undefined;
+} | {
+    type: "conversation.updated";
+    conversation: {
+        id: string;
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+        };
+    };
 } | {
     type: "message.delta";
     conversation: {
