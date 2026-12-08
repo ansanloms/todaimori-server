@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { Engine } from "../engine/engine.ts";
 import type { EventHub } from "../events/events.ts";
 import type { Logger } from "../logging/logging.ts";
@@ -231,11 +230,20 @@ export function createConversations(deps: {
         })) {
           if (event.type === "session") {
             await saveSessionId(id, run, event.sessionId);
+          } else if (event.type === "delta") {
+            // 断片は messageCount に数えず、ログにも出さない。
+            await publish(id, run, (conversation) => ({
+              type: "message.delta",
+              conversation,
+              message: { id: event.messageId },
+              text: event.text,
+              ...withCorrelationId,
+            }));
           } else {
             await publish(id, run, (conversation) => ({
               type: "message.created",
               conversation,
-              message: { id: randomUUID(), text: event.text },
+              message: { id: event.messageId, text: event.text },
               ...withCorrelationId,
             }));
             messageCount += 1;

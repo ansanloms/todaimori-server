@@ -9,6 +9,7 @@
 | `conversation.running` | [ServerEventConversationRunning](#/schemas/servereventconversationrunning) | `conversation`            |
 | `conversation.idle`    | [ServerEventConversationIdle](#/schemas/servereventconversationidle)       | `conversation`            |
 | `conversation.updated` | [ServerEventConversationUpdated](#/schemas/servereventconversationupdated) | `conversation`            |
+| `message.delta`        | [ServerEventMessageDelta](#/schemas/servereventmessagedelta)               | `conversation`・`message` |
 | `message.created`      | [ServerEventMessageCreated](#/schemas/servereventmessagecreated)           | `conversation`・`message` |
 | `failure`              | [ServerEventFailure](#/schemas/servereventfailure)                         | `conversation`・`failure` |
 | `approval.requested`   | [ServerEventApprovalRequested](#/schemas/servereventapprovalrequested)     | `approval`                |
@@ -47,7 +48,9 @@ stream を開始した後の失敗は、切断だけで伝える。client は繋
 
 ### イベントの順序
 
-`conversation.running`・`message.created`・`failure`・`conversation.idle` は、その実行を起こした入力に `correlationId` があれば、同じ値を載せる。承認と質問のイベントには載せない。承認や質問からの再開で流れる `conversation.running` も、元の実行の入力の値を載せる。
+`conversation.running`・`message.delta`・`message.created`・`failure`・`conversation.idle` は、その実行を起こした入力に `correlationId` があれば、同じ値を載せる。承認と質問のイベントには載せない。承認や質問からの再開で流れる `conversation.running` も、元の実行の入力の値を載せる。
+
+1 つの Message について、`message.delta` が 0 件以上流れた後に、同じ `message.id` の `message.created` が流れる。`message.created` は全文を持つ。実行の失敗や中断では、`message.delta` だけが流れて `message.created` が流れない Message がありうる。
 
 1 つの出来事で承認や質問のイベントと会話の状態のイベントの両方が流れるときは、承認や質問のイベントが先に流れる。`approval.resolved`・`approval.rejected`・`question.resolved`・`question.rejected` の後に `conversation.running` または `conversation.idle` が流れる。このため、`conversation.idle` が届いた時点で、その会話に待っている承認と質問は無い。接続した直後の再現には、この順序は当てはまらない。
 

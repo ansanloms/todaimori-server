@@ -36,7 +36,7 @@ waiting は、待っている承認か質問が 1 件以上あることから導
 
 実行が続く答えは承認への許可と `comment` 付きの拒否、質問への答えと断りである。実行を終える答えは承認への `comment` の無い拒否である。
 
-`message.created`、`conversation.updated`、承認と質問のイベントは、会話の状態を変えない。
+`message.delta`、`message.created`、`conversation.updated`、承認と質問のイベントは、会話の状態を変えない。
 
 ### 入力から応答まで
 
@@ -48,14 +48,18 @@ sequenceDiagram
   participant S as server
   C->>S: POST /conversations/{id}/inputs
   S-->>C: conversation.running
+  S-->>C: message.delta (0 件以上)
   S-->>C: message.created
   S-->>C: approval.requested
   C->>S: POST /approvals/{id}/answer
   S-->>C: approval.resolved
   S-->>C: conversation.running
+  S-->>C: message.delta (0 件以上)
   S-->>C: message.created
   S-->>C: conversation.idle
 ```
+
+`message.delta` は応答の断片で、同じ `message.id` の `message.created` が全文を持つ。実行の失敗や中断では、`message.created` が流れない Message がありうる。
 
 承認や質問のイベントは、同じ出来事で流れる `conversation.running`・`conversation.idle` より先に流れる。このため、`conversation.idle` が届いた時点で、その会話に待っている承認と質問は無い。
 

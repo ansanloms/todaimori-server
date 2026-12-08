@@ -85,7 +85,7 @@ export function setup(
     if (signal.aborted) {
       return;
     }
-    yield { type: "text", text: `echo: ${text}` };
+    yield { type: "text", messageId: "m1", text: `echo: ${text}` };
   }
   const conversationStore = createCollection(
     db,
