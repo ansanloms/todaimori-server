@@ -20,6 +20,9 @@ const unusedConversations: Conversations = {
   input: async () => {
     throw new Error("使わない。");
   },
+  post: async () => {
+    throw new Error("使わない。");
+  },
   close: async () => {
     throw new Error("使わない。");
   },

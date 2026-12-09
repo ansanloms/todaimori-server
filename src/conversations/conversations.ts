@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Engine } from "../engine/engine.ts";
 import type { EventHub } from "../events/events.ts";
 import type { Logger } from "../logging/logging.ts";
@@ -84,6 +85,8 @@ export interface Conversations {
     files?: InputFile[],
     correlationId?: string,
   ): Promise<"accepted" | "notFound" | "closing">;
+  // 会話が無ければ false。在れば message.posted を流して true を返す。実行中かどうかは見ず、実行にも待ち行列にも触らない。
+  post(id: string, text: string): Promise<boolean>;
   // 会話が無ければ false。実行中なら待たせた入力を捨てて中断し、idle を流し終えてから true を返す。
   // 実行中でなければ何も流さずに true を返す。文脈は残す。
   stop(id: string): Promise<boolean>;
@@ -469,6 +472,30 @@ export function createConversations(deps: {
       deps.logger.info("全会話の実行を止めた。", {
         "todaimori.conversation.running_count": runningCount,
       });
+    },
+    async post(id, text) {
+      // 本文は機微になりうるので、debug にだけ載せる。
+      deps.logger.debug("文を受け取った。", {
+        "todaimori.conversation.id": id,
+        "todaimori.message.text": text,
+      });
+      const record = await deps.store.get(id);
+      if (record === undefined) {
+        deps.logger.debug("会話が無いので文を断った。", {
+          "todaimori.conversation.id": id,
+        });
+        return false;
+      }
+      deps.events.publish({
+        type: "message.posted",
+        conversation: { id, config: record.config },
+        message: { id: randomUUID(), text },
+      });
+      deps.logger.info("文を流した。", {
+        "todaimori.conversation.id": id,
+        "todaimori.message.text_length": text.length,
+      });
+      return true;
     },
     async stop(id) {
       if ((await deps.store.get(id)) === undefined) {

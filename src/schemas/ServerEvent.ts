@@ -4,6 +4,7 @@ import { serverEventConversationRunningSchema } from "./ServerEventConversationR
 import { serverEventConversationIdleSchema } from "./ServerEventConversationIdle.ts";
 import { serverEventConversationUpdatedSchema } from "./ServerEventConversationUpdated.ts";
 import { serverEventMessageCreatedSchema } from "./ServerEventMessageCreated.ts";
+import { serverEventMessagePostedSchema } from "./ServerEventMessagePosted.ts";
 import { serverEventMessageDeltaSchema } from "./ServerEventMessageDelta.ts";
 import { serverEventFailureSchema } from "./ServerEventFailure.ts";
 import { serverEventApprovalRequestedSchema } from "./ServerEventApprovalRequested.ts";
@@ -21,6 +22,7 @@ export const serverEventSchema = v.pipe(
     serverEventConversationUpdatedSchema,
     serverEventMessageDeltaSchema,
     serverEventMessageCreatedSchema,
+    serverEventMessagePostedSchema,
     serverEventFailureSchema,
     serverEventApprovalRequestedSchema,
     serverEventApprovalResolvedSchema,

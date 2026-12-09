@@ -11,6 +11,7 @@
 | `conversation.updated` | [ServerEventConversationUpdated](#/schemas/servereventconversationupdated) | `conversation`            |
 | `message.delta`        | [ServerEventMessageDelta](#/schemas/servereventmessagedelta)               | `conversation`・`message` |
 | `message.created`      | [ServerEventMessageCreated](#/schemas/servereventmessagecreated)           | `conversation`・`message` |
+| `message.posted`       | [ServerEventMessagePosted](#/schemas/servereventmessageposted)             | `conversation`・`message` |
 | `failure`              | [ServerEventFailure](#/schemas/servereventfailure)                         | `conversation`・`failure` |
 | `approval.requested`   | [ServerEventApprovalRequested](#/schemas/servereventapprovalrequested)     | `approval`                |
 | `approval.resolved`    | [ServerEventApprovalResolved](#/schemas/servereventapprovalresolved)       | `approval`                |
@@ -50,7 +51,7 @@ stream を開始した後の失敗は、切断だけで伝える。client は繋
 
 `conversation.running`・`message.delta`・`message.created`・`failure`・`conversation.idle` は、その実行を起こした入力に `correlationId` があれば、同じ値を載せる。承認と質問のイベントには載せない。承認や質問からの再開で流れる `conversation.running` も、元の実行の入力の値を載せる。
 
-1 つの Message について、`message.delta` が 0 件以上流れた後に、同じ `message.id` の `message.created` が流れる。`message.created` は全文を持つ。実行の失敗や中断では、`message.delta` だけが流れて `message.created` が流れない Message がありうる。
+AI の応答の Message 1 つについて、`message.delta` が 0 件以上流れた後に、同じ `message.id` の `message.created` が流れる。`message.created` は全文を持つ。実行の失敗や中断では、`message.delta` だけが流れて `message.created` が流れない Message がありうる。`message.posted` の Message には、`message.delta` も `message.created` も流れない。
 
 1 つの出来事で承認や質問のイベントと会話の状態のイベントの両方が流れるときは、承認や質問のイベントが先に流れる。`approval.resolved`・`approval.rejected`・`question.resolved`・`question.rejected` の後に `conversation.running` または `conversation.idle` が流れる。このため、`conversation.idle` が届いた時点で、その会話に待っている承認と質問は無い。接続した直後の再現には、この順序は当てはまらない。
 
@@ -64,7 +65,7 @@ stream を開始した後の失敗は、切断だけで伝える。client は繋
 
 ### 接続した直後の再現
 
-切断中のイベントは再送しない。接続した直後に、その時点の状態を流す。答えを待っていない実行中の会話には `conversation.running`、待っている承認には `approval.requested`、待っている質問には `question.requested` を流す。再現の `conversation.running` は、実行中の入力の `correlationId` を載せる。答えを待つ会話には `conversation.running` を流さず、`approval.requested`・`question.requested` で分かる。この会話の待っている承認と質問が、実行が続く答えで無くなると、その答えのイベントに続けて `conversation.running` が流れる。この 2 つの間だけ、client の手元では待っているものも会話のイベントも無く、会話は idle に見える。会話のイベントも承認・質問のイベントも流れなかった会話は idle とみなす。`scheduler.triggered` はこの再現に含まれない。
+切断中のイベントは再送しない。接続した直後に、その時点の状態を流す。答えを待っていない実行中の会話には `conversation.running`、待っている承認には `approval.requested`、待っている質問には `question.requested` を流す。再現の `conversation.running` は、実行中の入力の `correlationId` を載せる。答えを待つ会話には `conversation.running` を流さず、`approval.requested`・`question.requested` で分かる。この会話の待っている承認と質問が、実行が続く答えで無くなると、その答えのイベントに続けて `conversation.running` が流れる。この 2 つの間だけ、client の手元では待っているものも会話のイベントも無く、会話は idle に見える。会話のイベントも承認・質問のイベントも流れなかった会話は idle とみなす。`scheduler.triggered` と `message.posted` はこの再現に含まれない。
 
 この再現は接続した時点の状態である。その時点より後に起きたイベントは、再現の後に流れる。再現の終わりを示す印は無く、再現の中の順序に意味は無い。client は接続した時点で手元の状態を捨てる。全会話を idle、待っている承認と質問を無しとしてから、届いたイベントを順に当てる。再現の `approval.requested`・`question.requested` は新しい要求と区別できない。同じ承認や質問を二重に扱わないよう、client は ID で見分ける。
 

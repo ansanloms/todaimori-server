@@ -36,7 +36,7 @@ waiting は、待っている承認か質問が 1 件以上あることから導
 
 実行が続く答えは承認への許可と `comment` 付きの拒否、質問への答えと断りである。実行を終える答えは承認への `comment` の無い拒否である。
 
-`message.delta`、`message.created`、`conversation.updated`、承認と質問のイベントは、会話の状態を変えない。
+`message.delta`、`message.created`、`message.posted`、`conversation.updated`、承認と質問のイベントは、会話の状態を変えない。
 
 ### 入力から応答まで
 

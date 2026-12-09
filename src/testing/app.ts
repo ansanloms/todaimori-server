@@ -207,6 +207,14 @@ export function postInput(
   return sendJson(app, "POST", `/conversations/${id}/inputs`, body);
 }
 
+export function postMessage(
+  app: ReturnType<typeof createApp>,
+  id: string,
+  body: unknown,
+) {
+  return sendJson(app, "POST", `/conversations/${id}/messages`, body);
+}
+
 // 条件が満たされるまで、event loop を回して待つ。回数で打ち切り、時間の絶対値には頼らない。
 export async function until(
   condition: () => boolean,

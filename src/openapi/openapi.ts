@@ -76,6 +76,7 @@ const definitionDeps: Parameters<typeof createApp>[0] = {
   conversations: {
     put: unused,
     input: unused,
+    post: unused,
     close: unused,
     stopAll: unused,
     stop: unused,

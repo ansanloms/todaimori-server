@@ -1,33 +1,5 @@
 declare function probe(): {
-    type: "conversation.running";
-    conversation: {
-        id: string;
-        config: {
-            model: string;
-            effort: string;
-            systemPrompt?: string | undefined;
-            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
-        };
-    };
-    correlationId?: string | undefined;
-} | {
-    type: "message.created";
-    conversation: {
-        id: string;
-        config: {
-            model: string;
-            effort: string;
-            systemPrompt?: string | undefined;
-            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
-        };
-    };
-    message: {
-        id: string;
-        text: string;
-    };
-    correlationId?: string | undefined;
-} | {
-    type: "approval.rejected";
+    type: "approval.resolved";
     approval: {
         id: string;
         conversation: {
@@ -48,10 +20,8 @@ declare function probe(): {
         requestedAt: string;
         expiresAt: string;
     };
-    reason: "cancelled" | "declined" | "expired";
-    comment?: string | undefined;
 } | {
-    type: "question.rejected";
+    type: "question.resolved";
     question: {
         id: string;
         conversation: {
@@ -75,8 +45,31 @@ declare function probe(): {
         requestedAt: string;
         expiresAt: string;
     };
-    reason: "cancelled" | "declined" | "expired";
-    comment?: string | undefined;
+    answers: {
+        labels?: string[] | undefined;
+        text?: string | undefined;
+    }[];
+} | {
+    type: "scheduler.triggered";
+    scheduler: {
+        id: string;
+        input: string;
+        schedule: string;
+        once: boolean;
+    };
+    trigger: "manual" | "schedule";
+} | {
+    type: "conversation.running";
+    conversation: {
+        id: string;
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+        };
+    };
+    correlationId?: string | undefined;
 } | {
     type: "conversation.idle";
     conversation: {
@@ -116,6 +109,37 @@ declare function probe(): {
     };
     text: string;
     correlationId?: string | undefined;
+} | {
+    type: "message.created";
+    conversation: {
+        id: string;
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+        };
+    };
+    message: {
+        id: string;
+        text: string;
+    };
+    correlationId?: string | undefined;
+} | {
+    type: "message.posted";
+    conversation: {
+        id: string;
+        config: {
+            model: string;
+            effort: string;
+            systemPrompt?: string | undefined;
+            permissionMode?: "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan" | undefined;
+        };
+    };
+    message: {
+        id: string;
+        text: string;
+    };
 } | {
     type: "failure";
     conversation: {
@@ -158,7 +182,7 @@ declare function probe(): {
         expiresAt: string;
     };
 } | {
-    type: "approval.resolved";
+    type: "approval.rejected";
     approval: {
         id: string;
         conversation: {
@@ -179,6 +203,8 @@ declare function probe(): {
         requestedAt: string;
         expiresAt: string;
     };
+    reason: "cancelled" | "declined" | "expired";
+    comment?: string | undefined;
 } | {
     type: "question.requested";
     question: {
@@ -205,7 +231,7 @@ declare function probe(): {
         expiresAt: string;
     };
 } | {
-    type: "question.resolved";
+    type: "question.rejected";
     question: {
         id: string;
         conversation: {
@@ -229,19 +255,8 @@ declare function probe(): {
         requestedAt: string;
         expiresAt: string;
     };
-    answers: {
-        labels?: string[] | undefined;
-        text?: string | undefined;
-    }[];
-} | {
-    type: "scheduler.triggered";
-    scheduler: {
-        id: string;
-        input: string;
-        schedule: string;
-        once: boolean;
-    };
-    trigger: "manual" | "schedule";
+    reason: "cancelled" | "declined" | "expired";
+    comment?: string | undefined;
 };
 export type ServerEvent = ReturnType<typeof probe>;
 export {};

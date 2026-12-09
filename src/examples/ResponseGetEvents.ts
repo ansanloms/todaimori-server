@@ -138,6 +138,20 @@ export const ResponseGetEvents_messageCreated = {
     text: "宿まであと 40 km だ。",
   },
 } satisfies ServerEvent;
+export const ResponseGetEvents_messagePosted = {
+  type: "message.posted",
+  conversation: {
+    id: "c-0001",
+    config: {
+      model: "opus",
+      effort: "high",
+    },
+  },
+  message: {
+    id: "m-0002",
+    text: "宿に着いたら声をかけてほしい。",
+  },
+} satisfies ServerEvent;
 export const ResponseGetEvents_questionRejected = {
   type: "question.rejected",
   question: {
