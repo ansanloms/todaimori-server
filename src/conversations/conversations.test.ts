@@ -643,6 +643,40 @@ test("stop は idle の会話では何も流さずに true を返す", async () 
   assert.deepEqual(events, []);
 });
 
+test("post は会話が無ければ false を返し、何も流さない", async () => {
+  const { conversations, events, calls } = setup();
+
+  assert.equal(await conversations.post("chat:1", "こんにちは"), false);
+
+  assert.deepEqual(events, []);
+  assert.deepEqual(calls, []);
+});
+
+test("post は在れば true を返し、message.posted を 1 件流して engine を呼ばない", async () => {
+  const { conversations, events, calls } = setup();
+  await conversations.put("chat:1", config);
+
+  assert.equal(await conversations.post("chat:1", "こんにちは"), true);
+
+  assert.equal(events.length, 1);
+  const posted = events[0];
+  assert.equal(posted.type, "message.posted");
+  assert.deepEqual(posted.conversation, { id: "chat:1", config });
+  assert.equal(posted.message.text, "こんにちは");
+  assert.ok(posted.message.id.length > 0);
+  assert.deepEqual(calls, []);
+});
+
+test("post は close の後でも true を返して流す", async () => {
+  const { conversations, events } = setup();
+  await conversations.put("chat:1", config);
+  await conversations.close();
+
+  assert.equal(await conversations.post("chat:1", "こんにちは"), true);
+
+  assert.deepEqual(types(events), ["message.posted"]);
+});
+
 test("stop は会話が無ければ false を返す", async () => {
   const { conversations, events } = setup();
 

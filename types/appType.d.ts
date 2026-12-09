@@ -399,6 +399,339 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
         };
     };
 }, "/"> | import("hono/types").MergeSchemaPath<{
+    "/schedulers": {
+        $get: {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 400;
+            input: {
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 500;
+            input: {
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
+            };
+        } | {
+            output: {
+                items: {
+                    id: string;
+                    input: string;
+                    schedule: string;
+                    once: boolean;
+                }[];
+                limit: number;
+                offset: number;
+                count: number;
+            };
+            outputFormat: "json";
+            status: 200;
+            input: {
+                query?: { [K in "limit" | "offset"]?: string | string[]; };
+            };
+        };
+    };
+} & {
+    "/schedulers/:id": {
+        $get: {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 400;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 404;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 500;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        } | {
+            output: {
+                id: string;
+                input: string;
+                schedule: string;
+                once: boolean;
+            };
+            outputFormat: "json";
+            status: 200;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        };
+    };
+} & {
+    "/schedulers/:id": {
+        $put: {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 400;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 400;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 500;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
+                };
+            };
+        } | {
+            output: {
+                id: string;
+                input: string;
+                schedule: string;
+                once: boolean;
+            };
+            outputFormat: "json";
+            status: 200;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
+                };
+            };
+        } | {
+            output: {
+                id: string;
+                input: string;
+                schedule: string;
+                once: boolean;
+            };
+            outputFormat: "json";
+            status: 201;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    input: string;
+                    schedule: string;
+                    once?: boolean | undefined;
+                };
+            };
+        };
+    };
+} & {
+    "/schedulers/:id": {
+        $delete: {
+            output: null;
+            outputFormat: "body";
+            status: 204;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 400;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 404;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 500;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        };
+    };
+} & {
+    "/schedulers/:id/trigger": {
+        $post: {
+            output: null;
+            outputFormat: "body";
+            status: 204;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 400;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 404;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 500;
+            input: {
+                param: {
+                    id: string;
+                };
+            };
+        };
+    };
+}, "/"> | import("hono/types").MergeSchemaPath<{
     "/conversations/:id": {
         $put: {
             output: {
@@ -693,6 +1026,99 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
         };
     };
 } & {
+    "/conversations/:id/messages": {
+        $post: {
+            output: null;
+            outputFormat: "body";
+            status: 204;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    text: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 400;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    text: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 400;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    text: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 404;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    text: string;
+                };
+            };
+        } | {
+            output: {
+                type: string;
+                title: string;
+                status: number;
+                detail?: string | undefined;
+                instance?: string | undefined;
+            };
+            outputFormat: "json";
+            status: 500;
+            input: {
+                param: {
+                    id: string;
+                };
+            } & {
+                json: {
+                    text: string;
+                };
+            };
+        };
+    };
+} & {
     "/conversations/:id": {
         $delete: {
             output: null;
@@ -752,339 +1178,6 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
     };
 } & {
     "/conversations/:id/stop": {
-        $post: {
-            output: null;
-            outputFormat: "body";
-            status: 204;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 400;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 404;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 500;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        };
-    };
-}, "/"> | import("hono/types").MergeSchemaPath<{
-    "/schedulers": {
-        $get: {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 400;
-            input: {
-                query?: { [K in "limit" | "offset"]?: string | string[]; };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 500;
-            input: {
-                query?: { [K in "limit" | "offset"]?: string | string[]; };
-            };
-        } | {
-            output: {
-                items: {
-                    id: string;
-                    input: string;
-                    schedule: string;
-                    once: boolean;
-                }[];
-                limit: number;
-                offset: number;
-                count: number;
-            };
-            outputFormat: "json";
-            status: 200;
-            input: {
-                query?: { [K in "limit" | "offset"]?: string | string[]; };
-            };
-        };
-    };
-} & {
-    "/schedulers/:id": {
-        $get: {
-            output: {
-                id: string;
-                input: string;
-                schedule: string;
-                once: boolean;
-            };
-            outputFormat: "json";
-            status: 200;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 400;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 404;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 500;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        };
-    };
-} & {
-    "/schedulers/:id": {
-        $put: {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 400;
-            input: {
-                param: {
-                    id: string;
-                };
-            } & {
-                json: {
-                    input: string;
-                    schedule: string;
-                    once?: boolean | undefined;
-                };
-            };
-        } | {
-            output: {
-                id: string;
-                input: string;
-                schedule: string;
-                once: boolean;
-            };
-            outputFormat: "json";
-            status: 200;
-            input: {
-                param: {
-                    id: string;
-                };
-            } & {
-                json: {
-                    input: string;
-                    schedule: string;
-                    once?: boolean | undefined;
-                };
-            };
-        } | {
-            output: {
-                id: string;
-                input: string;
-                schedule: string;
-                once: boolean;
-            };
-            outputFormat: "json";
-            status: 201;
-            input: {
-                param: {
-                    id: string;
-                };
-            } & {
-                json: {
-                    input: string;
-                    schedule: string;
-                    once?: boolean | undefined;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 400;
-            input: {
-                param: {
-                    id: string;
-                };
-            } & {
-                json: {
-                    input: string;
-                    schedule: string;
-                    once?: boolean | undefined;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 500;
-            input: {
-                param: {
-                    id: string;
-                };
-            } & {
-                json: {
-                    input: string;
-                    schedule: string;
-                    once?: boolean | undefined;
-                };
-            };
-        };
-    };
-} & {
-    "/schedulers/:id": {
-        $delete: {
-            output: null;
-            outputFormat: "body";
-            status: 204;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 400;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 404;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        } | {
-            output: {
-                type: string;
-                title: string;
-                status: number;
-                detail?: string | undefined;
-                instance?: string | undefined;
-            };
-            outputFormat: "json";
-            status: 500;
-            input: {
-                param: {
-                    id: string;
-                };
-            };
-        };
-    };
-} & {
-    "/schedulers/:id/trigger": {
         $post: {
             output: null;
             outputFormat: "body";

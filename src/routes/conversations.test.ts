@@ -7,6 +7,7 @@ import {
   connect,
   jsonEvents,
   postInput,
+  postMessage,
   putConversation,
   setup,
   until,
@@ -284,6 +285,127 @@ test("入力を送ると running、message.created、idle の順に流れる", a
     type: "conversation.idle",
     conversation,
   });
+  await reader.cancel();
+});
+
+test("POST /conversations/{id}/messages は 204 を返し、購読者に message.posted が届く", async () => {
+  const { app, runs } = setup();
+  const { reader } = await connect(app);
+  const next = jsonEvents(reader);
+  await putConversation(app, "chat:1", { config });
+
+  const res = await postMessage(app, "chat:1", { text: "こんにちは" });
+
+  assert.equal(res.status, 204);
+  assert.equal(await res.text(), "");
+  const posted = await next();
+  assert.equal(posted.type, "message.posted");
+  assert.deepEqual(posted.conversation, { id: "chat:1", config });
+  assert.equal(posted.message.text, "こんにちは");
+  assert.ok(posted.message.id.length > 0);
+  assert.equal("correlationId" in posted, false);
+  assert.equal(runs.length, 0);
+  await reader.cancel();
+});
+
+test("POST /conversations/{id}/messages は購読者がいなくても 204 を返す", async () => {
+  const { app } = setup();
+  await putConversation(app, "chat:1", { config });
+
+  assert.equal(
+    (await postMessage(app, "chat:1", { text: "こんにちは" })).status,
+    204,
+  );
+});
+
+test("POST /conversations/{id}/messages は無い会話に 404 を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await postMessage(app, "chat:1", { text: "こんにちは" }),
+    404,
+    "Not Found",
+    CONVERSATION_NOT_FOUND,
+  );
+});
+
+test("POST /conversations/{id}/messages は text が不正なら 400 と text の detail を返す", async () => {
+  const { app } = setup();
+  await putConversation(app, "chat:1", { config });
+
+  for (const body of [null, {}, { text: "" }, { text: " \n" }, { text: 1 }]) {
+    await assertProblem(
+      await postMessage(app, "chat:1", body),
+      400,
+      "Bad Request",
+      INVALID_INPUT_TEXT,
+    );
+  }
+});
+
+test("POST /conversations/{id}/messages は余分な項目に 400 を返す", async () => {
+  const { app } = setup();
+  await putConversation(app, "chat:1", { config });
+
+  for (const extra of [{ correlationId: "a" }, { files: [] }]) {
+    await assertProblem(
+      await postMessage(app, "chat:1", { text: "こんにちは", ...extra }),
+      400,
+      "Bad Request",
+    );
+  }
+});
+
+test("POST /conversations/{id}/messages は検査の順序を守り、会話が無くても ID と body の不正は 400 を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await postMessage(app, "-bad", { text: "こんにちは" }),
+    400,
+    "Bad Request",
+    INVALID_ID,
+  );
+  await assertProblem(
+    await postMessage(app, "chat:1", {}),
+    400,
+    "Bad Request",
+    INVALID_INPUT_TEXT,
+  );
+  await assertProblem(
+    await postMessage(app, "chat:1", "{"),
+    400,
+    "Bad Request",
+  );
+  const res = await app.request("/conversations/chat:1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "text/plain" },
+    body: JSON.stringify({ text: "こんにちは" }),
+  });
+  await assertProblem(res, 400, "Bad Request");
+});
+
+test("POST /conversations/{id}/messages は実行中の会話にも 204 を返して流し、実行を増やさない", async () => {
+  const { app, gate, runs } = setup();
+  let open!: () => void;
+  gate.wait = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const { reader } = await connect(app);
+  const next = jsonEvents(reader);
+  await putConversation(app, "chat:1", { config });
+  await postInput(app, "chat:1", { text: "1" });
+  assert.equal((await next()).type, "conversation.running");
+
+  const res = await postMessage(app, "chat:1", { text: "こんにちは" });
+
+  assert.equal(res.status, 204);
+  const posted = await next();
+  assert.equal(posted.type, "message.posted");
+  assert.equal(posted.message.text, "こんにちは");
+  assert.equal(runs.length, 1);
+  open();
+  assert.equal((await next()).type, "message.created");
+  assert.equal((await next()).type, "conversation.idle");
   await reader.cancel();
 });
 

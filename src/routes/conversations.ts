@@ -7,6 +7,7 @@ import type { Logger } from "../logging/logging.ts";
 import type { ResponsesOf } from "./response.ts";
 import { conversationIdSchema } from "../parameters/ConversationId.ts";
 import { requestPostConversationsIdInputsSchema } from "../schemas/RequestPostConversationsIdInputs.ts";
+import { requestPostConversationsIdMessagesSchema } from "../schemas/RequestPostConversationsIdMessages.ts";
 import { requestPutConversationsIdSchema } from "../schemas/RequestPutConversationsId.ts";
 import { responsePutConversationsIdSchema } from "../schemas/ResponsePutConversationsId.ts";
 import {
@@ -14,6 +15,7 @@ import {
   RequestPostConversationsIdInputs_withFiles,
   RequestPostConversationsIdInputs_withCorrelationId,
 } from "../examples/RequestPostConversationsIdInputs.ts";
+import { RequestPostConversationsIdMessages_default } from "../examples/RequestPostConversationsIdMessages.ts";
 import {
   RequestPutConversationsId_default,
   RequestPutConversationsId_systemPrompt,
@@ -96,6 +98,26 @@ const validateInputBody = (logger: Logger) =>
     logger,
   );
 
+// text が不正なら text の detail、それ以外は detail 無し。
+const validateMessageBody = (logger: Logger) =>
+  validateBody(
+    requestPostConversationsIdMessagesSchema,
+    (input) => {
+      const body = asRecord(input) ?? {};
+      if (
+        !v.safeParse(
+          requestPostConversationsIdMessagesSchema.entries.text,
+          body.text,
+        ).success
+      ) {
+        return ResponseFailure_conversationInvalidInputText.detail;
+      }
+      return undefined;
+    },
+    undefined,
+    logger,
+  );
+
 const payloadTooLarge = ex(ResponseFailure_payloadTooLarge);
 const conversationNotFound = ex(ResponseFailure_conversationNotFound);
 const serverClosing = ex(ResponseFailure_serverClosing);
@@ -152,6 +174,25 @@ const postConversationsIdInputsResponses = {
     },
   ),
   503: problemResponse("server が止まる途中の場合。", { serverClosing }),
+  500: r500,
+};
+
+const postConversationsIdMessagesResponses = {
+  204: empty("文を流した場合。購読者がいなくても返す。"),
+  400: problemResponse(
+    "ID が不正な場合と、body が JSON として読めない場合と、Content-Type が `application/json` でない場合と、body が不正な場合。",
+    {
+      conversationInvalidInputText: ex(
+        ResponseFailure_conversationInvalidInputText,
+      ),
+      invalidId,
+      invalidJson,
+    },
+  ),
+  404: problemResponse(
+    "会話が存在しない場合。ID が不正な場合は、会話が存在しなくても 400 を返す。body が JSON として読めない場合と、Content-Type が `application/json` でない場合と、body の形が不正な場合も、会話が存在しなくても 400 を返す。",
+    { conversationNotFound },
+  ),
   500: r500,
 };
 
@@ -244,6 +285,32 @@ export function createConversationsRoutes(deps: {
           return problem(c, 503, ResponseFailure_serverClosing.detail);
         }
         return c.body(null, 202);
+      },
+    )
+    .post(
+      "/conversations/:id/messages",
+      validateConversationId(deps.logger),
+      requireJson,
+      validateMessageBody(deps.logger),
+      describeRoute({
+        operationId: "postConversationsIdMessages",
+        summary: "文の送信。",
+        tags: ["conversations"],
+        description: operationDescription("postConversationsIdMessages"),
+        requestBody: body(requestPostConversationsIdMessagesSchema, {
+          default: ex(RequestPostConversationsIdMessages_default),
+        }),
+        responses: postConversationsIdMessagesResponses,
+      }),
+      async (
+        c,
+      ): Promise<ResponsesOf<typeof postConversationsIdMessagesResponses>> => {
+        const { id } = c.req.valid("param");
+        const { text } = c.req.valid("json");
+        if (!(await deps.conversations.post(id, text))) {
+          return problem(c, 404, ResponseFailure_conversationNotFound.detail);
+        }
+        return c.body(null, 204);
       },
     )
     .delete(

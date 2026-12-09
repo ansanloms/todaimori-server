@@ -6,7 +6,9 @@ export const messageSchema = v.pipe(
     id: nonEmpty("Message の ID。server が発行する不透明な文字列である。"),
     text: v.pipe(
       v.string(),
-      v.description("応答の本文。まとまりの全文である。"),
+      v.description(
+        "本文。AI の応答のまとまりの全文か、client が流した文である。",
+      ),
     ),
   }),
   v.description(sd("Message")),
