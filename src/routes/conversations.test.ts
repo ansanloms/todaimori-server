@@ -473,6 +473,33 @@ test("POST /conversations/{id}/stop は無い会話に 404、不正な ID に 40
   );
 });
 
+test("GET /conversations/{id} は在る会話に 200 と id・config を返す", async () => {
+  const { app } = setup();
+  await putConversation(app, "chat:1", { config });
+
+  const res = await app.request("/conversations/chat:1");
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { id: "chat:1", config });
+});
+
+test("GET /conversations/{id} は無い会話に 404、不正な ID に 400 を返す", async () => {
+  const { app } = setup();
+
+  await assertProblem(
+    await app.request("/conversations/chat:1"),
+    404,
+    "Not Found",
+    CONVERSATION_NOT_FOUND,
+  );
+  await assertProblem(
+    await app.request("/conversations/-bad"),
+    400,
+    "Bad Request",
+    INVALID_ID,
+  );
+});
+
 test("DELETE /conversations/{id} は在る会話に 204 を返し、消した会話は 404 になる", async () => {
   const { app } = setup();
   await putConversation(app, "chat:1", { config });

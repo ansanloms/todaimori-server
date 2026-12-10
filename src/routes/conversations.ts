@@ -9,6 +9,7 @@ import { conversationIdSchema } from "../parameters/ConversationId.ts";
 import { requestPostConversationsIdInputsSchema } from "../schemas/RequestPostConversationsIdInputs.ts";
 import { requestPostConversationsIdMessagesSchema } from "../schemas/RequestPostConversationsIdMessages.ts";
 import { requestPutConversationsIdSchema } from "../schemas/RequestPutConversationsId.ts";
+import { responseGetConversationsIdSchema } from "../schemas/ResponseGetConversationsId.ts";
 import { responsePutConversationsIdSchema } from "../schemas/ResponsePutConversationsId.ts";
 import {
   RequestPostConversationsIdInputs_default,
@@ -31,6 +32,7 @@ import {
   ResponseFailure_payloadTooLarge,
   ResponseFailure_serverClosing,
 } from "../examples/ResponseFailure.ts";
+import { ResponseGetConversationsId_default } from "../examples/ResponseGetConversationsId.ts";
 import {
   ResponsePutConversationsId_default,
   ResponsePutConversationsId_systemPrompt,
@@ -156,6 +158,18 @@ const putConversationsIdResponses = {
   500: r500,
 };
 
+const getConversationsIdResponses = {
+  200: json("処理に成功した場合。", responseGetConversationsIdSchema, {
+    default: ex(ResponseGetConversationsId_default),
+  }),
+  400: problemResponse("ID が不正な場合。", { invalidId }),
+  404: problemResponse(
+    "会話が存在しない場合。ID の形が不正な場合は、会話の有無を調べずに 400 を返す。",
+    { conversationNotFound },
+  ),
+  500: r500,
+};
+
 const postConversationsIdInputsResponses = {
   202: empty("入力を受理した場合。処理の完了は待たない。"),
   400: problemResponse(
@@ -259,6 +273,25 @@ export function createConversationsRoutes(deps: {
           config,
         );
         return created ? c.json(conversation, 201) : c.json(conversation, 200);
+      },
+    )
+    .get(
+      "/conversations/:id",
+      validateConversationId(deps.logger),
+      describeRoute({
+        operationId: "getConversationsId",
+        summary: "会話の取得。",
+        tags: ["conversations"],
+        description: operationDescription("getConversationsId"),
+        responses: getConversationsIdResponses,
+      }),
+      async (c): Promise<ResponsesOf<typeof getConversationsIdResponses>> => {
+        const { id } = c.req.valid("param");
+        const found = await deps.conversations.get(id);
+        if (found === undefined) {
+          return problem(c, 404, ResponseFailure_conversationNotFound.detail);
+        }
+        return c.json(found, 200);
       },
     )
     .post(

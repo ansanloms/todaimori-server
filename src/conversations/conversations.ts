@@ -77,6 +77,8 @@ export interface Conversations {
     id: string,
     config: ConversationConfig,
   ): Promise<{ conversation: Conversation; created: boolean }>;
+  // 会話の今の設定。会話が無ければ undefined。
+  get(id: string): Promise<Conversation | undefined>;
   // 会話が無ければ "notFound"。会話が在って close の後なら "closing" を返し、積まず実行も始めない。
   // それ以外は待ち行列に積んで "accepted" を返し、実行の完了は待たない。
   input(
@@ -394,6 +396,10 @@ export function createConversations(deps: {
       const conversation = { id, config };
       deps.events.publish({ type: "conversation.updated", conversation });
       return { conversation, created: false };
+    },
+    async get(id) {
+      const record = await deps.store.get(id);
+      return record === undefined ? undefined : { id, config: record.config };
     },
     async input(id, text, files = [], correlationId, synthetic) {
       // 本文は機微になりうるので、debug にだけ載せる。

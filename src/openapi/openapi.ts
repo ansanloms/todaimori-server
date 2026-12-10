@@ -75,6 +75,7 @@ const definitionDeps: Parameters<typeof createApp>[0] = {
   logger: silentLogger,
   conversations: {
     put: unused,
+    get: unused,
     input: unused,
     post: unused,
     close: unused,
