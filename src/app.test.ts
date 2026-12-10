@@ -17,6 +17,9 @@ const unusedConversations: Conversations = {
   put: async () => {
     throw new Error("使わない。");
   },
+  get: async () => {
+    throw new Error("使わない。");
+  },
   input: async () => {
     throw new Error("使わない。");
   },

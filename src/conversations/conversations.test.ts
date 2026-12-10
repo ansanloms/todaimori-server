@@ -148,6 +148,17 @@ test("put は新規で created を返し、イベントを流さない", async (
   assert.deepEqual(events, []);
 });
 
+test("get は在る会話の id と config を返し、無い会話には undefined を返す", async () => {
+  const { conversations } = setup();
+  await conversations.put("chat:1", config);
+
+  assert.deepEqual(await conversations.get("chat:1"), {
+    id: "chat:1",
+    config,
+  });
+  assert.equal(await conversations.get("chat:2"), undefined);
+});
+
 test("put は同じ内容なら何も変えず、イベントを流さない", async () => {
   const { conversations, events } = setup();
   await conversations.put("chat:1", { ...config, systemPrompt: "丁寧に。" });
