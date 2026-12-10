@@ -14,6 +14,14 @@ export const requestPostConversationsIdInputsSchema = v.pipe(
     correlationId: correlationId(
       "この入力が起こした実行のイベントへ、そのまま載せる値。server は解釈しない。",
     ),
+    synthetic: v.optional(
+      v.pipe(
+        v.boolean(),
+        v.description(
+          "利用者の発言ではない入力なら true。client の申告で、server は検証しない。省くと利用者の発言として扱う。",
+        ),
+      ),
+    ),
   }),
   v.description(sd("RequestPostConversationsIdInputs")),
   v.metadata({ ref: "RequestPostConversationsIdInputs" }),

@@ -525,6 +525,84 @@ test("run: files が無ければ query の prompt は string で、あれば use
   ]);
 });
 
+test("run: synthetic が true なら、files が無くても isSynthetic 付きの user message 1 件の AsyncIterable になる", async (t) => {
+  t.after(() => fakeSdk.query.mock.resetCalls());
+  const controller = new AbortController();
+  const closed = () => {
+    const messages = fakeQuery();
+    messages.close();
+    return messages;
+  };
+  const sentOf = async (call: number) => {
+    const { prompt } = fakeSdk.query.mock.calls[call]!.arguments[0] as {
+      prompt: AsyncIterable<unknown>;
+    };
+    assert.notEqual(typeof prompt, "string");
+    const sent: unknown[] = [];
+    for await (const message of prompt) {
+      sent.push(message);
+    }
+    return sent;
+  };
+
+  fakeSdk.query.mock.mockImplementationOnce(closed);
+  await drain(
+    createClaudeEngine(deps).run({
+      ...runInput(controller.signal),
+      synthetic: true,
+    }),
+  );
+  assert.deepEqual(await sentOf(0), [
+    {
+      type: "user",
+      message: {
+        role: "user",
+        content: [{ type: "text", text: "こんにちは" }],
+      },
+      parent_tool_use_id: null,
+      isSynthetic: true,
+    },
+  ]);
+
+  fakeSdk.query.mock.mockImplementationOnce(closed);
+  await drain(
+    createClaudeEngine(deps).run({
+      ...runInput(controller.signal),
+      files: [{ mediaType: "image/png", data: "IIII" }],
+      synthetic: true,
+    }),
+  );
+  assert.deepEqual(await sentOf(1), [
+    {
+      type: "user",
+      message: {
+        role: "user",
+        content: [
+          {
+            type: "image",
+            source: { type: "base64", media_type: "image/png", data: "IIII" },
+          },
+          { type: "text", text: "こんにちは" },
+        ],
+      },
+      parent_tool_use_id: null,
+      isSynthetic: true,
+    },
+  ]);
+
+  fakeSdk.query.mock.mockImplementationOnce(closed);
+  await drain(
+    createClaudeEngine(deps).run({
+      ...runInput(controller.signal),
+      synthetic: false,
+    }),
+  );
+  const plain = fakeSdk.query.mock.calls[2]!.arguments[0] as {
+    prompt: unknown;
+  };
+  assert.equal(plain.prompt, "こんにちは");
+});
+
 test("run: 開始前に abort 済みなら、listener を足さずにすぐ messages.close() を呼ぶ", async (t) => {
   t.after(() => fakeSdk.query.mock.resetCalls());
   const messages = fakeQuery();

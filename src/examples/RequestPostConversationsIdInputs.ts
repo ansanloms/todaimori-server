@@ -15,3 +15,8 @@ export const RequestPostConversationsIdInputs_withCorrelationId = {
   text: "宿まであと何 km か教えてほしい。",
   correlationId: "msg-1042",
 } satisfies v.InferInput<typeof requestPostConversationsIdInputsSchema>;
+
+export const RequestPostConversationsIdInputs_withSynthetic = {
+  text: "定刻になった。今日の行程を確認して。",
+  synthetic: true,
+} satisfies v.InferInput<typeof requestPostConversationsIdInputsSchema>;

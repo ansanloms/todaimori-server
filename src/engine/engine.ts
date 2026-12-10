@@ -51,6 +51,8 @@ export interface Engine {
   run(input: {
     text: string;
     files?: readonly { mediaType: string; data: string }[];
+    // true なら利用者の発言ではない入力として渡す。SDK が本文の先頭に利用者の入力ではない旨の注記を付ける。
+    synthetic?: boolean;
     config: ConversationConfig;
     sessionId?: string;
     signal: AbortSignal;
@@ -206,11 +208,12 @@ export function buildQueryOptions(
   };
 }
 
-// files があるときの prompt。file の block を先に、本文を最後に並べた user message 1 件を流して終わる。
+// files があるか synthetic のときの prompt。file の block を先に、本文を最後に並べた user message 1 件を流して終わる。
 // mediaType は検査せず、受けた文字列をそのまま渡す (対応外の扱いは server では定めない。AI が読めなかった旨を応答で伝えることがある)。
 async function* userMessageOf(
   text: string,
   files: readonly { mediaType: string; data: string }[],
+  synthetic: boolean,
 ): AsyncGenerator<SDKUserMessage> {
   const blocks = files.map(({ mediaType, data }) =>
     mediaType === "application/pdf"
@@ -231,6 +234,7 @@ async function* userMessageOf(
     type: "user",
     message: { role: "user", content: [...blocks, { type: "text", text }] },
     parent_tool_use_id: null,
+    ...(synthetic ? { isSynthetic: true as const } : {}),
   };
 }
 
@@ -245,11 +249,22 @@ export function createClaudeEngine(deps: {
   // 実行が書いた session の置き場と同じ場所を指すように、process の env にも設定する。
   process.env.CLAUDE_CONFIG_DIR = deps.configDir;
   return {
-    async *run({ text, files = [], config, sessionId, signal, ask }) {
+    async *run({
+      text,
+      files = [],
+      synthetic,
+      config,
+      sessionId,
+      signal,
+      ask,
+    }) {
       // 実行の session の ID。新しい session は、最初の message で決まる。
       let currentSessionId = sessionId;
       const messages = query({
-        prompt: files.length === 0 ? text : userMessageOf(text, files),
+        prompt:
+          files.length === 0 && synthetic !== true
+            ? text
+            : userMessageOf(text, files, synthetic === true),
         options: {
           ...buildQueryOptions(deps, { config, sessionId }),
           canUseTool: createCanUseTool(ask, logger, () => currentSessionId),

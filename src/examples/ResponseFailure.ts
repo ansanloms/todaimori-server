@@ -46,6 +46,12 @@ export const ResponseFailure_conversationInvalidInputCorrelationId = {
   status: 400,
   detail: "correlationId は文字列で指定する。",
 } satisfies v.InferOutput<typeof responseFailureSchema>;
+export const ResponseFailure_conversationInvalidInputSynthetic = {
+  type: "about:blank",
+  title: "Bad Request",
+  status: 400,
+  detail: "synthetic は真偽値で指定する。",
+} satisfies v.InferOutput<typeof responseFailureSchema>;
 export const ResponseFailure_conversationInvalidInputText = {
   type: "about:blank",
   title: "Bad Request",

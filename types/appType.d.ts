@@ -877,6 +877,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         data: string;
                     }[] | undefined;
                     correlationId?: string | undefined;
+                    synthetic?: boolean | undefined;
                 };
             };
         } | {
@@ -901,6 +902,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         data: string;
                     }[] | undefined;
                     correlationId?: string | undefined;
+                    synthetic?: boolean | undefined;
                 };
             };
         } | {
@@ -925,6 +927,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         data: string;
                     }[] | undefined;
                     correlationId?: string | undefined;
+                    synthetic?: boolean | undefined;
                 };
             };
         } | {
@@ -949,6 +952,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         data: string;
                     }[] | undefined;
                     correlationId?: string | undefined;
+                    synthetic?: boolean | undefined;
                 };
             };
         } | {
@@ -973,6 +977,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         data: string;
                     }[] | undefined;
                     correlationId?: string | undefined;
+                    synthetic?: boolean | undefined;
                 };
             };
         } | {
@@ -997,6 +1002,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         data: string;
                     }[] | undefined;
                     correlationId?: string | undefined;
+                    synthetic?: boolean | undefined;
                 };
             };
         } | {
@@ -1021,6 +1027,7 @@ declare function probe(): import("hono/hono-base").HonoBase<import("hono/types")
                         data: string;
                     }[] | undefined;
                     correlationId?: string | undefined;
+                    synthetic?: boolean | undefined;
                 };
             };
         };

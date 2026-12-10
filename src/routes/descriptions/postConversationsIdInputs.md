@@ -6,6 +6,10 @@
 
 `correlationId` は任意の文字列で、入力に付けると、その入力が起こした実行の `conversation.running`・`message.delta`・`message.created`・`failure`・`conversation.idle` にそのまま載る。server は値を解釈せず、長さも文字種も検査しない。付けなければ、イベントにも付かない。承認と質問のイベントには載らない。
 
+### synthetic
+
+`synthetic` は真偽値で、定期実行の発火など、利用者の発言ではない入力に `true` を立てる。server は、入力の先頭に利用者の入力ではない旨の注記が付く形で実行へ渡す。client の申告をそのまま使い、検査しない。省くか `false` なら、利用者の発言として扱う。何から来た入力かという種類は運ばないので、要るなら本文に書く。
+
 ### ファイル
 
 `files` に画像と PDF を添えられる。各要素は `mediaType` と `data` を持ち、`data` はファイルの中身を base64 にした文字列である。`mediaType` が `application/pdf` なら PDF、それ以外は画像として AI に渡す。server は `mediaType` と `data` を検査せず、そのまま AI へ渡す。対応外の `mediaType` や壊れた `data` を付けても 202 を返し、その先の扱いは server では定めない。AI が読めなかった旨を応答で伝えることがある。server はファイルを保存しない。

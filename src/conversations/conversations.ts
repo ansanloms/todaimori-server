@@ -84,6 +84,7 @@ export interface Conversations {
     text: string,
     files?: InputFile[],
     correlationId?: string,
+    synthetic?: boolean,
   ): Promise<"accepted" | "notFound" | "closing">;
   // 会話が無ければ false。在れば message.posted を流して true を返す。実行中かどうかは見ず、実行にも待ち行列にも触らない。
   post(id: string, text: string): Promise<boolean>;
@@ -200,7 +201,12 @@ export function createConversations(deps: {
   async function execute(
     id: string,
     run: Run,
-    input: { text: string; files: InputFile[]; correlationId?: string },
+    input: {
+      text: string;
+      files: InputFile[];
+      correlationId?: string;
+      synthetic?: boolean;
+    },
     signal: AbortSignal,
   ): Promise<void> {
     // engine には渡さない。
@@ -389,7 +395,7 @@ export function createConversations(deps: {
       deps.events.publish({ type: "conversation.updated", conversation });
       return { conversation, created: false };
     },
-    async input(id, text, files = [], correlationId) {
+    async input(id, text, files = [], correlationId, synthetic) {
       // 本文は機微になりうるので、debug にだけ載せる。
       deps.logger.debug("入力を受け取った。", {
         "todaimori.conversation.id": id,
@@ -420,6 +426,7 @@ export function createConversations(deps: {
         text,
         files,
         ...correlationIdOf(correlationId),
+        ...(synthetic === undefined ? {} : { synthetic }),
       };
       const run = runs.get(id);
       if (run !== undefined) {

@@ -14,6 +14,7 @@ import {
   RequestPostConversationsIdInputs_default,
   RequestPostConversationsIdInputs_withFiles,
   RequestPostConversationsIdInputs_withCorrelationId,
+  RequestPostConversationsIdInputs_withSynthetic,
 } from "../examples/RequestPostConversationsIdInputs.ts";
 import { RequestPostConversationsIdMessages_default } from "../examples/RequestPostConversationsIdMessages.ts";
 import {
@@ -24,6 +25,7 @@ import {
   ResponseFailure_conversationInvalidConfig,
   ResponseFailure_conversationInvalidInputFiles,
   ResponseFailure_conversationInvalidInputCorrelationId,
+  ResponseFailure_conversationInvalidInputSynthetic,
   ResponseFailure_conversationInvalidInputText,
   ResponseFailure_conversationNotFound,
   ResponseFailure_payloadTooLarge,
@@ -60,7 +62,7 @@ const validateConversationBody = (logger: Logger) =>
 const INPUT_BODY_MAX_BYTES = 32 * 1024 * 1024;
 // 超えたら 413 の HTTPException を投げ、app の onError が problem+json に直す。
 const limitInputBody = bodyLimit({ maxSize: INPUT_BODY_MAX_BYTES });
-// text が不正なら text の detail、files を持ち、その形が不正なら files の detail、correlationId を持ち、文字列でなければ correlationId の detail を返す。どれでもなければ detail 無し。
+// text が不正なら text の detail、files を持ち、その形が不正なら files の detail、correlationId を持ち、文字列でなければ correlationId の detail、synthetic を持ち、真偽値でなければ synthetic の detail を返す。どれでもなければ detail 無し。
 const validateInputBody = (logger: Logger) =>
   validateBody(
     requestPostConversationsIdInputsSchema,
@@ -91,6 +93,15 @@ const validateInputBody = (logger: Logger) =>
         ).success
       ) {
         return ResponseFailure_conversationInvalidInputCorrelationId.detail;
+      }
+      if (
+        "synthetic" in body &&
+        !v.safeParse(
+          requestPostConversationsIdInputsSchema.entries.synthetic,
+          body.synthetic,
+        ).success
+      ) {
+        return ResponseFailure_conversationInvalidInputSynthetic.detail;
       }
       return undefined;
     },
@@ -158,6 +169,9 @@ const postConversationsIdInputsResponses = {
       ),
       conversationInvalidInputCorrelationId: ex(
         ResponseFailure_conversationInvalidInputCorrelationId,
+      ),
+      conversationInvalidInputSynthetic: ex(
+        ResponseFailure_conversationInvalidInputSynthetic,
       ),
       invalidId,
       invalidJson,
@@ -264,6 +278,7 @@ export function createConversationsRoutes(deps: {
           withCorrelationId: ex(
             RequestPostConversationsIdInputs_withCorrelationId,
           ),
+          withSynthetic: ex(RequestPostConversationsIdInputs_withSynthetic),
         }),
         responses: postConversationsIdInputsResponses,
       }),
@@ -271,12 +286,13 @@ export function createConversationsRoutes(deps: {
         c,
       ): Promise<ResponsesOf<typeof postConversationsIdInputsResponses>> => {
         const { id } = c.req.valid("param");
-        const { text, files, correlationId } = c.req.valid("json");
+        const { text, files, correlationId, synthetic } = c.req.valid("json");
         const result = await deps.conversations.input(
           id,
           text,
           files,
           correlationId,
+          synthetic,
         );
         if (result === "notFound") {
           return problem(c, 404, ResponseFailure_conversationNotFound.detail);

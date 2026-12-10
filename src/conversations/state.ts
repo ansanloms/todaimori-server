@@ -69,7 +69,12 @@ export type Entry = ApprovalEntry | QuestionEntry;
 // 会話ごとの実行の状態。メモリだけに持つ。
 export type Run = {
   // 待たせた入力。
-  queue: { text: string; files: InputFile[]; correlationId?: string }[];
+  queue: {
+    text: string;
+    files: InputFile[];
+    correlationId?: string;
+    synthetic?: boolean;
+  }[];
   // 答えを待っている承認と質問。要求の順。
   pending: Set<Entry>;
   // 今の実行を中断する。実行ごとに作り直す。
