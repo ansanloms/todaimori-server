@@ -32,6 +32,7 @@ function failureOf(event: ServerEvent | undefined) {
 type Call = {
   text: string;
   files?: readonly { mediaType: string; data: string }[];
+  synthetic?: boolean;
   config: ConversationConfig;
   sessionId?: string;
   signal: AbortSignal;
@@ -276,6 +277,25 @@ test("input の files は engine に渡り、待たせた入力でも入力ご�
       ["1", png],
       ["2", []],
       ["3", pdf],
+    ],
+  );
+});
+
+test("input の synthetic は engine に渡り、待たせた入力でも入力ごとに保たれる", async () => {
+  const { conversations, events, calls } = setup();
+  await conversations.put("chat:1", config);
+
+  await conversations.input("chat:1", "1", [], undefined, true);
+  await conversations.input("chat:1", "2");
+  await conversations.input("chat:1", "3", [], undefined, true);
+  await until(() => idles(events) === 3);
+
+  assert.deepEqual(
+    calls.map((call) => [call.text, call.synthetic]),
+    [
+      ["1", true],
+      ["2", undefined],
+      ["3", true],
     ],
   );
 });

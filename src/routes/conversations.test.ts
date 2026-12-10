@@ -19,6 +19,7 @@ const INVALID_INPUT_TEXT =
 const INVALID_INPUT_FILES =
   "files は mediaType と data を文字列で持つ要素の配列で指定する。どちらも 1 文字以上にする。";
 const INVALID_INPUT_CORRELATION_ID = "correlationId は文字列で指定する。";
+const INVALID_INPUT_SYNTHETIC = "synthetic は真偽値で指定する。";
 const CONVERSATION_NOT_FOUND = "指定した会話が存在しない。";
 
 test("PUT /conversations/{id} は作成で 201、置き換えで 200 を返す", async () => {
@@ -247,6 +248,40 @@ test("POST /conversations/{id}/inputs は correlationId が文字列でなけれ
       400,
       "Bad Request",
       INVALID_INPUT_CORRELATION_ID,
+    );
+  }
+});
+
+test("POST /conversations/{id}/inputs は synthetic 付きで 202 を返し、input に値が渡る", async () => {
+  const { app, conversations } = setup();
+  await putConversation(app, "chat:1", { config });
+  const received: unknown[][] = [];
+  const input = conversations.input.bind(conversations);
+  conversations.input = async (...args) => {
+    received.push(args);
+    return input(...args);
+  };
+
+  const res = await postInput(app, "chat:1", {
+    text: "こんにちは",
+    synthetic: true,
+  });
+  assert.equal(res.status, 202);
+  assert.equal(received[0]![4], true);
+
+  await postInput(app, "chat:1", { text: "こんにちは" });
+  assert.equal(received[1]![4], undefined);
+});
+
+test("POST /conversations/{id}/inputs は synthetic が真偽値でなければ 400 と synthetic の detail を返す", async () => {
+  const { app } = setup();
+
+  for (const synthetic of [1, "true", null, {}, ["a"]]) {
+    await assertProblem(
+      await postInput(app, "chat:1", { text: "こんにちは", synthetic }),
+      400,
+      "Bad Request",
+      INVALID_INPUT_SYNTHETIC,
     );
   }
 });
