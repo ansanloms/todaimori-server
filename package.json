@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@ansanloms/redocly-plugins": "github:ansanloms/redocly-plugins#0.5.1",
-    "@anthropic-ai/claude-agent-sdk": "0.3.333",
+    "@anthropic-ai/claude-agent-sdk": "0.3.334",
     "@hono/node-server": "2.1.11",
     "@opentelemetry/otlp-transformer": "0.301.2",
     "@opentelemetry/resources": "3.1.1",
