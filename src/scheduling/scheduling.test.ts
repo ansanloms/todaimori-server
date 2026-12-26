@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import type { TestContext } from "node:test";
+import { jest, onTestFinished, setSystemTime, test } from "bun:test";
 import { createEventHub } from "../events/events.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
@@ -40,8 +39,10 @@ function localMs(
 }
 
 // timer を mock し、croner が読む Date も mock して、from (epoch ミリ秒) の時刻から始める。
-function setup(t: TestContext, from: number) {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: from });
+function setup(from: number) {
+  jest.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  setSystemTime(from);
+  onTestFinished(() => void jest.useRealTimers());
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
   const logger = recordingLogger();
@@ -49,14 +50,14 @@ function setup(t: TestContext, from: number) {
   const received: ServerEvent[] = [];
   events.subscribe((event) => received.push(event));
   const scheduling = createScheduling({ schedulers, events, logger });
-  t.after(() => scheduling.stop());
+  onTestFinished(() => scheduling.stop());
   return { schedulers, events, received, scheduling, logger };
 }
 
 // 30 秒刻みで ms だけ進める。刻みごとに microtask を流して、callback の中の await の続きを走らせる。
-async function advance(t: TestContext, ms: number) {
+async function advance(ms: number) {
   for (let done = 0; done < ms; done += 30_000) {
-    t.mock.timers.tick(Math.min(30_000, ms - done));
+    jest.advanceTimersByTime(Math.min(30_000, ms - done));
     for (let i = 0; i < 5; i++) {
       await Promise.resolve();
     }
@@ -68,24 +69,23 @@ async function advance(t: TestContext, ms: number) {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-test("時刻が来ると schedule の scheduler.triggered が流れ、次の時刻でも流れる", async (t) => {
-  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
+test("時刻が来ると schedule の scheduler.triggered が流れ、次の時刻でも流れる", async () => {
+  const { received, scheduling } = setup(localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
 
-  await advance(t, 30_000);
+  await advance(30_000);
   assert.deepEqual(received, []);
-  await advance(t, 30_000);
+  await advance(30_000);
   assert.deepEqual(received, [
     { type: "scheduler.triggered", scheduler: daily, trigger: "schedule" },
   ]);
 
-  await advance(t, 24 * HOUR);
+  await advance(24 * HOUR);
   assert.equal(received.length, 2);
 });
 
-test("once が true の定義は、時刻が来ると消えてからイベントが流れ、次の時刻では流れない", async (t) => {
+test("once が true の定義は、時刻が来ると消えてからイベントが流れ、次の時刻では流れない", async () => {
   const { schedulers, events, received, scheduling } = setup(
-    t,
     localMs(2026, 1, 1, 7, 59),
   );
   const once: Scheduler = { ...daily, once: true };
@@ -97,50 +97,48 @@ test("once が true の定義は、時刻が来ると消えてからイベント
     void schedulers.get(once.id).then((found) => seen.push(found));
   });
 
-  await advance(t, MINUTE);
+  await advance(MINUTE);
   assert.equal(received.length, 1);
   assert.equal(await schedulers.get(once.id), undefined);
   assert.deepEqual(seen, [undefined]);
 
-  await advance(t, 24 * HOUR);
+  await advance(24 * HOUR);
   assert.equal(received.length, 1);
 });
 
-test("once の定義が発火した後に、同じ内容で定義を作り直すと、もう一度発火する", async (t) => {
+test("once の定義が発火した後に、同じ内容で定義を作り直すと、もう一度発火する", async () => {
   const { schedulers, received, scheduling } = setup(
-    t,
     localMs(2026, 1, 1, 7, 59),
   );
   const once: Scheduler = { ...daily, once: true };
   await schedulers.put(once.id, once);
   scheduling.set(once);
 
-  await advance(t, MINUTE);
+  await advance(MINUTE);
   assert.equal(received.length, 1);
 
   await schedulers.put(once.id, once);
   scheduling.set(once);
-  await advance(t, 24 * HOUR);
+  await advance(24 * HOUR);
 
   assert.equal(received.length, 2);
 });
 
-test("once が false の定義は、発火の後も store に残る", async (t) => {
+test("once が false の定義は、発火の後も store に残る", async () => {
   const { schedulers, received, scheduling } = setup(
-    t,
     localMs(2026, 1, 1, 7, 59),
   );
   await schedulers.put(daily.id, daily);
   scheduling.set(daily);
 
-  await advance(t, MINUTE);
+  await advance(MINUTE);
 
   assert.equal(received.length, 1);
   assert.deepEqual(await schedulers.get(daily.id), daily);
 });
 
-test("置き換えると古い schedule の時刻は発火せず、新しい定義で流れる", async (t) => {
-  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
+test("置き換えると古い schedule の時刻は発火せず、新しい定義で流れる", async () => {
+  const { received, scheduling } = setup(localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
   const replaced: Scheduler = {
     ...daily,
@@ -149,78 +147,75 @@ test("置き換えると古い schedule の時刻は発火せず、新しい定�
   };
   scheduling.set(replaced);
 
-  await advance(t, MINUTE);
+  await advance(MINUTE);
   assert.deepEqual(received, []);
 
-  await advance(t, HOUR);
+  await advance(HOUR);
   assert.deepEqual(received, [
     { type: "scheduler.triggered", scheduler: replaced, trigger: "schedule" },
   ]);
 });
 
-test("remove の後は流れない", async (t) => {
-  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
+test("remove の後は流れない", async () => {
+  const { received, scheduling } = setup(localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
   scheduling.remove(daily.id);
   scheduling.remove("none");
 
-  await advance(t, 2 * MINUTE);
+  await advance(2 * MINUTE);
 
   assert.deepEqual(received, []);
 });
 
-test("stop の後は、立てていた job が発火しない", async (t) => {
-  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
+test("stop の後は、立てていた job が発火しない", async () => {
+  const { received, scheduling } = setup(localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
   scheduling.set({ ...daily, id: "other" });
 
   scheduling.stop();
-  await advance(t, 2 * MINUTE);
+  await advance(2 * MINUTE);
   assert.deepEqual(received, []);
 });
 
-test("stop の後に set しても、job は立たず発火しない", async (t) => {
-  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
+test("stop の後に set しても、job は立たず発火しない", async () => {
+  const { received, scheduling } = setup(localMs(2026, 1, 1, 7, 59));
   scheduling.stop();
 
   scheduling.set(daily);
-  await advance(t, 24 * HOUR);
+  await advance(24 * HOUR);
   assert.deepEqual(received, []);
 });
 
-test("start は保存済みの定義を読んで発火させる", async (t) => {
+test("start は保存済みの定義を読んで発火させる", async () => {
   const { schedulers, received, scheduling } = setup(
-    t,
     localMs(2026, 1, 1, 7, 59),
   );
   await schedulers.put(daily.id, daily);
 
   await scheduling.start();
-  await advance(t, MINUTE);
+  await advance(MINUTE);
 
   assert.equal(received.length, 1);
 });
 
-test("曜日の名前を使った式 (0 8 * * MON) も発火する", async (t) => {
+test("曜日の名前を使った式 (0 8 * * MON) も発火する", async () => {
   // 2026-01-05 は月曜日。
   const { schedulers, received, scheduling } = setup(
-    t,
     localMs(2026, 1, 5, 7, 59),
   );
   const legacy: Scheduler = { ...daily, id: "legacy", schedule: "0 8 * * MON" };
   await schedulers.put(legacy.id, legacy);
 
   await scheduling.start();
-  await advance(t, MINUTE);
+  await advance(MINUTE);
 
   assert.deepEqual(received, [
     { type: "scheduler.triggered", scheduler: legacy, trigger: "schedule" },
   ]);
 });
 
-test("解釈できない式は記録して飛ばし、決して来ない式は発火せず、他の定義は発火する", async (t) => {
+test("解釈できない式は記録して飛ばし、決して来ない式は発火せず、他の定義は発火する", async () => {
   const { schedulers, received, scheduling, logger } = setup(
-    t,
     localMs(2026, 1, 1, 7, 59),
   );
   await schedulers.put("broken", { ...daily, id: "broken", schedule: "a b c" });
@@ -232,7 +227,7 @@ test("解釈できない式は記録して飛ばし、決して来ない式は�
   await schedulers.put(daily.id, daily);
 
   await scheduling.start();
-  await advance(t, MINUTE);
+  await advance(MINUTE);
 
   assert.equal(logger.errors().length, 1);
   assert.equal(
@@ -248,9 +243,8 @@ test("解釈できない式は記録して飛ばし、決して来ない式は�
   );
 });
 
-test("once の削除が失敗すると、流れず、記録され、次の時刻でやり直す", async (t) => {
+test("once の削除が失敗すると、流れず、記録され、次の時刻でやり直す", async () => {
   const { schedulers, events, received, logger } = setup(
-    t,
     localMs(2026, 1, 1, 7, 59),
   );
   let failing = true;
@@ -264,12 +258,12 @@ test("once の削除が失敗すると、流れず、記録され、次の時刻
     },
   };
   const scheduling = createScheduling({ schedulers: flaky, events, logger });
-  t.after(() => scheduling.stop());
+  onTestFinished(() => scheduling.stop());
   const once: Scheduler = { ...daily, once: true };
   await schedulers.put(once.id, once);
   scheduling.set(once);
 
-  await advance(t, MINUTE);
+  await advance(MINUTE);
   assert.deepEqual(received, []);
   assert.equal(logger.errors().length, 1);
   assert.equal(
@@ -284,42 +278,41 @@ test("once の削除が失敗すると、流れず、記録され、次の時刻
   assert.deepEqual(await schedulers.get(once.id), once);
 
   failing = false;
-  await advance(t, 24 * HOUR);
+  await advance(24 * HOUR);
 
   assert.equal(received.length, 1);
   assert.equal(await schedulers.get(once.id), undefined);
 });
 
-test("同じ内容で set し直しても job は作り直されず、発火の直前でもその回が流れる", async (t) => {
-  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
+test("同じ内容で set し直しても job は作り直されず、発火の直前でもその回が流れる", async () => {
+  const { received, scheduling } = setup(localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
 
   // 目標の時刻 (8:00:00) を 2 ミリ秒過ぎたが、timer の callback はまだ動いていない状態にする。
-  t.mock.timers.setTime(localMs(2026, 1, 1, 8, 0, 0, 2));
+  setSystemTime(localMs(2026, 1, 1, 8, 0, 0, 2));
   scheduling.set({ ...daily });
-  await advance(t, MINUTE);
+  await advance(MINUTE);
 
   assert.deepEqual(received, [
     { type: "scheduler.triggered", scheduler: daily, trigger: "schedule" },
   ]);
 });
 
-test("input だけが違う set は作り直され、次の発火で新しい定義が流れる", async (t) => {
-  const { received, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
+test("input だけが違う set は作り直され、次の発火で新しい定義が流れる", async () => {
+  const { received, scheduling } = setup(localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
   const replaced: Scheduler = { ...daily, input: "新しい" };
   scheduling.set(replaced);
 
-  await advance(t, MINUTE);
+  await advance(MINUTE);
 
   assert.deepEqual(received, [
     { type: "scheduler.triggered", scheduler: replaced, trigger: "schedule" },
   ]);
 });
 
-test("once だけが違う set も作り直され、新しい定義で一度だけ流れる", async (t) => {
+test("once だけが違う set も作り直され、新しい定義で一度だけ流れる", async () => {
   const { schedulers, received, scheduling } = setup(
-    t,
     localMs(2026, 1, 1, 7, 59),
   );
   const once: Scheduler = { ...daily, once: true };
@@ -327,19 +320,18 @@ test("once だけが違う set も作り直され、新しい定義で一度だ�
   scheduling.set(daily);
   scheduling.set(once);
 
-  await advance(t, MINUTE);
+  await advance(MINUTE);
   assert.deepEqual(received, [
     { type: "scheduler.triggered", scheduler: once, trigger: "schedule" },
   ]);
   assert.equal(await schedulers.get(once.id), undefined);
 
-  await advance(t, 24 * HOUR);
+  await advance(24 * HOUR);
   assert.equal(received.length, 1);
 });
 
-test("start は list が失敗しても例外を投げず、記録して job を立てない", async (t) => {
+test("start は list が失敗しても例外を投げず、記録して job を立てない", async () => {
   const { schedulers, events, received, logger } = setup(
-    t,
     localMs(2026, 1, 1, 7, 59),
   );
   const broken: Collection<Scheduler> = {
@@ -349,10 +341,10 @@ test("start は list が失敗しても例外を投げず、記録して job を
     },
   };
   const scheduling = createScheduling({ schedulers: broken, events, logger });
-  t.after(() => scheduling.stop());
+  onTestFinished(() => scheduling.stop());
 
   await scheduling.start();
-  await advance(t, MINUTE);
+  await advance(MINUTE);
 
   assert.equal(logger.errors().length, 1);
   assert.equal(
@@ -386,10 +378,10 @@ test("croner が例外を投げる式を弾く", () => {
   }
 });
 
-test("時刻が来て発火すると info で出し、本文は debug にだけ載せる", async (t) => {
-  const { logger, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
+test("時刻が来て発火すると info で出し、本文は debug にだけ載せる", async () => {
+  const { logger, scheduling } = setup(localMs(2026, 1, 1, 7, 59));
   scheduling.set(daily);
-  await advance(t, MINUTE);
+  await advance(MINUTE);
 
   const infos = logger
     .linesOf("info")
@@ -409,8 +401,8 @@ test("時刻が来て発火すると info で出し、本文は debug にだけ�
   assert.ok(!JSON.stringify(logger.linesOf("info")).includes(daily.input));
 });
 
-test("job を立てる・外す・作り直さない・止めた後に立てない、の各場面を debug で出し、stop は info で件数を出す", async (t) => {
-  const { logger, scheduling } = setup(t, localMs(2026, 1, 1, 7, 59));
+test("job を立てる・外す・作り直さない・止めた後に立てない、の各場面を debug で出し、stop は info で件数を出す", async () => {
+  const { logger, scheduling } = setup(localMs(2026, 1, 1, 7, 59));
   const debugs = () => logger.linesOf("debug").map((l) => l.msg);
 
   scheduling.set(daily);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { jest, onTestFinished, spyOn, test } from "bun:test";
 import type { EngineEvent } from "../engine/engine.ts";
 import {
   TRIGGERED,
@@ -83,8 +83,9 @@ test("server を止めて閉じた切断の行には、その理由を添える"
   );
 });
 
-test("GET /events は再現が失敗すると、失敗を logger に出し、console.error には出さず、接続を閉じる", async (t) => {
-  const consoleError = t.mock.method(console, "error", () => {});
+test("GET /events は再現が失敗すると、失敗を logger に出し、console.error には出さず、接続を閉じる", async () => {
+  const consoleError = spyOn(console, "error").mockImplementation(() => {});
+  onTestFinished(() => consoleError.mockRestore());
   const { app, logger, conversations, subscriptions } = setup();
   const thrown = new Error("再現に失敗した。");
   // setup の conversations は app と同じ object なので、差し替えが app に届く。
@@ -97,7 +98,7 @@ test("GET /events は再現が失敗すると、失敗を logger に出し、con
   assert.equal((await reader.read()).done, true);
   await until(() => logger.errors().length > 0);
 
-  assert.equal(consoleError.mock.callCount(), 0);
+  assert.equal(consoleError.mock.calls.length, 0);
   assert.equal(logger.errors().length, 1);
   assert.equal(logger.errors()[0]?.msg, "イベントの購読の再現に失敗した。");
   assert.equal(logger.errors()[0]?.context["url.path"], "/events");
@@ -113,22 +114,27 @@ test("GET /events は再現が失敗すると、失敗を logger に出し、con
   assert.equal(subscriptions(), 0);
 });
 
-test("GET /events は再現の後に想定しない例外が起きても、後始末をして、失敗と切断を 1 行ずつ出し、接続を閉じる", async (t) => {
-  const consoleError = t.mock.method(console, "error", () => {});
-  const clearIntervalMock = t.mock.method(globalThis, "clearInterval");
+test("GET /events は再現の後に想定しない例外が起きても、後始末をして、失敗と切断を 1 行ずつ出し、接続を閉じる", async () => {
+  const consoleError = spyOn(console, "error").mockImplementation(() => {});
+  onTestFinished(() => consoleError.mockRestore());
+  const clearIntervalMock = spyOn(globalThis, "clearInterval");
+  onTestFinished(() => clearIntervalMock.mockRestore());
   const { app, logger, conversations, events, streams, subscriptions } =
     setup();
   // streams の登録が、後始末で外れるかを数える。
   let registered = 0;
   const register = streams.register.bind(streams);
-  t.mock.method(streams, "register", (...args: Parameters<typeof register>) => {
-    const unregister = register(...args);
-    registered += 1;
-    return () => {
-      registered -= 1;
-      unregister();
-    };
-  });
+  const registerSpy = spyOn(streams, "register").mockImplementation(
+    (...args) => {
+      const unregister = register(...args);
+      registered += 1;
+      return () => {
+        registered -= 1;
+        unregister();
+      };
+    },
+  );
+  onTestFinished(() => registerSpy.mockRestore());
   // 再現を止めておき、その間に JSON にできない event を流す。再現の後に溜めた分を書くときに投げる。
   const { promise: gate, resolve: open } = Promise.withResolvers<void>();
   conversations.running = async () => {
@@ -145,7 +151,7 @@ test("GET /events は再現の後に想定しない例外が起きても、後�
   assert.equal((await reader.read()).done, true);
   await until(() => logger.errors().length > 0);
 
-  assert.equal(consoleError.mock.callCount(), 0);
+  assert.equal(consoleError.mock.calls.length, 0);
   assert.equal(logger.errors().length, 1);
   assert.equal(
     logger.errors()[0]?.msg,
@@ -169,7 +175,7 @@ test("GET /events は再現の後に想定しない例外が起きても、後�
   );
   assert.equal(subscriptions(), 0);
   assert.equal(registered, 0);
-  assert.ok(clearIntervalMock.mock.callCount() >= 1);
+  assert.ok(clearIntervalMock.mock.calls.length >= 1);
   // 登録が外れているので、closeAll は何も閉じず、切断の行も増えない。
   await streams.closeAll();
   assert.equal(
@@ -179,8 +185,9 @@ test("GET /events は再現の後に想定しない例外が起きても、後�
   );
 });
 
-test("HEAD /events は 200 と text/event-stream を返し、購読も timer も残さない", async (t) => {
-  const setIntervalMock = t.mock.method(globalThis, "setInterval");
+test("HEAD /events は 200 と text/event-stream を返し、購読も timer も残さない", async () => {
+  const setIntervalMock = spyOn(globalThis, "setInterval");
+  onTestFinished(() => setIntervalMock.mockRestore());
   const { app, subscriptions } = setup();
 
   const res = await app.request("/events", { method: "HEAD" });
@@ -190,33 +197,35 @@ test("HEAD /events は 200 と text/event-stream を返し、購読も timer も
   assert.equal(await res.text(), "");
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(subscriptions(), 0);
-  assert.equal(setIntervalMock.mock.callCount(), 0);
+  assert.equal(setIntervalMock.mock.calls.length, 0);
 });
 
-test("15 秒経つと keep-alive のコメント行が届く", async (t) => {
-  t.mock.timers.enable({ apis: ["setInterval"] });
+test("15 秒経つと keep-alive のコメント行が届く", async () => {
+  jest.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  onTestFinished(() => void jest.useRealTimers());
   const { app } = setup();
   const { reader } = await connect(app);
 
   const received = readEvent(reader);
-  t.mock.timers.tick(15000);
+  jest.advanceTimersByTime(15000);
 
   assert.equal(await received, ": keep-alive\n\n");
 
   await reader.cancel();
 });
 
-test("切断すると keep-alive の timer を止める", async (t) => {
-  const clearIntervalMock = t.mock.method(globalThis, "clearInterval");
+test("切断すると keep-alive の timer を止める", async () => {
+  const clearIntervalMock = spyOn(globalThis, "clearInterval");
+  onTestFinished(() => clearIntervalMock.mockRestore());
   const { app } = setup();
   const { reader } = await connect(app);
-  assert.equal(clearIntervalMock.mock.callCount(), 0);
+  assert.equal(clearIntervalMock.mock.calls.length, 0);
 
   await reader.cancel();
   // onAbort の処理が回るのを待つ。
   await new Promise((resolve) => setImmediate(resolve));
 
-  assert.equal(clearIntervalMock.mock.callCount(), 1);
+  assert.equal(clearIntervalMock.mock.calls.length, 1);
 });
 
 test("切断すると購読が外れ、残った接続には発火が届く", async () => {
@@ -455,40 +464,45 @@ test("読む接続は、上限を超える件数を流しても切れない", as
 const FILL_BYTES = 500_000;
 const FILL_COUNT = 16;
 
-test("実際の server でも、読まずに buffer を埋めた client が居て、closeAll の後に server.close が上限内に終わる", async (t) => {
-  const closeTimeoutMs = 200;
-  const { events, streams, dispose, closesWithin, isStalled } =
-    await listenWithStalledClient({ closeTimeoutMs });
-  try {
-    // socket の buffer に収まらない量を流し、closeAll の時点で stream の未送信を残す。
-    const big = { ...scheduler, input: "x".repeat(FILL_BYTES) };
-    for (let i = 0; i < FILL_COUNT; i += 1) {
-      events.publish({
-        type: "scheduler.triggered",
-        scheduler: big,
-        trigger: "manual",
-      });
-    }
+// context の skip() を使うための test。
+const testWithContext = test.extend({});
 
-    for (let i = 0; i < 5; i += 1) {
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    // 前提。server の応答が drain 待ちで、socket が詰まっている。詰まらない host では飛ばす。
-    if (!isStalled()) {
-      t.skip("socket が詰まらない host のため、前提を満たせない");
-      return;
-    }
+testWithContext(
+  "実際の server でも、読まずに buffer を埋めた client が居て、closeAll の後に server.close が上限内に終わる",
+  async ({ skip }) => {
+    const closeTimeoutMs = 200;
+    const { events, streams, dispose, closesWithin, isStalled } =
+      await listenWithStalledClient({ closeTimeoutMs });
+    try {
+      // socket の buffer に収まらない量を流し、closeAll の時点で stream の未送信を残す。
+      const big = { ...scheduler, input: "x".repeat(FILL_BYTES) };
+      for (let i = 0; i < FILL_COUNT; i += 1) {
+        events.publish({
+          type: "scheduler.triggered",
+          scheduler: big,
+          trigger: "manual",
+        });
+      }
 
-    // 前提として、close が上限まで掛かった (上限の経路を通った) ことを確かめる。
-    const started = performance.now();
-    await streams.closeAll();
-    assert.ok(performance.now() - started >= closeTimeoutMs - 10);
+      for (let i = 0; i < 5; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      // 前提。server の応答が drain 待ちで、socket が詰まっている。詰まらない host では飛ばす。
+      if (!isStalled()) {
+        skip("socket が詰まらない host のため、前提を満たせない");
+      }
 
-    assert.equal(await closesWithin(2_000), "closed");
-  } finally {
-    dispose();
-  }
-});
+      // 前提として、close が上限まで掛かった (上限の経路を通った) ことを確かめる。
+      const started = performance.now();
+      await streams.closeAll();
+      assert.ok(performance.now() - started >= closeTimeoutMs - 10);
+
+      assert.equal(await closesWithin(2_000), "closed");
+    } finally {
+      dispose();
+    }
+  },
+);
 
 test("実際の server で、読まない client の未送信が上限を超えて切られた後も、closeAll と server.close が終わる", async () => {
   const { events, streams, subscriptions, dispose, closesWithin } =

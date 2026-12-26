@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test } from "bun:test";
 import type { Context } from "hono";
 import { empty, json, problemResponse } from "./responses.ts";
 import type { ResponsesOf } from "./response.ts";
@@ -26,7 +26,7 @@ type Handler = (
   c: Context,
 ) => Promise<ResponsesOf<typeof getSchedulersResponses>>;
 
-// 型の検査。実行時の挙動は見ず、`npm run check` が通ることで確かめる。
+// 型の検査。実行時の挙動は見ず、`bun run check` が通ることで確かめる。
 test("定義にある status と body の組だけが型を通る", () => {
   const valid: Handler = async (c) =>
     c.json({ items: [], limit: 100, offset: 0, count: 0 }, 200);

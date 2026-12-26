@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "bun:test";
 import type { EngineEvent, QuestionReply } from "../engine/engine.ts";
 import type { QuestionItem } from "../schemas/QuestionItem.ts";
 import {

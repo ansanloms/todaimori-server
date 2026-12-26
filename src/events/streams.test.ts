@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { jest, onTestFinished, test } from "bun:test";
 import {
   config,
   connect,
@@ -125,8 +125,9 @@ test("EventStreams.closeAll は close が失敗した接続が在っても終わ
   assert.equal(logger.errors()[0]?.context.err, failure);
 });
 
-test("EventStreams.closeAll は closeTimeoutMs を省くと、既定の 5000ms が過ぎたら abort する", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+test("EventStreams.closeAll は closeTimeoutMs を省くと、既定の 5000ms が過ぎたら abort する", async () => {
+  jest.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void jest.useRealTimers());
   const streams = createEventStreams({ logger: recordingLogger() });
   let aborted = false;
   streams.register(
@@ -138,18 +139,19 @@ test("EventStreams.closeAll は closeTimeoutMs を省くと、既定の 5000ms �
 
   const closing = streams.closeAll();
   await new Promise((resolve) => setImmediate(resolve));
-  t.mock.timers.tick(4_999);
+  jest.advanceTimersByTime(4_999);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(aborted, false);
 
-  t.mock.timers.tick(1);
+  jest.advanceTimersByTime(1);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(aborted, true);
   await closing;
 });
 
-test("EventStreams.closeAll は closeTimeoutMs の指定で、その時間が過ぎたら abort する", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+test("EventStreams.closeAll は closeTimeoutMs の指定で、その時間が過ぎたら abort する", async () => {
+  jest.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void jest.useRealTimers());
   const streams = createEventStreams({
     closeTimeoutMs: 10,
     logger: recordingLogger(),
@@ -164,11 +166,11 @@ test("EventStreams.closeAll は closeTimeoutMs の指定で、その時間が過
 
   const closing = streams.closeAll();
   await new Promise((resolve) => setImmediate(resolve));
-  t.mock.timers.tick(9);
+  jest.advanceTimersByTime(9);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(aborted, false);
 
-  t.mock.timers.tick(1);
+  jest.advanceTimersByTime(1);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(aborted, true);
   await closing;

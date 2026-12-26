@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "bun:test";
 import { createEventHub } from "./events.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import { silentLogger } from "../logging/logging.ts";

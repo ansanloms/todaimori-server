@@ -1,12 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { test } from "node:test";
+import { test } from "bun:test";
 import assert from "node:assert/strict";
 import type { ExtractSchema } from "hono/types";
 import type { AppType as CommittedAppType } from "../types/index.d.ts";
 import type { ServerEvent as CommittedServerEvent } from "../types/index.d.ts";
 import type { AppType, ServerEvent } from "./index.ts";
 
-// コミット済みの types/ が source とずれると、このファイルの型検査 (npm run check) が落ちる。
+// コミット済みの types/ が source とずれると、このファイルの型検査 (bun run check) が落ちる。
 // 宣言出力は union の並びが実行ごとに揺れるため、バイト一致ではなく相互の代入可能性で比べる。
 type IsAny<T> = 0 extends 1 & T ? true : false;
 type Mutual<A, B> =

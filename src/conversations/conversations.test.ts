@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
-import type { TestContext } from "node:test";
+import { jest, mock, onTestFinished, spyOn, test } from "bun:test";
 import {
   createConversations,
   conversationRecordSchema,
@@ -895,14 +894,14 @@ test("store の削除が失敗したら、実行を中断せず、例外を呼�
   await conversations.put("chat:1", config);
   await conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
-  const failing = mock.method(store, "delete", async () => {
+  const failing = spyOn(store, "delete").mockImplementation(async () => {
     throw new Error("削除の失敗");
   });
 
   try {
     await assert.rejects(conversations.delete("chat:1"), /削除の失敗/);
   } finally {
-    failing.mock.restore();
+    failing.mockRestore();
   }
 
   assert.equal(calls[0].signal.aborted, false);
@@ -944,13 +943,14 @@ test("実行を始める前に delete が来たら、engine を呼ばず、何�
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  mock.method(store, "get", async (id: string) => {
+  const getSpy = spyOn(store, "get").mockImplementation(async (id: string) => {
     gets += 1;
     if (gets === 2) {
       await gate;
     }
     return original(id);
   });
+  onTestFinished(() => getSpy.mockRestore());
 
   await conversations.input("chat:1", "1");
   const deleting = conversations.delete("chat:1");
@@ -1005,14 +1005,15 @@ const requestedCount = (events: ServerEvent[]) =>
   ).length;
 
 // setTimeout を mock し、tick と同じ量だけ進む時計を返す。
-function mockClock(t: TestContext, startMs: number) {
-  t.mock.timers.enable({ apis: ["setTimeout"], now: startMs });
+function mockClock(startMs: number) {
+  jest.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void jest.useRealTimers());
   let ms = startMs;
   return {
     now: () => Temporal.Instant.fromEpochMilliseconds(ms),
     tick(amount: number) {
       ms += amount;
-      t.mock.timers.tick(amount);
+      jest.advanceTimersByTime(amount);
     },
   };
 }
@@ -1241,8 +1242,8 @@ test("同じ承認への 2 つ目の答えと、無い ID への答えは notFou
   );
 });
 
-test("期限が切れると approval.rejected (expired)、idle の順に流し、期限の時刻を載せる", async (t) => {
-  const clock = mockClock(t, 1_000_000);
+test("期限が切れると approval.rejected (expired)、idle の順に流し、期限の時刻を載せる", async () => {
+  const clock = mockClock(1_000_000);
   const { conversations, events } = await startWaiting(askApproval([]), {
     answerTimeoutMs: 1000,
     now: clock.now,
@@ -1277,8 +1278,8 @@ test("期限が切れると approval.rejected (expired)、idle の順に流し�
   assert.deepEqual(await conversations.approvals(), []);
 });
 
-test("answerTimeoutMs が整数でなくても承認を求められ、expiresAt は ms に切り捨てる", async (t) => {
-  const clock = mockClock(t, 1_000_000);
+test("answerTimeoutMs が整数でなくても承認を求められ、expiresAt は ms に切り捨てる", async () => {
+  const clock = mockClock(1_000_000);
   const { conversations } = await startWaiting(askApproval([]), {
     answerTimeoutMs: 1000.9999999999999,
     now: clock.now,
@@ -1292,8 +1293,8 @@ test("answerTimeoutMs が整数でなくても承認を求められ、expiresAt 
   );
 });
 
-test("期限切れで、ほかの待ちは cancelled で打ち切られ、待たせた入力は続けて実行する", async (t) => {
-  const clock = mockClock(t, 0);
+test("期限切れで、ほかの待ちは cancelled で打ち切られ、待たせた入力は続けて実行する", async () => {
+  const clock = mockClock(0);
   const { conversations, events, calls } = await startWaiting(
     async function* (call) {
       if (call.text === "1") {
@@ -1322,8 +1323,8 @@ test("期限切れで、ほかの待ちは cancelled で打ち切られ、待た
   assert.equal(calls.length, 2);
 });
 
-test("答えた承認の timer は消え、期限が過ぎても何も流れない", async (t) => {
-  const clock = mockClock(t, 0);
+test("答えた承認の timer は消え、期限が過ぎても何も流れない", async () => {
+  const clock = mockClock(0);
   const { conversations, events } = await startWaiting(askApproval([]), {
     answerTimeoutMs: 1000,
     now: clock.now,
@@ -1339,8 +1340,8 @@ test("答えた承認の timer は消え、期限が過ぎても何も流れな�
   assert.equal(events.length, before);
 });
 
-test("答えと期限切れが重なっても、先に確定した方だけが効く", async (t) => {
-  const clock = mockClock(t, 0);
+test("答えと期限切れが重なっても、先に確定した方だけが効く", async () => {
+  const clock = mockClock(0);
   const answers: ApprovalAnswer[] = [];
   const { conversations, events } = await startWaiting(askApproval(answers), {
     answerTimeoutMs: 1000,
@@ -1467,8 +1468,8 @@ test("comment の無い decline は comment を載せない", async () => {
   assert.equal("comment" in events[2], false);
 });
 
-test("質問の期限切れは question.rejected (expired)、idle の順に流す", async (t) => {
-  const clock = mockClock(t, 0);
+test("質問の期限切れは question.rejected (expired)、idle の順に流す", async () => {
+  const clock = mockClock(0);
   const { events } = await startWaiting(
     async function* (call) {
       await call.ask.question({ questions: [item] });
@@ -1608,8 +1609,8 @@ test("待ちが在る間に実行が失敗すると、failure、cancelled、idle
   assert.equal(logger.errors()[0].context.err, thrown);
 });
 
-test("approvals と questions は全会話の待ちを requestedAt の古い順、同時刻は id のバイト列の昇順で返す", async (t) => {
-  const clock = mockClock(t, 0);
+test("approvals と questions は全会話の待ちを requestedAt の古い順、同時刻は id のバイト列の昇順で返す", async () => {
+  const clock = mockClock(0);
   const { conversations, events } = setup(
     async function* (call) {
       await call.ask.approval(tool);
@@ -1658,7 +1659,7 @@ test("答えを適用した後にイベントの発行が失敗しても、answe
       askApproval(answers),
     );
     const [id] = await approvalIds(conversations);
-    mock.method(store, "get", async () => {
+    spyOn(store, "get").mockImplementation(async () => {
       throw new Error("読み取りの失敗");
     });
 
@@ -1678,7 +1679,7 @@ test("答えを適用した後にイベントの発行が失敗しても、answe
     assert.equal(failed[0].context["todaimori.conversation.id"], "chat:1");
     assert.equal(failed[0].context["todaimori.approval.id"], id);
   } finally {
-    mock.restoreAll();
+    mock.restore();
   }
 });
 
@@ -1688,7 +1689,7 @@ test("理由の無い拒否は、発行が失敗しても、実行を中断し�
       askApproval([]),
     );
     const [id] = await approvalIds(conversations);
-    mock.method(store, "get", async () => {
+    spyOn(store, "get").mockImplementation(async () => {
       throw new Error("読み取りの失敗");
     });
 
@@ -1710,7 +1711,7 @@ test("理由の無い拒否は、発行が失敗しても、実行を中断し�
     assert.equal(failed[0].context["todaimori.conversation.id"], "chat:1");
     assert.equal(failed[0].context["todaimori.approval.id"], id);
   } finally {
-    mock.restoreAll();
+    mock.restore();
   }
 });
 
