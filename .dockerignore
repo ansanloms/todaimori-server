@@ -2,8 +2,8 @@
 # build context に送らないため。
 *
 !package.json
-!package-lock.json
-!.npmrc
+!bun.lock
+!bunfig.toml
 !src/
 # テストはイメージに要らない。
 src/**/*.test.ts

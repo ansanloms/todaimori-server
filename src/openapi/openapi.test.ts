@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "bun:test";
 import { createDefinitionApp, generateDefinition } from "./openapi.ts";
 
 type Obj = Record<string, any>;

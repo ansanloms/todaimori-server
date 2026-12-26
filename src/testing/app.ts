@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { connect as tcpConnect } from "node:net";
-import type { AddressInfo, Socket } from "node:net";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { createApp } from "../app.ts";
 import {
@@ -145,7 +146,7 @@ export const INVALID_ID =
 
 // SSE の body から、空行 (\n\n) で終わる 1 件分のチャンクまで読む。
 export async function readEvent(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
+  reader: Pick<ReadableStreamDefaultReader<Uint8Array>, "read">,
   decoder = new TextDecoder(),
 ): Promise<string> {
   let text = "";
@@ -215,12 +216,18 @@ export function postMessage(
   return sendJson(app, "POST", `/conversations/${id}/messages`, body);
 }
 
-// 条件が満たされるまで、event loop を回して待つ。回数で打ち切り、時間の絶対値には頼らない。
+// 条件が満たされるまで、event loop を回して待つ。1000 回まわし、かつ 1 秒経ったら打ち切る。
+// 回数だけだと、速い runtime では短い期限が切れる前に回り切る。
 export async function until(
   condition: () => boolean,
   message = "条件が満ちなかった。",
 ): Promise<void> {
-  for (let i = 0; i < 1000 && !condition(); i += 1) {
+  const deadline = performance.now() + 1000;
+  for (
+    let i = 0;
+    !condition() && (i < 1000 || performance.now() < deadline);
+    i += 1
+  ) {
     await new Promise((resolve) => setImmediate(resolve));
   }
   assert.ok(condition(), message);
@@ -246,7 +253,9 @@ export async function itemsOf<T>(
 }
 
 // 1 件ずつ JSON に読む。1 回の read に複数件が入っても取りこぼさない。
-export function jsonEvents(reader: ReadableStreamDefaultReader<Uint8Array>) {
+export function jsonEvents(
+  reader: Pick<ReadableStreamDefaultReader<Uint8Array>, "read">,
+) {
   const decoder = new TextDecoder();
   let rest = "";
   return async () => {
@@ -273,8 +282,10 @@ export async function listenWithStalledClient(
     port: 0,
     hostname: "127.0.0.1",
   });
-  const serverSockets: Socket[] = [];
-  server.on("connection", (accepted: Socket) => serverSockets.push(accepted));
+  const responses: ServerResponse[] = [];
+  server.on("request", (_req: IncomingMessage, res: ServerResponse) =>
+    responses.push(res),
+  );
   await new Promise((resolve) => server.once("listening", resolve));
   const { port } = server.address() as AddressInfo;
   const socket = tcpConnect(port, "127.0.0.1");
@@ -301,8 +312,9 @@ export async function listenWithStalledClient(
       server.closeAllConnections();
     }
   };
-  // server 側の socket が、書き込みの drain 待ちか。client が読まず、buffer が詰まっている状態を表す。
-  const isStalled = () => serverSockets.some((s) => s.writableNeedDrain);
+  // server の応答が、書き込みの drain 待ちか。client が読まず、buffer が詰まっている状態を表す。
+  // Bun では socket の writableNeedDrain が立たないので、応答の方を見る。
+  const isStalled = () => responses.some((res) => res.writableNeedDrain);
   // server.close の callback が、ms の間に走るか。
   const closesWithin = async (ms: number) => {
     const closed = new Promise<void>((resolve) =>

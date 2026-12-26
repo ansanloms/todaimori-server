@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "bun:test";
 import type { createApp } from "../app.ts";
 import { ResponseFailure_invalidQuery } from "../examples/ResponseFailure.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";

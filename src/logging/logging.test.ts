@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { test } from "node:test";
+import { test } from "bun:test";
 import { inspect } from "node:util";
 import * as v from "valibot";
 import { LOG_LEVELS, type LogLevel } from "../logLevel.ts";

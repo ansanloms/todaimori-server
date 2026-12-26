@@ -31,7 +31,9 @@ export const DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS = 5_000;
 // 3 回目以降は、実行の中断の待ちが終わっていなくても、何も待たずに 1 で終わる。
 // graceful になるのは、server の process だけに signal が届く止め方 (`kill <PID>` 等) に限る。
 // 端末の Ctrl-C は、同じ process group に居る子 process (claude) にも届くので、1 回で実行が打ち切られる。
-// process group へ SIGINT を 1 回送って数えたところ、`node src/main.ts`・`npm start`・`npm run dev` のどれでも、server は 1 回と数えた。
+// 端末で Ctrl-C を 1 回打って数えたところ、server は `bun src/main.ts` では 1 回と数えた。
+// `bun run start`・`bun run dev` では、多くの場合 2 回と数え、実行を中断してすぐ止まる。
+// `bun run dev` は、ファイルの変更で再起動するとき停止の完了を待たないので、実行が打ち切られる。
 // signal は受けた合図の名前で、ログに載せる。
 export function createShutdown(
   deps: ShutdownDeps,

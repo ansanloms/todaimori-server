@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "bun:test";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import { schedulerSchema } from "../schemas/Scheduler.ts";
 import { createCollection } from "./collection.ts";

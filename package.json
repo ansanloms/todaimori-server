@@ -14,16 +14,16 @@
   },
   "scripts": {
     "check": "tsc --noEmit && tsc -p types-consumer/tsconfig.json",
-    "lint": "oxlint --disable-nested-config && oxfmt --check --disable-nested-config && npm run lint:textlint && npm run lint:openapi",
+    "lint": "oxlint --disable-nested-config && oxfmt --check --disable-nested-config && bun run lint:textlint && bun run lint:openapi",
     "lint:textlint": "textlint \"src/**/*.md\"",
-    "lint:openapi": "npm run openapi && redocly lint ./dist/openapi.json --config ./redocly.yaml",
+    "lint:openapi": "bun run openapi && redocly lint ./dist/openapi.json --config ./redocly.yaml",
     "fix": "oxlint --disable-nested-config --fix && oxfmt --disable-nested-config && textlint --fix \"src/**/*.md\"",
-    "test": "node --test \"src/**/*.test.ts\"",
-    "openapi": "node bin/openapi.ts",
+    "test": "bun test",
+    "openapi": "bun bin/openapi.ts",
     "docs": "redocly build-docs ./dist/openapi.json --config ./redocly.yaml --inlineBundle --output ./dist/index.html",
-    "build": "npm run openapi && npm run docs",
-    "dev": "node --watch --env-file-if-exists=.env src/main.ts",
-    "start": "node --env-file-if-exists=.env src/main.ts",
+    "build": "bun run openapi && bun run docs",
+    "dev": "bun --watch --env-file=.env src/main.ts",
+    "start": "bun --env-file=.env src/main.ts",
     "types": "t=$(mktemp -d); tsc -p tsconfig.types.json --outDir \"$t/all\" && mkdir \"$t/keep\" && cp -f \"$t/all/index.d.ts\" \"$t/all/appType.d.ts\" \"$t/all/serverEventType.d.ts\" \"$t/keep/\" && rm -rf types && mv -f \"$t/keep\" types; s=$?; rm -rf \"$t\"; exit $s"
   },
   "devDependencies": {
@@ -36,7 +36,7 @@
     "@proofdict/textlint-rule-proofdict": "3.1.2",
     "@redocly/cli": "2.86.0",
     "@textlint-ja/textlint-rule-preset-ai-writing": "1.7.2",
-    "@types/node": "26.6.11",
+    "@types/bun": "1.5.0",
     "@valibot/to-json-schema": "1.8.0",
     "croner": "11.0.1",
     "hono": "4.13.23",
@@ -53,5 +53,8 @@
   },
   "peerDependencies": {
     "hono": "4.13.23"
+  },
+  "engines": {
+    "bun": ">=1.5"
   }
 }
