@@ -11,7 +11,9 @@ import { pageSchema } from "../parameters/Page.ts";
 import { problem } from "./problem.ts";
 
 // body の検査前の入力 (unknown) を、key を読める object にする。object でなければ undefined。
-export const asRecord = (input: unknown): Record<string, unknown> | undefined =>
+export const asRecord = (
+  input: unknown,
+): Record<string, unknown> | undefined =>
   typeof input === "object" && input !== null
     ? (input as Record<string, unknown>)
     : undefined;

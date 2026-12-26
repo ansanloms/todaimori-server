@@ -82,7 +82,6 @@ const sseExample = (event: ServerEvent) => {
 
 // text/event-stream の 200。型の回避は次の 2 つで、この関数の中に閉じ込める。
 // - itemSchema は MediaTypeObjectWithResolver の型に無い (直に書くと TS2353)。spread で書くと excess property の検査から外れる。
-//   as object は tsc には要らないが、無いと oxlint の unicorn/no-useless-spread が spread を外すよう求める。
 // - Example Object の dataValue・serializedValue は openapi-types の型に無い。
 // itemSchema に resolver() を置くと解決されない ({ vendor: "valibot" } が出る) ので、$ref を組んで置く。名前は refOf で schema から引く。
 export const sseResponse = (
@@ -92,7 +91,7 @@ export const sseResponse = (
   description,
   content: {
     "text/event-stream": {
-      ...({ itemSchema: refOf(responseGetEventsSchema) } as object),
+      ...{ itemSchema: refOf(responseGetEventsSchema) },
       // @ts-expect-error dataValue・serializedValue は openapi-types の ExampleObject (3.1) に無い。
       examples: Object.fromEntries(
         Object.entries(events).map(([name, event]) => [

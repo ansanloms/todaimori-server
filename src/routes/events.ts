@@ -93,8 +93,7 @@ export function createEventsRoutes(deps: {
           const forceClose = () => {
             void stream.abort();
             const env = c.env as
-              | { outgoing?: { destroy?: () => void } }
-              | undefined;
+              { outgoing?: { destroy?: () => void } } | undefined;
             env?.outgoing?.destroy?.();
           };
           const track = (written: Promise<unknown>) => {
