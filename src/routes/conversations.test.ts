@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import {
   INVALID_ID,
   assertProblem,
@@ -26,14 +25,14 @@ test("PUT /conversations/{id} は作成で 201、置き換えで 200 を返す",
   const { app } = setup();
 
   const created = await putConversation(app, "chat:1", { config });
-  assert.equal(created.status, 201);
-  assert.deepEqual(await created.json(), { id: "chat:1", config });
+  expect(created.status).toBe(201);
+  expect(await created.json()).toStrictEqual({ id: "chat:1", config });
 
   const replaced = await putConversation(app, "chat:1", {
     config: { ...config, effort: "high" },
   });
-  assert.equal(replaced.status, 200);
-  assert.deepEqual(await replaced.json(), {
+  expect(replaced.status).toBe(200);
+  expect(await replaced.json()).toStrictEqual({
     id: "chat:1",
     config: { ...config, effort: "high" },
   });
@@ -44,8 +43,11 @@ test("PUT /conversations/{id} は permissionMode を受け、応答の config �
   const withMode = { ...config, permissionMode: "acceptEdits" };
 
   const created = await putConversation(app, "chat:1", { config: withMode });
-  assert.equal(created.status, 201);
-  assert.deepEqual(await created.json(), { id: "chat:1", config: withMode });
+  expect(created.status).toBe(201);
+  expect(await created.json()).toStrictEqual({
+    id: "chat:1",
+    config: withMode,
+  });
 });
 
 test("PUT /conversations/{id} は不正な ID・config・未知の項目に 400 を返す", async () => {
@@ -126,8 +128,8 @@ test("POST /conversations/{id}/inputs は在る会話に 202 と空の body を�
 
   const res = await postInput(app, "chat:1", { text: "こんにちは" });
 
-  assert.equal(res.status, 202);
-  assert.equal(await res.text(), "");
+  expect(res.status).toBe(202);
+  expect(await res.text()).toBe("");
 });
 
 test("POST /conversations/{id}/inputs は無い会話に 404 を返す", async () => {
@@ -177,10 +179,10 @@ test("POST /conversations/{id}/inputs は files 付きで 202 を返し、engine
 
   const res = await postInput(app, "chat:1", { text: "これは何か", files });
 
-  assert.equal(res.status, 202);
+  expect(res.status).toBe(202);
   await until(() => runs.length === 1);
-  assert.equal(runs[0]!.text, "これは何か");
-  assert.deepEqual(runs[0]!.files, files);
+  expect(runs[0]!.text).toBe("これは何か");
+  expect(runs[0]!.files).toStrictEqual(files);
 });
 
 test("POST /conversations/{id}/inputs は files の形が不正なら 400 と files の detail を返す", async () => {
@@ -232,11 +234,11 @@ test("POST /conversations/{id}/inputs は correlationId 付きで 202 を返し�
     text: "こんにちは",
     correlationId: "msg-1",
   });
-  assert.equal(res.status, 202);
-  assert.equal(received[0]![3], "msg-1");
+  expect(res.status).toBe(202);
+  expect(received[0]![3]).toBe("msg-1");
 
   await postInput(app, "chat:1", { text: "こんにちは" });
-  assert.equal(received[1]![3], undefined);
+  expect(received[1]![3]).toBe(undefined);
 });
 
 test("POST /conversations/{id}/inputs は correlationId が文字列でなければ 400 と correlationId の detail を返す", async () => {
@@ -266,11 +268,11 @@ test("POST /conversations/{id}/inputs は synthetic 付きで 202 を返し、in
     text: "こんにちは",
     synthetic: true,
   });
-  assert.equal(res.status, 202);
-  assert.equal(received[0]![4], true);
+  expect(res.status).toBe(202);
+  expect(received[0]![4]).toBe(true);
 
   await postInput(app, "chat:1", { text: "こんにちは" });
-  assert.equal(received[1]![4], undefined);
+  expect(received[1]![4]).toBe(undefined);
 });
 
 test("POST /conversations/{id}/inputs は synthetic が真偽値でなければ 400 と synthetic の detail を返す", async () => {
@@ -296,7 +298,7 @@ test("POST /conversations/{id}/inputs は上限を超える body に 413 の pro
   });
 
   await assertProblem(res, 413, "Payload Too Large");
-  assert.deepEqual(runs, []);
+  expect(runs).toStrictEqual([]);
 });
 
 test("入力を送ると running、message.created、idle の順に流れる", async () => {
@@ -308,15 +310,15 @@ test("入力を送ると running、message.created、idle の順に流れる", a
 
   await postInput(app, "chat:1", { text: "こんにちは" });
 
-  assert.deepEqual(await next(), {
+  expect(await next()).toStrictEqual({
     type: "conversation.running",
     conversation,
   });
   const created = await next();
-  assert.equal(created.type, "message.created");
-  assert.deepEqual(created.conversation, conversation);
-  assert.equal(created.message.text, "echo: こんにちは");
-  assert.deepEqual(await next(), {
+  expect(created.type).toBe("message.created");
+  expect(created.conversation).toStrictEqual(conversation);
+  expect(created.message.text).toBe("echo: こんにちは");
+  expect(await next()).toStrictEqual({
     type: "conversation.idle",
     conversation,
   });
@@ -331,15 +333,15 @@ test("POST /conversations/{id}/messages は 204 を返し、購読者に message
 
   const res = await postMessage(app, "chat:1", { text: "こんにちは" });
 
-  assert.equal(res.status, 204);
-  assert.equal(await res.text(), "");
+  expect(res.status).toBe(204);
+  expect(await res.text()).toBe("");
   const posted = await next();
-  assert.equal(posted.type, "message.posted");
-  assert.deepEqual(posted.conversation, { id: "chat:1", config });
-  assert.equal(posted.message.text, "こんにちは");
-  assert.ok(posted.message.id.length > 0);
-  assert.equal("correlationId" in posted, false);
-  assert.equal(runs.length, 0);
+  expect(posted.type).toBe("message.posted");
+  expect(posted.conversation).toStrictEqual({ id: "chat:1", config });
+  expect(posted.message.text).toBe("こんにちは");
+  expect(posted.message.id.length).toBeGreaterThan(0);
+  expect("correlationId" in posted).toBe(false);
+  expect(runs.length).toBe(0);
   await reader.cancel();
 });
 
@@ -347,10 +349,9 @@ test("POST /conversations/{id}/messages は購読者がいなくても 204 を�
   const { app } = setup();
   await putConversation(app, "chat:1", { config });
 
-  assert.equal(
+  expect(
     (await postMessage(app, "chat:1", { text: "こんにちは" })).status,
-    204,
-  );
+  ).toBe(204);
 });
 
 test("POST /conversations/{id}/messages は無い会話に 404 を返す", async () => {
@@ -429,18 +430,18 @@ test("POST /conversations/{id}/messages は実行中の会話にも 204 を返�
   const next = jsonEvents(reader);
   await putConversation(app, "chat:1", { config });
   await postInput(app, "chat:1", { text: "1" });
-  assert.equal((await next()).type, "conversation.running");
+  expect((await next()).type).toBe("conversation.running");
 
   const res = await postMessage(app, "chat:1", { text: "こんにちは" });
 
-  assert.equal(res.status, 204);
+  expect(res.status).toBe(204);
   const posted = await next();
-  assert.equal(posted.type, "message.posted");
-  assert.equal(posted.message.text, "こんにちは");
-  assert.equal(runs.length, 1);
+  expect(posted.type).toBe("message.posted");
+  expect(posted.message.text).toBe("こんにちは");
+  expect(runs.length).toBe(1);
   open();
-  assert.equal((await next()).type, "message.created");
-  assert.equal((await next()).type, "conversation.idle");
+  expect((await next()).type).toBe("message.created");
+  expect((await next()).type).toBe("conversation.idle");
   await reader.cancel();
 });
 
@@ -452,8 +453,8 @@ test("POST /conversations/{id}/stop は在る会話に 204 と空の body を返
     method: "POST",
   });
 
-  assert.equal(res.status, 204);
-  assert.equal(await res.text(), "");
+  expect(res.status).toBe(204);
+  expect(await res.text()).toBe("");
 });
 
 test("POST /conversations/{id}/stop は無い会話に 404、不正な ID に 400 を返す", async () => {
@@ -479,8 +480,8 @@ test("GET /conversations/{id} は在る会話に 200 と id・config を返す",
 
   const res = await app.request("/conversations/chat:1");
 
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { id: "chat:1", config });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toStrictEqual({ id: "chat:1", config });
 });
 
 test("GET /conversations/{id} は無い会話に 404、不正な ID に 400 を返す", async () => {
@@ -506,15 +507,15 @@ test("DELETE /conversations/{id} は在る会話に 204 を返し、消した会
 
   const res = await app.request("/conversations/chat:1", { method: "DELETE" });
 
-  assert.equal(res.status, 204);
-  assert.equal(await res.text(), "");
+  expect(res.status).toBe(204);
+  expect(await res.text()).toBe("");
   await assertProblem(
     await postInput(app, "chat:1", { text: "こんにちは" }),
     404,
     "Not Found",
     CONVERSATION_NOT_FOUND,
   );
-  assert.equal((await putConversation(app, "chat:1", { config })).status, 201);
+  expect((await putConversation(app, "chat:1", { config })).status).toBe(201);
 });
 
 test("DELETE /conversations/{id} は無い会話に 404、不正な ID に 400 を返す", async () => {

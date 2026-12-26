@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import type { PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
 import {
   approvalRules,
@@ -23,8 +22,10 @@ const bashSuggestions: PermissionUpdate[] = [
 ];
 
 test("approvalRules: allow の addRules だけを、ruleContent が在れば toolName(ruleContent)、無ければ toolName にする", () => {
-  assert.deepEqual(approvalRules(bashSuggestions), ["Bash(mkdir -p t4dir)"]);
-  assert.deepEqual(
+  expect(approvalRules(bashSuggestions)).toStrictEqual([
+    "Bash(mkdir -p t4dir)",
+  ]);
+  expect(
     approvalRules([
       {
         type: "addRules",
@@ -42,49 +43,45 @@ test("approvalRules: allow の addRules だけを、ruleContent が在れば too
         destination: "session",
       },
     ]),
-    ["WebFetch", "Read(a)"],
-  );
+  ).toStrictEqual(["WebFetch", "Read(a)"]);
 });
 
 test("approvalRules: addRules の allow が無ければ undefined を返す", () => {
-  assert.equal(approvalRules(undefined), undefined);
-  assert.equal(approvalRules([]), undefined);
-  assert.equal(
+  expect(approvalRules(undefined)).toBe(undefined);
+  expect(approvalRules([])).toBe(undefined);
+  expect(
     approvalRules([
       { type: "setMode", mode: "acceptEdits", destination: "session" },
     ]),
-    undefined,
-  );
+  ).toBe(undefined);
 });
 
 test("toApprovalResult: allow は入力のまま許可する", () => {
   const input = { command: "ls" };
-  assert.deepEqual(
+  expect(
     toApprovalResult({ answer: "allow" }, input, bashSuggestions),
-    {
-      behavior: "allow",
-      updatedInput: input,
-    },
-  );
+  ).toStrictEqual({
+    behavior: "allow",
+    updatedInput: input,
+  });
 });
 
 test("toApprovalResult: allowAlways は addRules の allow を userSettings に書き換えて返す", () => {
   const input = { command: "mkdir -p t4dir" };
-  assert.deepEqual(
+  expect(
     toApprovalResult({ answer: "allowAlways" }, input, bashSuggestions),
-    {
-      behavior: "allow",
-      updatedInput: input,
-      updatedPermissions: [
-        {
-          type: "addRules",
-          rules: [{ toolName: "Bash", ruleContent: "mkdir -p t4dir" }],
-          behavior: "allow",
-          destination: "userSettings",
-        },
-      ],
-    },
-  );
+  ).toStrictEqual({
+    behavior: "allow",
+    updatedInput: input,
+    updatedPermissions: [
+      {
+        type: "addRules",
+        rules: [{ toolName: "Bash", ruleContent: "mkdir -p t4dir" }],
+        behavior: "allow",
+        destination: "userSettings",
+      },
+    ],
+  });
 });
 
 test("toApprovalResult: deny は理由を message にし、interrupt を付けない", () => {
@@ -94,7 +91,7 @@ test("toApprovalResult: deny は理由を message にし、interrupt を付け�
     undefined,
   );
 
-  assert.deepEqual(result, { behavior: "deny", message: "だめ" });
+  expect(result).toStrictEqual({ behavior: "deny", message: "だめ" });
 });
 
 const item: QuestionItem = {
@@ -115,7 +112,7 @@ const item2: QuestionItem = {
 test("toQuestionResult: reply は質問の文面をキーに、labels と text を ', ' で繋いだ文字列にする", () => {
   const input = { questions: [item, item2] };
 
-  assert.deepEqual(
+  expect(
     toQuestionResult(
       {
         answer: "reply",
@@ -124,30 +121,28 @@ test("toQuestionResult: reply は質問の文面をキーに、labels と text �
       input,
       { questions: [item, item2] },
     ),
-    {
-      behavior: "allow",
-      updatedInput: {
-        questions: input.questions,
-        answers: { "どちらか。": "a, b, 他", "もう 1 つ。": "自由" },
-      },
+  ).toStrictEqual({
+    behavior: "allow",
+    updatedInput: {
+      questions: input.questions,
+      answers: { "どちらか。": "a, b, 他", "もう 1 つ。": "自由" },
     },
-  );
+  });
 });
 
 test("toQuestionResult: decline は断りの文を deny にし、comment が在れば理由を続ける", () => {
   const request = { questions: [item] };
 
-  assert.deepEqual(toQuestionResult({ answer: "decline" }, {}, request), {
+  expect(toQuestionResult({ answer: "decline" }, {}, request)).toStrictEqual({
     behavior: "deny",
     message: "利用者は質問に答えるのを断った。",
   });
-  assert.deepEqual(
+  expect(
     toQuestionResult({ answer: "decline", comment: "不要" }, {}, request),
-    {
-      behavior: "deny",
-      message: "利用者は質問に答えるのを断った。理由: 不要",
-    },
-  );
+  ).toStrictEqual({
+    behavior: "deny",
+    message: "利用者は質問に答えるのを断った。理由: 不要",
+  });
 });
 
 function canUseToolOptions(signal = new AbortController().signal) {
@@ -176,7 +171,7 @@ test("createCanUseTool: AskUserQuestion 以外は承認として問い合わせ�
     },
   );
 
-  assert.deepEqual(requests, [
+  expect(requests).toStrictEqual([
     {
       toolName: "Bash",
       input: { command: "mkdir -p t4dir" },
@@ -184,7 +179,7 @@ test("createCanUseTool: AskUserQuestion 以外は承認として問い合わせ�
       rules: ["Bash(mkdir -p t4dir)"],
     },
   ]);
-  assert.deepEqual(result, {
+  expect(result).toStrictEqual({
     behavior: "allow",
     updatedInput: { command: "mkdir -p t4dir" },
     updatedPermissions: [
@@ -220,7 +215,7 @@ test("createCanUseTool: suppressAlwaysAllowRule が true なら rules を付け�
     },
   );
 
-  assert.deepEqual(requests, [
+  expect(requests).toStrictEqual([
     { toolName: "Bash", input: { command: "mkdir -p t4dir" } },
   ]);
 });
@@ -243,7 +238,7 @@ test("createCanUseTool: suppressAlwaysAllowRule が true なら allowAlways で�
     },
   );
 
-  assert.deepEqual(result, {
+  expect(result).toStrictEqual({
     behavior: "allow",
     updatedInput: { command: "mkdir -p t4dir" },
   });
@@ -267,7 +262,7 @@ test("createCanUseTool: suppressAlwaysAllowRule が true でも deny は deny �
     },
   );
 
-  assert.deepEqual(result, { behavior: "deny", message: "だめ" });
+  expect(result).toStrictEqual({ behavior: "deny", message: "だめ" });
 });
 
 test("createCanUseTool: 空の description と、規則の無い suggestions は項目にしない", async () => {
@@ -294,7 +289,7 @@ test("createCanUseTool: 空の description と、規則の無い suggestions は
     },
   );
 
-  assert.deepEqual(requests, [
+  expect(requests).toStrictEqual([
     { toolName: "Write", input: { file_path: "a" } },
   ]);
 });
@@ -334,12 +329,14 @@ test("createCanUseTool: AskUserQuestion は、質問と選択肢の個数が範�
       input,
       canUseToolOptions(),
     );
-    assert.ok(result?.behavior === "deny");
-    assert.ok(
-      result.message.startsWith("AskUserQuestion の入力が定義に合わない。"),
-    );
+    expect(result?.behavior).toBe("deny");
+    expect(
+      (result as { message: string }).message.startsWith(
+        "AskUserQuestion の入力が定義に合わない。",
+      ),
+    ).toBeTruthy();
   }
-  assert.equal(called, 0);
+  expect(called).toBe(0);
 });
 
 test("createCanUseTool: AskUserQuestion は、範囲の端 (4 問・各 4 選択肢) を通し、header の長さは検査しない", async () => {
@@ -369,9 +366,12 @@ test("createCanUseTool: AskUserQuestion は、範囲の端 (4 問・各 4 選択
     canUseToolOptions(),
   );
 
-  assert.deepEqual(requests, [{ questions }]);
-  assert.ok(result?.behavior === "allow");
-  assert.deepEqual(result.updatedInput?.questions, questions);
+  expect(requests).toStrictEqual([{ questions }]);
+  expect(result?.behavior).toBe("allow");
+  expect(
+    (result as { updatedInput?: Record<string, unknown> }).updatedInput
+      ?.questions,
+  ).toStrictEqual(questions);
 });
 
 test("createCanUseTool: signal が abort されたら、答えを待たずに deny を返し、後の reject は未処理にならない", async () => {
@@ -394,7 +394,7 @@ test("createCanUseTool: signal が abort されたら、答えを待たずに de
 
   controller.abort();
 
-  assert.equal((await pending)?.behavior, "deny");
+  expect((await pending)?.behavior).toBe("deny");
   const unhandled: unknown[] = [];
   const onUnhandled = (reason: unknown) => unhandled.push(reason);
   process.on("unhandledRejection", onUnhandled);
@@ -404,7 +404,7 @@ test("createCanUseTool: signal が abort されたら、答えを待たずに de
   } finally {
     process.off("unhandledRejection", onUnhandled);
   }
-  assert.deepEqual(unhandled, []);
+  expect(unhandled).toStrictEqual([]);
 });
 
 test("createCanUseTool: 既に abort されていれば、すぐ deny を返す", async () => {
@@ -421,7 +421,7 @@ test("createCanUseTool: 既に abort されていれば、すぐ deny を返す"
     canUseToolOptions(controller.signal),
   );
 
-  assert.equal(result?.behavior, "deny");
+  expect(result?.behavior).toBe("deny");
 });
 
 test("createCanUseTool: 入力が定義に合わなければ warn で断り、理由は debug にだけ載せる", async () => {
@@ -441,21 +441,17 @@ test("createCanUseTool: 入力が定義に合わなければ warn で断り、�
     canUseToolOptions(),
   );
 
-  assert.deepEqual(
-    logger.lines.map((line) => [line.level, line.msg]),
-    [
-      ["warn", "AskUserQuestion の入力が定義に合わないので断った。"],
-      ["debug", "AskUserQuestion の入力が定義に合わないので断った理由。"],
-    ],
-  );
-  assert.deepEqual(logger.lines[0]?.context, {
+  expect(logger.lines.map((line) => [line.level, line.msg])).toStrictEqual([
+    ["warn", "AskUserQuestion の入力が定義に合わないので断った。"],
+    ["debug", "AskUserQuestion の入力が定義に合わないので断った理由。"],
+  ]);
+  expect(logger.lines[0]?.context).toStrictEqual({
     "todaimori.engine.session.id": "session-1",
   });
-  assert.equal(
-    logger.lines[1]?.context["todaimori.engine.session.id"],
+  expect(logger.lines[1]?.context["todaimori.engine.session.id"]).toBe(
     "session-1",
   );
-  assert.ok(logger.lines[1]?.context.err instanceof Error);
+  expect(logger.lines[1]?.context.err).toBeInstanceOf(Error);
 });
 
 test("createCanUseTool: 規則を出していない allowAlways を allow に写したことと、中断で断ったことを debug で出す", async () => {
@@ -484,21 +480,21 @@ test("createCanUseTool: 規則を出していない allowAlways を allow に写
   );
 
   const debugs = logger.linesOf("debug");
-  assert.ok(
+  expect(
     debugs.some(
       (line) =>
         line.msg ===
           "規則を出していないので allowAlways を allow として返した。" &&
         line.context["todaimori.approval.tool_name"] === "Bash",
     ),
-  );
-  assert.ok(
+  ).toBeTruthy();
+  expect(
     debugs.some(
       (line) =>
         line.msg === "中断したので答えを待たずに断った。" &&
         line.context["todaimori.approval.tool_name"] === "Bash",
     ),
-  );
+  ).toBeTruthy();
 });
 
 test("createCanUseTool: session が決まっていれば、規則の写しと承認・質問の中断の行にも session の ID を載せる", async () => {
@@ -524,13 +520,11 @@ test("createCanUseTool: session が決まっていれば、規則の写しと承
     logger.linesOf("debug").find((line) => line.msg === msg)?.context[
       "todaimori.engine.session.id"
     ];
-  assert.equal(
+  expect(
     sessionOf("規則を出していないので allowAlways を allow として返した。"),
-    "session-1",
-  );
-  assert.equal(sessionOf("中断したので答えを待たずに断った。"), "session-1");
-  assert.equal(
-    sessionOf("中断したので質問の答えを待たずに断った。"),
+  ).toBe("session-1");
+  expect(sessionOf("中断したので答えを待たずに断った。")).toBe("session-1");
+  expect(sessionOf("中断したので質問の答えを待たずに断った。")).toBe(
     "session-1",
   );
 });
@@ -566,7 +560,7 @@ test("createCanUseTool: 承認を求めるとき、SDK が渡した材料を deb
       decisionReason: "理由",
     },
   );
-  assert.deepEqual(received(), [
+  expect(received()).toStrictEqual([
     {
       "todaimori.approval.tool_name": "Bash",
       "todaimori.approval.suggestion_count": 2,
@@ -593,7 +587,7 @@ test("createCanUseTool: 承認を求めるとき、SDK が渡した材料を deb
       decisionReason: "",
     },
   );
-  assert.deepEqual(received()[1], {
+  expect(received()[1]).toStrictEqual({
     "todaimori.approval.tool_name": "Bash",
     "todaimori.approval.suggestion_count": 1,
     "todaimori.approval.rule_count": 0,
@@ -605,8 +599,8 @@ test("createCanUseTool: 承認を求めるとき、SDK が渡した材料を deb
     { command: "ls" },
     canUseToolOptions(),
   );
-  assert.equal(received()[2]["todaimori.engine.session.id"], "session-1");
-  assert.equal("todaimori.engine.session.id" in received()[0], false);
+  expect(received()[2]["todaimori.engine.session.id"]).toBe("session-1");
+  expect("todaimori.engine.session.id" in received()[0]).toBe(false);
 });
 
 test("createCanUseTool: 質問の中断には、承認の属性を載せない", async () => {
@@ -641,8 +635,8 @@ test("createCanUseTool: 質問の中断には、承認の属性を載せない",
   const aborted = logger
     .linesOf("debug")
     .filter((line) => line.msg.includes("中断した"));
-  assert.equal(aborted.length, 1);
-  assert.deepEqual(aborted[0]?.context, {});
+  expect(aborted.length).toBe(1);
+  expect(aborted[0]?.context).toStrictEqual({});
 });
 
 test("createCanUseTool: session の ID が決まる前の warn は、session の ID のキーを持たない", async () => {
@@ -660,5 +654,5 @@ test("createCanUseTool: session の ID が決まる前の warn は、session の
     { questions: [] },
     canUseToolOptions(),
   );
-  assert.deepEqual(logger.linesOf("warn")[0]?.context, {});
+  expect(logger.linesOf("warn")[0]?.context).toStrictEqual({});
 });

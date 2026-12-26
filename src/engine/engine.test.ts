@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { mock, onTestFinished, spyOn, test } from "bun:test";
+import { mock, onTestFinished, spyOn, test, expect } from "bun:test";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { buildQueryOptions, toEngineEvents } from "./engine.ts";
 import type { EngineEvent } from "./engine.ts";
@@ -53,8 +52,8 @@ async function collect(
     if (event.type === "session") {
       return event;
     }
-    assert.equal(typeof event.messageId, "string");
-    assert.notEqual(event.messageId, "");
+    expect(typeof event.messageId).toBe("string");
+    expect(event.messageId).not.toBe("");
     return { ...event, messageId: "<id>" };
   });
 }
@@ -87,7 +86,7 @@ test("session_id が最初に現れたとき session を出し、同じ値では
     ),
   );
 
-  assert.deepEqual(events, [
+  expect(events).toStrictEqual([
     { type: "session", sessionId: "s1" },
     { type: "text", messageId: "<id>", text: "こんにちは" },
   ]);
@@ -97,8 +96,8 @@ test("resume した session_id と同じなら session を出さず、違えば�
   const same = await collect(stream(result(success)), "s1");
   const other = await collect(stream(result(success, "s2")), "s1");
 
-  assert.deepEqual(same, []);
-  assert.deepEqual(other, [{ type: "session", sessionId: "s2" }]);
+  expect(same).toStrictEqual([]);
+  expect(other).toStrictEqual([{ type: "session", sessionId: "s2" }]);
 });
 
 test("text block を 1 つずつ text として出し、空の text と他の block は出さない", async () => {
@@ -111,7 +110,7 @@ test("text block を 1 つずつ text として出し、空の text と他の bl
     "s1",
   );
 
-  assert.deepEqual(events, [
+  expect(events).toStrictEqual([
     { type: "text", messageId: "<id>", text: "1 つ目" },
     { type: "text", messageId: "<id>", text: "2 つ目" },
   ]);
@@ -131,7 +130,7 @@ test("tool を挟んでも、文の block だけを出す", async () => {
     "s1",
   );
 
-  assert.deepEqual(events, [
+  expect(events).toStrictEqual([
     { type: "text", messageId: "<id>", text: "調べる。" },
     { type: "text", messageId: "<id>", text: "読んだ。" },
   ]);
@@ -147,10 +146,9 @@ test("subagent の中の文は出さない", async () => {
     "s1",
   );
 
-  assert.deepEqual(
+  expect(
     events.map((event) => event.type === "text" && event.text),
-    ["本体の文"],
-  );
+  ).toStrictEqual(["本体の文"]);
 });
 
 function assistantWithError(textValue: string, error: string) {
@@ -166,38 +164,41 @@ function assistantWithError(textValue: string, error: string) {
 test("error を持つ assistant message の文は出さず、成功の result でも最後に throw する", async () => {
   const events: EngineEvent[] = [];
 
-  await assert.rejects(async () => {
-    for await (const event of toEngineEvents(
-      stream(
-        assistantWithError("Please run /login", "authentication_failed"),
-        assistant([text("本体の文")]),
-        result(success),
-      ),
-      "s1",
-    )) {
-      events.push(event);
-    }
-  }, /authentication_failed/);
+  await expect(
+    (async () => {
+      for await (const event of toEngineEvents(
+        stream(
+          assistantWithError("Please run /login", "authentication_failed"),
+          assistant([text("本体の文")]),
+          result(success),
+        ),
+        "s1",
+      )) {
+        events.push(event);
+      }
+    })(),
+  ).rejects.toThrow(/authentication_failed/);
 
-  assert.deepEqual(
+  expect(
     events.map((event) => event.type === "text" && event.text),
-    ["本体の文"],
-  );
+  ).toStrictEqual(["本体の文"]);
 });
 
 test("error を持つ assistant message の後に result の失敗が来たら、result の失敗だけを throw する", async () => {
-  await assert.rejects(
-    collect(
-      stream(
-        assistantWithError("x", "authentication_failed"),
-        result({ subtype: "error_during_execution", errors: ["壊れた"] }),
-      ),
-      "s1",
+  const error = await collect(
+    stream(
+      assistantWithError("x", "authentication_failed"),
+      result({ subtype: "error_during_execution", errors: ["壊れた"] }),
     ),
-    (err: Error) =>
-      /error_during_execution: 壊れた/.test(err.message) &&
-      !/authentication_failed/.test(err.message),
+    "s1",
+  ).then(
+    () => {
+      throw new Error("例外が投げられなかった。");
+    },
+    (e: unknown) => e as Error,
   );
+  expect(error.message).toMatch(/error_during_execution: 壊れた/);
+  expect(error.message).not.toMatch(/authentication_failed/);
 });
 
 test("subagent の中の error 付きの message は失敗にしない", async () => {
@@ -215,7 +216,7 @@ test("subagent の中の error 付きの message は失敗にしない", async (
     "s1",
   );
 
-  assert.deepEqual(events, []);
+  expect(events).toStrictEqual([]);
 });
 
 test("error の result は stream を最後まで回してから throw する", async () => {
@@ -227,51 +228,51 @@ test("error の result は stream を最後まで回してから throw する", 
   }
   const events: EngineEvent[] = [];
 
-  await assert.rejects(async () => {
-    for await (const event of toEngineEvents(messages(), "s1")) {
-      events.push(event);
-    }
-  }, /error_during_execution: 壊れた/);
+  await expect(
+    (async () => {
+      for await (const event of toEngineEvents(messages(), "s1")) {
+        events.push(event);
+      }
+    })(),
+  ).rejects.toThrow(/error_during_execution: 壊れた/);
 
-  assert.deepEqual(seen, ["result の後"]);
-  assert.deepEqual(
+  expect(seen).toStrictEqual(["result の後"]);
+  expect(
     events.map((event) => event.type === "text" && event.text),
-    ["後の文"],
-  );
+  ).toStrictEqual(["後の文"]);
 });
 
 test("is_error が true の success も失敗にする", async () => {
   const marker = "SECRET-MARKER";
-  await assert.rejects(
-    collect(
-      stream(
-        result({
-          subtype: "success",
-          is_error: true,
-          result: marker,
-          api_error_status: 401,
-          terminal_reason: "api_error",
-        }),
-      ),
-      "s1",
+  const error = await collect(
+    stream(
+      result({
+        subtype: "success",
+        is_error: true,
+        result: marker,
+        api_error_status: 401,
+        terminal_reason: "api_error",
+      }),
     ),
-    (error: Error) => {
-      assert.match(error.message, /api_error/);
-      assert.match(error.message, /401/);
-      assert.ok(!error.message.includes(marker));
-      return true;
+    "s1",
+  ).then(
+    () => {
+      throw new Error("例外が投げられなかった。");
     },
+    (e: unknown) => e as Error,
   );
+  expect(error.message).toMatch(/api_error/);
+  expect(error.message).toMatch(/401/);
+  expect(error.message.includes(marker)).toBeFalsy();
 });
 
 test("is_error の success に api_error_status が無ければ「不明」と「なし」と書く", async () => {
-  await assert.rejects(
+  await expect(
     collect(
       stream(result({ subtype: "success", is_error: true, result: "x" })),
       "s1",
     ),
-    /不明.*なし/,
-  );
+  ).rejects.toThrow(/不明.*なし/);
 });
 
 test("error の result の後に SDK が throw したら、その throw だけが抜ける", async () => {
@@ -281,7 +282,14 @@ test("error の result の後に SDK が throw したら、その throw だけ�
     throw thrown;
   }
 
-  await assert.rejects(collect(messages(), "s1"), thrown);
+  const error = await collect(messages(), "s1").then(
+    () => {
+      throw new Error("例外が投げられなかった。");
+    },
+    (e: unknown) => e as Error,
+  );
+  expect(error.name).toBe(thrown.name);
+  expect(error.message).toBe(thrown.message);
 });
 
 const deps = { cwd: "/work", configDir: "/conf", logger: silentLogger };
@@ -290,7 +298,7 @@ const baseConfig = { model: "m", effort: "high" } as ConversationConfig;
 test("buildQueryOptions: config.systemPrompt が無ければ append を持たない", () => {
   const options = buildQueryOptions(deps, { config: baseConfig });
 
-  assert.deepEqual(options.systemPrompt, {
+  expect(options.systemPrompt).toStrictEqual({
     type: "preset",
     preset: "claude_code",
     snapshot: false,
@@ -302,7 +310,7 @@ test("buildQueryOptions: config.systemPrompt があれば append に付く", () 
     config: { ...baseConfig, systemPrompt: "追加" },
   });
 
-  assert.deepEqual(options.systemPrompt, {
+  expect(options.systemPrompt).toStrictEqual({
     type: "preset",
     preset: "claude_code",
     snapshot: false,
@@ -315,8 +323,8 @@ test("buildQueryOptions: permissionMode を付けるとその値が届き、allo
     config: { ...baseConfig, permissionMode: "acceptEdits" },
   });
 
-  assert.equal(options.permissionMode, "acceptEdits");
-  assert.equal("allowDangerouslySkipPermissions" in options, false);
+  expect(options.permissionMode).toBe("acceptEdits");
+  expect("allowDangerouslySkipPermissions" in options).toBe(false);
 });
 
 test("buildQueryOptions: bypassPermissions では allowDangerouslySkipPermissions を true にする", () => {
@@ -324,15 +332,15 @@ test("buildQueryOptions: bypassPermissions では allowDangerouslySkipPermission
     config: { ...baseConfig, permissionMode: "bypassPermissions" },
   });
 
-  assert.equal(options.permissionMode, "bypassPermissions");
-  assert.equal(options.allowDangerouslySkipPermissions, true);
+  expect(options.permissionMode).toBe("bypassPermissions");
+  expect(options.allowDangerouslySkipPermissions).toBe(true);
 });
 
 test("buildQueryOptions: permissionMode が無ければ default を渡し、allowDangerouslySkipPermissions は付かない", () => {
   const options = buildQueryOptions(deps, { config: baseConfig });
 
-  assert.equal(options.permissionMode, "default");
-  assert.equal("allowDangerouslySkipPermissions" in options, false);
+  expect(options.permissionMode).toBe("default");
+  expect("allowDangerouslySkipPermissions" in options).toBe(false);
 });
 
 test("buildQueryOptions: resume は sessionId があるときだけ付く", () => {
@@ -342,24 +350,24 @@ test("buildQueryOptions: resume は sessionId があるときだけ付く", () =
     sessionId: "s9",
   });
 
-  assert.equal("resume" in without, false);
-  assert.equal(withId.resume, "s9");
+  expect("resume" in without).toBe(false);
+  expect(withId.resume).toBe("s9");
 });
 
 test("buildQueryOptions: cwd・model・effort・権限・env を渡し、canUseTool は持たない", () => {
   const options = buildQueryOptions(deps, { config: baseConfig });
 
-  assert.equal(options.cwd, "/work");
-  assert.equal(options.model, "m");
-  assert.equal(options.effort, "high");
-  assert.deepEqual(options.settingSources, ["user", "project"]);
-  assert.equal(options.permissionMode, "default");
-  assert.equal(options.env?.CLAUDE_CONFIG_DIR, "/conf");
+  expect(options.cwd).toBe("/work");
+  expect(options.model).toBe("m");
+  expect(options.effort).toBe("high");
+  expect(options.settingSources).toStrictEqual(["user", "project"]);
+  expect(options.permissionMode).toBe("default");
+  expect(options.env?.CLAUDE_CONFIG_DIR).toBe("/conf");
   const [key, value] = Object.entries(process.env).find(
     ([, v]) => v !== undefined,
   )!;
-  assert.equal(options.env?.[key], value);
-  assert.equal("canUseTool" in options, false);
+  expect(options.env?.[key]).toBe(value);
+  expect("canUseTool" in options).toBe(false);
 });
 
 // SDK を差し替えた createClaudeEngine。
@@ -417,17 +425,14 @@ test("run: 実行中に abort されると messages.close() が呼ばれ、event
   for await (const event of engine.run(runInput(controller.signal))) {
     events.push(event);
     if (event.type === "text") {
-      assert.equal(messages.close.mock.calls.length, 0);
+      expect(messages.close.mock.calls.length).toBe(0);
       controller.abort();
     }
   }
 
-  assert.equal(messages.close.mock.calls.length, 1);
-  assert.deepEqual(
-    events.map((event) => event.type),
-    ["session", "text"],
-  );
-  assert.equal(events[1].type === "text" && events[1].text, "途中");
+  expect(messages.close.mock.calls.length).toBe(1);
+  expect(events.map((event) => event.type)).toStrictEqual(["session", "text"]);
+  expect(events[1].type === "text" && events[1].text).toBe("途中");
 });
 
 test("run: files が無ければ query の prompt は string で、あれば user message 1 件の AsyncIterable になる", async () => {
@@ -443,7 +448,7 @@ test("run: files が無ければ query の prompt は string で、あれば use
   const plain = fakeSdk.query.mock.calls[0]![0] as {
     prompt: unknown;
   };
-  assert.equal(plain.prompt, "こんにちは");
+  expect(plain.prompt).toBe("こんにちは");
 
   fakeSdk.query.mockImplementationOnce(closed);
   await drain(
@@ -455,7 +460,7 @@ test("run: files が無ければ query の prompt は string で、あれば use
   const empty = fakeSdk.query.mock.calls[1]![0] as {
     prompt: unknown;
   };
-  assert.equal(empty.prompt, "こんにちは");
+  expect(empty.prompt).toBe("こんにちは");
 
   fakeSdk.query.mockImplementationOnce(closed);
   await drain(
@@ -470,12 +475,12 @@ test("run: files が無ければ query の prompt は string で、あれば use
   const { prompt } = fakeSdk.query.mock.calls[2]![0] as {
     prompt: AsyncIterable<unknown>;
   };
-  assert.notEqual(typeof prompt, "string");
+  expect(typeof prompt).not.toBe("string");
   const sent: unknown[] = [];
   for await (const message of prompt) {
     sent.push(message);
   }
-  assert.deepEqual(sent, [
+  expect(sent).toStrictEqual([
     {
       type: "user",
       message: {
@@ -513,7 +518,7 @@ test("run: synthetic が true なら、files が無くても isSynthetic 付き�
     const { prompt } = fakeSdk.query.mock.calls[call]![0] as {
       prompt: AsyncIterable<unknown>;
     };
-    assert.notEqual(typeof prompt, "string");
+    expect(typeof prompt).not.toBe("string");
     const sent: unknown[] = [];
     for await (const message of prompt) {
       sent.push(message);
@@ -528,7 +533,7 @@ test("run: synthetic が true なら、files が無くても isSynthetic 付き�
       synthetic: true,
     }),
   );
-  assert.deepEqual(await sentOf(0), [
+  expect(await sentOf(0)).toStrictEqual([
     {
       type: "user",
       message: {
@@ -548,7 +553,7 @@ test("run: synthetic が true なら、files が無くても isSynthetic 付き�
       synthetic: true,
     }),
   );
-  assert.deepEqual(await sentOf(1), [
+  expect(await sentOf(1)).toStrictEqual([
     {
       type: "user",
       message: {
@@ -576,7 +581,7 @@ test("run: synthetic が true なら、files が無くても isSynthetic 付き�
   const plain = fakeSdk.query.mock.calls[2]![0] as {
     prompt: unknown;
   };
-  assert.equal(plain.prompt, "こんにちは");
+  expect(plain.prompt).toBe("こんにちは");
 });
 
 test("run: 開始前に abort 済みなら、listener を足さずにすぐ messages.close() を呼ぶ", async () => {
@@ -592,9 +597,9 @@ test("run: 開始前に abort 済みなら、listener を足さずにすぐ mess
     createClaudeEngine(deps).run(runInput(controller.signal)),
   );
 
-  assert.deepEqual(events, []);
-  assert.equal(messages.close.mock.calls.length, 1);
-  assert.equal(add.mock.calls.length, 0);
+  expect(events).toStrictEqual([]);
+  expect(messages.close.mock.calls.length).toBe(1);
+  expect(add.mock.calls.length).toBe(0);
 });
 
 test("run: 終わった後は abort の listener が外れ、abort しても messages.close() は呼ばれない", async () => {
@@ -612,12 +617,12 @@ test("run: 終わった後は abort の listener が外れ、abort しても mes
 
   await drain(createClaudeEngine(deps).run(runInput(controller.signal)));
 
-  assert.equal(add.mock.calls.length, 1);
-  assert.equal(remove.mock.calls.length, 1);
-  assert.equal(add.mock.calls[0]![0], "abort");
-  assert.equal(remove.mock.calls[0]![1], add.mock.calls[0]![1]);
+  expect(add.mock.calls.length).toBe(1);
+  expect(remove.mock.calls.length).toBe(1);
+  expect(add.mock.calls[0]![0]).toBe("abort");
+  expect(remove.mock.calls[0]![1]).toBe(add.mock.calls[0]![1]);
   controller.abort();
-  assert.equal(messages.close.mock.calls.length, 0);
+  expect(messages.close.mock.calls.length).toBe(0);
 });
 
 test("run: 列が失敗して終わっても abort の listener が外れる", async () => {
@@ -631,12 +636,11 @@ test("run: 列が失敗して終わっても abort の listener が外れる", a
   const remove = spyOn(controller.signal, "removeEventListener");
   onTestFinished(() => remove.mockRestore());
 
-  await assert.rejects(
+  await expect(
     drain(createClaudeEngine(deps).run(runInput(controller.signal))),
-    /error_during_execution/,
-  );
+  ).rejects.toThrow(/error_during_execution/);
 
-  assert.equal(remove.mock.calls.length, 1);
+  expect(remove.mock.calls.length).toBe(1);
 });
 
 test("forget: session ID と cwd を deleteSession に渡し、失敗はそのまま throw する", async () => {
@@ -644,7 +648,7 @@ test("forget: session ID と cwd を deleteSession に渡し、失敗はその�
   const engine = createClaudeEngine(deps);
 
   await engine.forget("s9");
-  assert.deepEqual(fakeSdk.deleteSession.mock.calls[0]!, [
+  expect(fakeSdk.deleteSession.mock.calls[0]!).toStrictEqual([
     "s9",
     { dir: "/work" },
   ]);
@@ -653,7 +657,14 @@ test("forget: session ID と cwd を deleteSession に渡し、失敗はその�
   fakeSdk.deleteSession.mockImplementationOnce(async () => {
     throw failure;
   });
-  await assert.rejects(engine.forget("s9"), failure);
+  const error = await engine.forget("s9").then(
+    () => {
+      throw new Error("例外が投げられなかった。");
+    },
+    (e: unknown) => e as Error,
+  );
+  expect(error.name).toBe(failure.name);
+  expect(error.message).toBe(failure.message);
 });
 
 test("toEngineEvents: result が来たら debug で結果の要約を出し、SDK の message 1 件ごとには出さない", async () => {
@@ -671,21 +682,20 @@ test("toEngineEvents: result が来たら debug で結果の要約を出し、SD
   for await (const _event of toEngineEvents(messages, undefined, logger)) {
     // 読み切るだけ。
   }
-  assert.deepEqual(
+  expect(
     logger.lines.map((line) => [line.level, line.msg, line.context]),
+  ).toStrictEqual([
     [
-      [
-        "debug",
-        "SDK の実行が終わった。",
-        {
-          "todaimori.engine.result.subtype": "success",
-          "todaimori.engine.result.num_turns": 2,
-          "todaimori.engine.result.duration_ms": 1234,
-          "todaimori.engine.result.is_error": false,
-        },
-      ],
+      "debug",
+      "SDK の実行が終わった。",
+      {
+        "todaimori.engine.result.subtype": "success",
+        "todaimori.engine.result.num_turns": 2,
+        "todaimori.engine.result.duration_ms": 1234,
+        "todaimori.engine.result.is_error": false,
+      },
     ],
-  );
+  ]);
 });
 
 test("stream_event の text_delta を delta として出し、続く text と messageId が同じになる", async () => {
@@ -702,20 +712,18 @@ test("stream_event の text_delta を delta として出し、続く text と me
     "s1",
   );
 
-  assert.equal(events.length, 3);
+  expect(events.length).toBe(3);
   const [first, second, created] = events;
-  assert.equal(first.type, "delta");
-  assert.equal(second.type, "delta");
-  assert.equal(created.type, "text");
-  assert.equal(first.type === "delta" && first.text, "宿まで");
-  assert.equal(second.type === "delta" && second.text, "あと 40 km だ。");
-  assert.equal(typeof (created as { messageId: string }).messageId, "string");
-  assert.equal(
-    (first as { messageId: string }).messageId,
+  expect(first.type).toBe("delta");
+  expect(second.type).toBe("delta");
+  expect(created.type).toBe("text");
+  expect(first.type === "delta" && first.text).toBe("宿まで");
+  expect(second.type === "delta" && second.text).toBe("あと 40 km だ。");
+  expect(typeof (created as { messageId: string }).messageId).toBe("string");
+  expect((first as { messageId: string }).messageId).toBe(
     (created as { messageId: string }).messageId,
   );
-  assert.equal(
-    (second as { messageId: string }).messageId,
+  expect((second as { messageId: string }).messageId).toBe(
     (created as { messageId: string }).messageId,
   );
 });
@@ -752,14 +760,16 @@ test("text block が 2 つある message で、それぞれの delta と text �
   );
 
   for (const events of [split, merged]) {
-    assert.deepEqual(
-      events.map((event) => event.type),
-      ["delta", "delta", "text", "text"],
-    );
+    expect(events.map((event) => event.type)).toStrictEqual([
+      "delta",
+      "delta",
+      "text",
+      "text",
+    ]);
     const [a, b, textA, textB] = ids(events);
-    assert.notEqual(a, b);
-    assert.equal(textA, a);
-    assert.equal(textB, b);
+    expect(a).not.toBe(b);
+    expect(textA).toBe(a);
+    expect(textB).toBe(b);
   }
 });
 
@@ -793,7 +803,7 @@ test("subagent の中の stream_event と、text 以外の delta は出さない
     "s1",
   );
 
-  assert.deepEqual(events, [
+  expect(events).toStrictEqual([
     { type: "delta", messageId: "<id>", text: "本体の断片" },
   ]);
 });
@@ -804,11 +814,13 @@ test("stream_event が無ければ、text だけを今までどおり出す", as
     "s1",
   );
 
-  assert.deepEqual(events, [{ type: "text", messageId: "<id>", text: "文" }]);
+  expect(events).toStrictEqual([
+    { type: "text", messageId: "<id>", text: "文" },
+  ]);
 });
 
 test("buildQueryOptions: includePartialMessages を true にする", () => {
   const options = buildQueryOptions(deps, { config: baseConfig });
 
-  assert.equal(options.includePartialMessages, true);
+  expect(options.includePartialMessages).toBe(true);
 });

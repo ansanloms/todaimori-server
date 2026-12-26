@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import { createEventHub } from "./events.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import { silentLogger } from "../logging/logging.ts";
@@ -23,7 +22,7 @@ test("購読した listener にイベントが届く", () => {
 
   hub.publish(event);
 
-  assert.deepEqual(received, [event]);
+  expect(received).toStrictEqual([event]);
 });
 
 test("複数の listener に届く", () => {
@@ -35,8 +34,8 @@ test("複数の listener に届く", () => {
 
   hub.publish(event);
 
-  assert.deepEqual(a, [event]);
-  assert.deepEqual(b, [event]);
+  expect(a).toStrictEqual([event]);
+  expect(b).toStrictEqual([event]);
 });
 
 test("外した listener には届かない。外す関数を 2 回呼んでも害は無い", () => {
@@ -50,8 +49,8 @@ test("外した listener には届かない。外す関数を 2 回呼んでも�
   unsubscribe();
   hub.publish(event);
 
-  assert.deepEqual(removed, []);
-  assert.deepEqual(kept, [event]);
+  expect(removed).toStrictEqual([]);
+  expect(kept).toStrictEqual([event]);
 });
 
 test("listener が例外を投げても残りに届き、記録する", () => {
@@ -65,11 +64,10 @@ test("listener が例外を投げても残りに届き、記録する", () => {
   hub.subscribe((e) => received.push(e));
 
   hub.publish(event);
-  assert.deepEqual(received, [event]);
-  assert.equal(logger.errors().length, 1);
-  assert.equal(
-    logger.errors()[0]?.msg,
+  expect(received).toStrictEqual([event]);
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe(
     "イベントの listener が例外を投げた。残りの listener へは流し続ける。",
   );
-  assert.equal(logger.errors()[0]?.context.err, failure);
+  expect(logger.errors()[0]?.context.err).toBe(failure);
 });

@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import type { EngineEvent, QuestionReply } from "../engine/engine.ts";
 import type { QuestionItem } from "../schemas/QuestionItem.ts";
 import {
@@ -75,8 +74,8 @@ test("GET /questions は待っている質問が無ければ空の配列を返�
 
   const res = await app.request("/questions");
 
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), {
+  expect(res.status).toBe(200);
+  expect(await res.json()).toStrictEqual({
     items: [],
     limit: 100,
     offset: 0,
@@ -88,9 +87,9 @@ test("GET /questions は待っている質問を、conversation・questions・�
   const { questions } = await start(3);
 
   const all = questions as unknown as Record<string, unknown>[];
-  assert.deepEqual(all[0].conversation, { id: "chat:1", config });
-  assert.deepEqual(all[0].questions, [item]);
-  assert.equal(typeof all[0].expiresAt, "string");
+  expect(all[0].conversation).toStrictEqual({ id: "chat:1", config });
+  expect(all[0].questions).toStrictEqual([item]);
+  expect(typeof all[0].expiresAt).toBe("string");
   const keys = all.map(
     (q) =>
       [Temporal.Instant.from(String(q.requestedAt)), String(q.id)] as const,
@@ -100,7 +99,7 @@ test("GET /questions は待っている質問を、conversation・questions・�
       Temporal.Instant.compare(a[0], b[0]) ||
       Buffer.compare(Buffer.from(a[1]), Buffer.from(b[1])),
   );
-  assert.deepEqual(keys, sorted);
+  expect(keys).toStrictEqual(sorted);
 });
 
 test("POST /questions/{id}/answer の reply は 204 を返し、答えを実行へ返す。2 回目は 404 を返す", async () => {
@@ -110,7 +109,7 @@ test("POST /questions/{id}/answer の reply は 204 を返し、答えを実行�
 
   const res = await answer(app, id, { answer: "reply", answers });
 
-  assert.equal(res.status, 204);
+  expect(res.status).toBe(204);
   await assertProblem(
     await answer(app, id, { answer: "decline" }),
     404,
@@ -120,7 +119,7 @@ test("POST /questions/{id}/answer の reply は 204 を返し、答えを実行�
   for (let i = 0; i < 1000 && replies.length === 0; i += 1) {
     await new Promise((resolve) => setImmediate(resolve));
   }
-  assert.deepEqual(replies, [{ answer: "reply", answers }]);
+  expect(replies).toStrictEqual([{ answer: "reply", answers }]);
 });
 
 test("decline は 204 を返し、comment を実行へ返す", async () => {
@@ -131,11 +130,11 @@ test("decline は 204 を返し、comment を実行へ返す", async () => {
     comment: "不要",
   });
 
-  assert.equal(res.status, 204);
+  expect(res.status).toBe(204);
   for (let i = 0; i < 1000 && replies.length === 0; i += 1) {
     await new Promise((resolve) => setImmediate(resolve));
   }
-  assert.deepEqual(replies, [{ answer: "decline", comment: "不要" }]);
+  expect(replies).toStrictEqual([{ answer: "decline", comment: "不要" }]);
 });
 
 test("POST /questions/{id}/answer は質問が無ければ 404 を返す", async () => {
@@ -239,8 +238,8 @@ test("reply の中身が質問に合わなければ 400 を返し、質問を消
     ResponseFailure_questionSelectionInvalid.detail,
   );
 
-  assert.equal((await questionsOf(app, 1)).length, 1);
-  assert.equal((await reply([{ text: "t" }])).status, 204);
+  expect((await questionsOf(app, 1)).length).toBe(1);
+  expect((await reply([{ text: "t" }])).status).toBe(204);
 });
 
 test("GET /questions は limit・offset で items を切り出し、count は総件数のままにする", async () => {
@@ -248,14 +247,19 @@ test("GET /questions は limit・offset で items を切り出し、count は総
 
   const res = await app.request("/questions?limit=1&offset=1");
 
-  assert.equal(res.status, 200);
+  expect(res.status).toBe(200);
   const page = (await res.json()) as { items: unknown[] };
-  assert.equal(page.items.length, 1);
-  assert.deepEqual(page, { items: page.items, limit: 1, offset: 1, count: 3 });
+  expect(page.items.length).toBe(1);
+  expect(page as unknown).toStrictEqual({
+    items: page.items,
+    limit: 1,
+    offset: 1,
+    count: 3,
+  });
   const all = (await (await app.request("/questions")).json()) as {
     items: unknown[];
   };
-  assert.deepEqual(page.items, [all.items[1]]);
+  expect(page.items).toStrictEqual([all.items[1]]);
 });
 
 test("GET /questions は limit=0 なら items を空にし、count は総件数のままにする", async () => {
@@ -263,9 +267,9 @@ test("GET /questions は limit=0 なら items を空にし、count は総件数�
 
   const res = await app.request("/questions?limit=0");
 
-  assert.equal(res.status, 200);
+  expect(res.status).toBe(200);
   const page = await res.json();
-  assert.deepEqual(page, { items: [], limit: 0, offset: 0, count: 3 });
+  expect(page).toStrictEqual({ items: [], limit: 0, offset: 0, count: 3 });
 });
 
 test("GET /questions は offset が総件数以上なら items を空にし、count は総件数のままにする", async () => {
@@ -273,8 +277,8 @@ test("GET /questions は offset が総件数以上なら items を空にし、co
 
   const res = await app.request("/questions?offset=3");
 
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), {
+  expect(res.status).toBe(200);
+  expect(await res.json()).toStrictEqual({
     items: [],
     limit: 100,
     offset: 3,

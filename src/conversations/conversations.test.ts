@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { jest, mock, onTestFinished, spyOn, test } from "bun:test";
+import { jest, mock, onTestFinished, spyOn, test, expect } from "bun:test";
 import {
   createConversations,
   conversationRecordSchema,
@@ -24,7 +23,7 @@ const config: ConversationConfig = { model: "haiku", effort: "low" };
 
 // failure イベントの failure を取り出す。
 function failureOf(event: ServerEvent | undefined) {
-  assert.equal(event?.type, "failure");
+  expect(event?.type).toBe("failure");
   return (event as Extract<ServerEvent, { type: "failure" }>).failure;
 }
 
@@ -139,23 +138,23 @@ test("put は新規で created を返し、イベントを流さない", async (
 
   const result = await conversations.put("chat:1", config);
 
-  assert.deepEqual(result, {
+  expect(result).toStrictEqual({
     conversation: { id: "chat:1", config },
     created: true,
   });
-  assert.deepEqual(await store.get("chat:1"), { config });
-  assert.deepEqual(events, []);
+  expect(await store.get("chat:1")).toStrictEqual({ config });
+  expect(events).toStrictEqual([]);
 });
 
 test("get は在る会話の id と config を返し、無い会話には undefined を返す", async () => {
   const { conversations } = setup();
   await conversations.put("chat:1", config);
 
-  assert.deepEqual(await conversations.get("chat:1"), {
+  expect(await conversations.get("chat:1")).toStrictEqual({
     id: "chat:1",
     config,
   });
-  assert.equal(await conversations.get("chat:2"), undefined);
+  expect(await conversations.get("chat:2")).toBe(undefined);
 });
 
 test("put は同じ内容なら何も変えず、イベントを流さない", async () => {
@@ -167,8 +166,8 @@ test("put は同じ内容なら何も変えず、イベントを流さない", a
     systemPrompt: "丁寧に。",
   });
 
-  assert.equal(result.created, false);
-  assert.deepEqual(events, []);
+  expect(result.created).toBe(false);
+  expect(events).toStrictEqual([]);
 });
 
 test("put は内容が違えば config を丸ごと置き換え、sessionId を残して conversation.updated を流す", async () => {
@@ -182,15 +181,15 @@ test("put は内容が違えば config を丸ごと置き換え、sessionId を�
   const next = { model: "haiku", effort: "high" };
   const result = await conversations.put("chat:1", next);
 
-  assert.deepEqual(result, {
+  expect(result).toStrictEqual({
     conversation: { id: "chat:1", config: next },
     created: false,
   });
-  assert.deepEqual(await store.get("chat:1"), {
+  expect(await store.get("chat:1")).toStrictEqual({
     config: next,
     sessionId: "session-1",
   });
-  assert.deepEqual(events, [
+  expect(events).toStrictEqual([
     {
       type: "conversation.updated",
       conversation: { id: "chat:1", config: next },
@@ -205,12 +204,12 @@ test("put は permissionMode だけが違えば置き換え、conversation.updat
   const next: ConversationConfig = { ...config, permissionMode: "plan" };
   const result = await conversations.put("chat:1", next);
 
-  assert.deepEqual(result, {
+  expect(result).toStrictEqual({
     conversation: { id: "chat:1", config: next },
     created: false,
   });
-  assert.deepEqual(await store.get("chat:1"), { config: next });
-  assert.deepEqual(events, [
+  expect(await store.get("chat:1")).toStrictEqual({ config: next });
+  expect(events).toStrictEqual([
     {
       type: "conversation.updated",
       conversation: { id: "chat:1", config: next },
@@ -225,9 +224,9 @@ test("put は同じ permissionMode なら何も変えず、イベントを流さ
 
   const result = await conversations.put("chat:1", { ...withMode });
 
-  assert.equal(result.created, false);
-  assert.deepEqual(await store.get("chat:1"), { config: withMode });
-  assert.deepEqual(events, []);
+  expect(result.created).toBe(false);
+  expect(await store.get("chat:1")).toStrictEqual({ config: withMode });
+  expect(events).toStrictEqual([]);
 });
 
 test("permissionMode が無いまま保存された会話を読め、実行の config にも permissionMode が無い", async () => {
@@ -237,17 +236,17 @@ test("permissionMode が無いまま保存された会話を読め、実行の c
   await conversations.input("chat:1", "1");
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(calls[0].config, config);
-  assert.equal("permissionMode" in calls[0].config, false);
+  expect(calls[0].config).toStrictEqual(config);
+  expect("permissionMode" in calls[0].config).toBe(false);
 });
 
 test("input は会話が無ければ notFound を返し、実行しない", async () => {
   const { conversations, events, calls } = setup();
 
-  assert.equal(await conversations.input("chat:1", "こんにちは"), "notFound");
+  expect(await conversations.input("chat:1", "こんにちは")).toBe("notFound");
 
-  assert.deepEqual(events, []);
-  assert.deepEqual(calls, []);
+  expect(events).toStrictEqual([]);
+  expect(calls).toStrictEqual([]);
 });
 
 test("input は running、message.created、idle の順にイベントを流す", async () => {
@@ -255,19 +254,22 @@ test("input は running、message.created、idle の順にイベントを流す"
   await conversations.put("chat:1", config);
   const conversation = { id: "chat:1", config };
 
-  assert.equal(await conversations.input("chat:1", "こんにちは"), "accepted");
+  expect(await conversations.input("chat:1", "こんにちは")).toBe("accepted");
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(types(events), [
+  expect(types(events)).toStrictEqual([
     "conversation.running",
     "message.created",
     "conversation.idle",
   ]);
-  const created = events[1];
-  assert.equal(created.type, "message.created");
-  assert.deepEqual(created.conversation, conversation);
-  assert.equal(created.message.text, "echo: こんにちは");
-  assert.ok(created.message.id.length > 0);
+  const created = events[1] as Extract<
+    ServerEvent,
+    { type: "message.created" }
+  >;
+  expect(created.type).toBe("message.created");
+  expect(created.conversation).toStrictEqual(conversation);
+  expect(created.message.text).toBe("echo: こんにちは");
+  expect(created.message.id.length).toBeGreaterThan(0);
 });
 
 test("input の files は engine に渡り、待たせた入力でも入力ごとに保たれる", async () => {
@@ -281,14 +283,11 @@ test("input の files は engine に渡り、待たせた入力でも入力ご�
   await conversations.input("chat:1", "3", pdf);
   await until(() => idles(events) === 3);
 
-  assert.deepEqual(
-    calls.map((call) => [call.text, call.files]),
-    [
-      ["1", png],
-      ["2", []],
-      ["3", pdf],
-    ],
-  );
+  expect(calls.map((call) => [call.text, call.files])).toStrictEqual([
+    ["1", png],
+    ["2", []],
+    ["3", pdf],
+  ]);
 });
 
 test("input の synthetic は engine に渡り、待たせた入力でも入力ごとに保たれる", async () => {
@@ -300,14 +299,11 @@ test("input の synthetic は engine に渡り、待たせた入力でも入力�
   await conversations.input("chat:1", "3", [], undefined, true);
   await until(() => idles(events) === 3);
 
-  assert.deepEqual(
-    calls.map((call) => [call.text, call.synthetic]),
-    [
-      ["1", true],
-      ["2", undefined],
-      ["3", true],
-    ],
-  );
+  expect(calls.map((call) => [call.text, call.synthetic])).toStrictEqual([
+    ["1", true],
+    ["2", undefined],
+    ["3", true],
+  ]);
 });
 
 test("text は 1 件ごとに message.created になり、id が異なる", async () => {
@@ -321,11 +317,11 @@ test("text は 1 件ごとに message.created になり、id が異なる", asyn
   await until(() => idles(events) === 1);
 
   const created = events.filter((event) => event.type === "message.created");
-  assert.deepEqual(
-    created.map((event) => event.message.text),
-    ["1 つ目", "2 つ目"],
-  );
-  assert.notEqual(created[0].message.id, created[1].message.id);
+  expect(created.map((event) => event.message.text)).toStrictEqual([
+    "1 つ目",
+    "2 つ目",
+  ]);
+  expect(created[0].message.id).not.toBe(created[1].message.id);
 });
 
 test("delta は message.delta として流れ、続く message.created と message.id が同じになる", async () => {
@@ -339,27 +335,31 @@ test("delta は message.delta として流れ、続く message.created と messa
   await conversations.input("chat:1", "やあ", [], "corr-1");
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(types(events), [
+  expect(types(events)).toStrictEqual([
     "conversation.running",
     "message.delta",
     "message.delta",
     "message.created",
     "conversation.idle",
   ]);
-  const [, first, second, created] = events;
-  assert.equal(first.type, "message.delta");
-  assert.equal(second.type, "message.delta");
-  assert.equal(created.type, "message.created");
-  assert.deepEqual(first.message, { id: "m1" });
-  assert.equal(first.text, "こん");
-  assert.equal(second.text, "にちは");
-  assert.equal(first.correlationId, "corr-1");
-  assert.equal(created.message.id, "m1");
+  const [, first, second, created] = events as [
+    ServerEvent,
+    Extract<ServerEvent, { type: "message.delta" }>,
+    Extract<ServerEvent, { type: "message.delta" }>,
+    Extract<ServerEvent, { type: "message.created" }>,
+  ];
+  expect(first.type).toBe("message.delta");
+  expect(second.type).toBe("message.delta");
+  expect(created.type).toBe("message.created");
+  expect(first.message).toStrictEqual({ id: "m1" });
+  expect(first.text).toBe("こん");
+  expect(second.text).toBe("にちは");
+  expect(first.correlationId).toBe("corr-1");
+  expect(created.message.id).toBe("m1");
   // 断片はログに出さない。応答を流した行は message.created の 1 件だけである。
-  assert.equal(
+  expect(
     logger.lines.filter((line) => line.msg === "応答を流した。").length,
-    1,
-  );
+  ).toBe(1);
 });
 
 test("複数の入力は 1 件ずつ直列に実行し、idle の後に次の running が流れる", async () => {
@@ -371,12 +371,8 @@ test("複数の入力は 1 件ずつ直列に実行し、idle の後に次の ru
   await conversations.input("chat:1", "3");
   await until(() => idles(events) === 3);
 
-  assert.deepEqual(
-    calls.map((call) => call.text),
-    ["1", "2", "3"],
-  );
-  assert.deepEqual(
-    types(events),
+  expect(calls.map((call) => call.text)).toStrictEqual(["1", "2", "3"]);
+  expect(types(events)).toStrictEqual(
     Array(3)
       .fill(["conversation.running", "message.created", "conversation.idle"])
       .flat(),
@@ -398,15 +394,14 @@ test("失敗すると failure、idle の順に流し、原因の文と ID を載
   await conversations.input("chat:1", "1");
   await conversations.input("chat:1", "2");
   await until(() => idles(events) === 2);
-  assert.equal(logger.errors().length, 1);
-  assert.equal(logger.errors()[0].msg, "会話の実行に失敗した。");
-  assert.equal(
-    logger.errors()[0].context["todaimori.conversation.id"],
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0].msg).toBe("会話の実行に失敗した。");
+  expect(logger.errors()[0].context["todaimori.conversation.id"]).toBe(
     "chat:1",
   );
-  assert.equal(logger.errors()[0].context.err, thrown);
+  expect(logger.errors()[0].context.err).toBe(thrown);
 
-  assert.deepEqual(types(events), [
+  expect(types(events)).toStrictEqual([
     "conversation.running",
     "failure",
     "conversation.idle",
@@ -415,7 +410,7 @@ test("失敗すると failure、idle の順に流し、原因の文と ID を載
     "conversation.idle",
   ]);
   const failure = failureOf(events[1]);
-  assert.deepEqual(events[1], {
+  expect(events[1]).toStrictEqual({
     type: "failure",
     conversation: { id: "chat:1", config },
     failure: {
@@ -425,8 +420,8 @@ test("失敗すると failure、idle の順に流し、原因の文と ID を載
       detail: "boom",
     },
   });
-  assert.equal("instance" in failure, false);
-  assert.equal(calls.length, 2);
+  expect("instance" in failure).toBe(false);
+  expect(calls.length).toBe(2);
 });
 
 // 失敗させて、流れた failure を返す。
@@ -443,13 +438,13 @@ async function failWith(thrown: unknown) {
 
 test("failure の detail は 1000 文字を超えると切り、末尾に … を付ける", async () => {
   const failure = await failWith(new Error("a".repeat(1500)));
-  assert.equal(failure.detail, `${"a".repeat(999)}…`);
-  assert.equal(failure.detail?.length, 1000);
+  expect(failure.detail).toBe(`${"a".repeat(999)}…`);
+  expect(failure.detail?.length).toBe(1000);
 });
 
 test("failure の detail は 1000 文字ちょうどなら切らない", async () => {
   const failure = await failWith(new Error("a".repeat(1000)));
-  assert.equal(failure.detail, "a".repeat(1000));
+  expect(failure.detail).toBe("a".repeat(1000));
 });
 
 test("failure の detail は、サロゲートペアの途中で切らない", async () => {
@@ -457,23 +452,23 @@ test("failure の detail は、サロゲートペアの途中で切らない", a
   const failure = await failWith(
     new Error(`${"a".repeat(998)}😀${"b".repeat(10)}`),
   );
-  assert.equal(failure.detail, `${"a".repeat(998)}…`);
-  assert.equal(failure.detail?.isWellFormed(), true);
+  expect(failure.detail).toBe(`${"a".repeat(998)}…`);
+  expect(failure.detail?.isWellFormed()).toBe(true);
 });
 
 test("failure の detail は、Error でない値が投げられたら、その文字列になる", async () => {
   const failure = await failWith("plain text");
-  assert.equal(failure.detail, "plain text");
+  expect(failure.detail).toBe("plain text");
 });
 
 test("failure の detail は、文が空の Error では付けない", async () => {
   const failure = await failWith(new Error(""));
-  assert.equal("detail" in failure, false);
+  expect("detail" in failure).toBe(false);
 });
 
 test("failure の detail は、文字列にできない値 (null prototype) が投げられたら付けない", async () => {
   const failure = await failWith(Object.create(null));
-  assert.equal("detail" in failure, false);
+  expect("detail" in failure).toBe(false);
 });
 
 test("failure の detail は、toString が例外を投げる値が投げられたら付けない", async () => {
@@ -482,7 +477,7 @@ test("failure の detail は、toString が例外を投げる値が投げられ�
       throw new Error("toString failed");
     },
   });
-  assert.equal("detail" in failure, false);
+  expect("detail" in failure).toBe(false);
 });
 
 test("failure の detail は、message の getter が例外を投げる Error では付けない", async () => {
@@ -493,19 +488,19 @@ test("failure の detail は、message の getter が例外を投げる Error �
     },
   });
   const failure = await failWith(err);
-  assert.equal("detail" in failure, false);
+  expect("detail" in failure).toBe(false);
 });
 
 test("failure の detail は、message が文字列でない Error (undefined) では付けない", async () => {
   const failure = await failWith(
     Object.assign(new Error(), { message: undefined }),
   );
-  assert.equal("detail" in failure, false);
+  expect("detail" in failure).toBe(false);
 });
 
 test("failure の detail は、message が文字列でない Error (数値) では付けない", async () => {
   const failure = await failWith(Object.assign(new Error(), { message: 42 }));
-  assert.equal("detail" in failure, false);
+  expect("detail" in failure).toBe(false);
 });
 
 test("session を保存し、次の実行へ渡す", async () => {
@@ -520,9 +515,9 @@ test("session を保存し、次の実行へ渡す", async () => {
   await conversations.input("chat:1", "2");
   await until(() => idles(events) === 2);
 
-  assert.equal(calls[0].sessionId, undefined);
-  assert.equal(calls[1].sessionId, "session-1");
-  assert.deepEqual(await store.get("chat:1"), {
+  expect(calls[0].sessionId).toBe(undefined);
+  expect(calls[1].sessionId).toBe("session-1");
+  expect(await store.get("chat:1")).toStrictEqual({
     config,
     sessionId: "session-1",
   });
@@ -549,18 +544,17 @@ test("実行中の put は、その実行を元の設定のまま続け、次の
   open();
   await until(() => idles(events) === 2);
 
-  assert.deepEqual(calls[0].config, config);
-  assert.deepEqual(calls[1].config, next);
+  expect(calls[0].config).toStrictEqual(config);
+  expect(calls[1].config).toStrictEqual(next);
   // 流れた時点の現行の設定が載る。
-  assert.deepEqual(types(events).slice(0, 3), [
+  expect(types(events).slice(0, 3)).toStrictEqual([
     "conversation.running",
     "conversation.updated",
     "message.created",
   ]);
-  assert.deepEqual(
+  expect(
     events[2].type === "message.created" && events[2].conversation.config,
-    next,
-  );
+  ).toStrictEqual(next);
 });
 
 test("running は実行中の会話だけを返す", async () => {
@@ -575,15 +569,15 @@ test("running は実行中の会話だけを返す", async () => {
   await conversations.put("chat:1", config);
   await conversations.put("chat:2", config);
 
-  assert.deepEqual(await conversations.running(), []);
+  expect(await conversations.running()).toStrictEqual([]);
   await conversations.input("chat:1", "1");
-  assert.deepEqual(await conversations.running(), [
+  expect(await conversations.running()).toStrictEqual([
     { conversation: { id: "chat:1", config } },
   ]);
 
   open();
   await until(() => idles(events) === 1);
-  assert.deepEqual(await conversations.running(), []);
+  expect(await conversations.running()).toStrictEqual([]);
 });
 
 test("会話ごとに並んで動く", async () => {
@@ -605,7 +599,7 @@ test("会話ごとに並んで動く", async () => {
   await until(() => idles(events) === 1);
 
   const [idle] = events.filter((event) => event.type === "conversation.idle");
-  assert.equal(idle.conversation.id, "chat:2");
+  expect(idle.conversation.id).toBe("chat:2");
   open();
   await until(() => idles(events) === 2);
 });
@@ -616,13 +610,13 @@ test("stop は実行中の実行を中断し、failure を流さず idle を流�
   await conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
 
-  assert.equal(await conversations.stop("chat:1"), true);
+  expect(await conversations.stop("chat:1")).toBe(true);
 
-  assert.deepEqual(types(events), [
+  expect(types(events)).toStrictEqual([
     "conversation.running",
     "conversation.idle",
   ]);
-  assert.deepEqual(await conversations.running(), []);
+  expect(await conversations.running()).toStrictEqual([]);
 });
 
 test("stop は中断した後に engine が例外を投げても、failure を流さない", async () => {
@@ -637,10 +631,10 @@ test("stop は中断した後に engine が例外を投げても、failure を�
   await conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
 
-  assert.equal(await conversations.stop("chat:1"), true);
+  expect(await conversations.stop("chat:1")).toBe(true);
 
-  assert.equal(logger.errors().length, 1);
-  assert.deepEqual(types(events), [
+  expect(logger.errors().length).toBe(1);
+  expect(types(events)).toStrictEqual([
     "conversation.running",
     "conversation.idle",
   ]);
@@ -657,44 +651,41 @@ test("stop は待たせた入力を捨て、実行しない", async () => {
   await conversations.stop("chat:1");
   await new Promise((resolve) => setImmediate(resolve));
 
-  assert.deepEqual(
-    calls.map((call) => call.text),
-    ["1"],
-  );
-  assert.equal(idles(events), 1);
+  expect(calls.map((call) => call.text)).toStrictEqual(["1"]);
+  expect(idles(events)).toBe(1);
 });
 
 test("stop は idle の会話では何も流さずに true を返す", async () => {
   const { conversations, events } = setup();
   await conversations.put("chat:1", config);
 
-  assert.equal(await conversations.stop("chat:1"), true);
+  expect(await conversations.stop("chat:1")).toBe(true);
 
-  assert.deepEqual(events, []);
+  expect(events).toStrictEqual([]);
 });
 
 test("post は会話が無ければ false を返し、何も流さない", async () => {
   const { conversations, events, calls } = setup();
 
-  assert.equal(await conversations.post("chat:1", "こんにちは"), false);
+  expect(await conversations.post("chat:1", "こんにちは")).toBe(false);
 
-  assert.deepEqual(events, []);
-  assert.deepEqual(calls, []);
+  expect(events).toStrictEqual([]);
+  expect(calls).toStrictEqual([]);
 });
 
 test("post は在れば true を返し、message.posted を 1 件流して engine を呼ばない", async () => {
   const { conversations, events, calls } = setup();
   await conversations.put("chat:1", config);
 
-  assert.equal(await conversations.post("chat:1", "こんにちは"), true);
+  expect(await conversations.post("chat:1", "こんにちは")).toBe(true);
 
-  assert.equal(events.length, 1);
-  const posted = events[0];
-  assert.equal(posted.type, "message.posted");
-  assert.deepEqual(posted.conversation, { id: "chat:1", config });
-  assert.equal(posted.message.text, "こんにちは");
-  assert.ok(posted.message.id.length > 0);
-  assert.deepEqual(calls, []);
+  expect(events.length).toBe(1);
+  const posted = events[0] as Extract<ServerEvent, { type: "message.posted" }>;
+  expect(posted.type).toBe("message.posted");
+  expect(posted.conversation).toStrictEqual({ id: "chat:1", config });
+  expect(posted.message.text).toBe("こんにちは");
+  expect(posted.message.id.length).toBeGreaterThan(0);
+  expect(calls).toStrictEqual([]);
 });
 
 test("post は close の後でも true を返して流す", async () => {
@@ -702,17 +693,17 @@ test("post は close の後でも true を返して流す", async () => {
   await conversations.put("chat:1", config);
   await conversations.close();
 
-  assert.equal(await conversations.post("chat:1", "こんにちは"), true);
+  expect(await conversations.post("chat:1", "こんにちは")).toBe(true);
 
-  assert.deepEqual(types(events), ["message.posted"]);
+  expect(types(events)).toStrictEqual(["message.posted"]);
 });
 
 test("stop は会話が無ければ false を返す", async () => {
   const { conversations, events } = setup();
 
-  assert.equal(await conversations.stop("chat:1"), false);
+  expect(await conversations.stop("chat:1")).toBe(false);
 
-  assert.deepEqual(events, []);
+  expect(events).toStrictEqual([]);
 });
 
 test("stop を続けて 2 回呼んでも、idle は 1 回だけ流れる", async () => {
@@ -726,8 +717,8 @@ test("stop を続けて 2 回呼んでも、idle は 1 回だけ流れる", asyn
     conversations.stop("chat:1"),
   ]);
 
-  assert.deepEqual(results, [true, true]);
-  assert.deepEqual(types(events), [
+  expect(results).toStrictEqual([true, true]);
+  expect(types(events)).toStrictEqual([
     "conversation.running",
     "conversation.idle",
   ]);
@@ -740,8 +731,8 @@ test("実行を始める前に stop が来たら、engine を呼ばずに runnin
   await conversations.input("chat:1", "1");
   await conversations.stop("chat:1");
 
-  assert.deepEqual(calls, []);
-  assert.deepEqual(types(events), [
+  expect(calls).toStrictEqual([]);
+  expect(types(events)).toStrictEqual([
     "conversation.running",
     "conversation.idle",
   ]);
@@ -765,16 +756,13 @@ test("stop の後の入力は実行され、sessionId を引き継ぐ", async ()
   await conversations.input("chat:1", "2");
   await until(() => idles(events) === 2);
 
-  assert.equal(calls[1].sessionId, "session-1");
-  assert.equal(calls[1].signal.aborted, false);
-  assert.deepEqual(await store.get("chat:1"), {
+  expect(calls[1].sessionId).toBe("session-1");
+  expect(calls[1].signal.aborted).toBe(false);
+  expect(await store.get("chat:1")).toStrictEqual({
     config,
     sessionId: "session-1",
   });
-  assert.equal(
-    events.some((event) => event.type === "failure"),
-    false,
-  );
+  expect(events.some((event) => event.type === "failure")).toBe(false);
 });
 
 test("delete は実行中の会話を中断し、idle・failure を流さず、記録を消す", async () => {
@@ -784,13 +772,13 @@ test("delete は実行中の会話を中断し、idle・failure を流さず、�
   await conversations.input("chat:1", "2");
   await until(() => calls.length === 1);
 
-  assert.equal(await conversations.delete("chat:1"), true);
+  expect(await conversations.delete("chat:1")).toBe(true);
 
-  assert.deepEqual(types(events), ["conversation.running"]);
-  assert.equal(calls.length, 1);
-  assert.equal(await store.get("chat:1"), undefined);
-  assert.deepEqual(await conversations.running(), []);
-  assert.deepEqual(logger.errors(), []);
+  expect(types(events)).toStrictEqual(["conversation.running"]);
+  expect(calls.length).toBe(1);
+  expect(await store.get("chat:1")).toBe(undefined);
+  expect(await conversations.running()).toStrictEqual([]);
+  expect(logger.errors()).toStrictEqual([]);
 });
 
 test("delete は記録の sessionId と、中断した実行が受け取った sessionId で forget を呼ぶ", async () => {
@@ -808,16 +796,16 @@ test("delete は記録の sessionId と、中断した実行が受け取った s
 
   await conversations.delete("chat:1");
 
-  assert.deepEqual(forgotten, ["session-1", "session-2"]);
+  expect(forgotten).toStrictEqual(["session-1", "session-2"]);
 });
 
 test("delete は sessionId が無ければ forget を呼ばない", async () => {
   const { conversations, forgotten } = setup();
   await conversations.put("chat:1", config);
 
-  assert.equal(await conversations.delete("chat:1"), true);
+  expect(await conversations.delete("chat:1")).toBe(true);
 
-  assert.deepEqual(forgotten, []);
+  expect(forgotten).toStrictEqual([]);
 });
 
 test("forget が失敗しても delete は true を返す", async () => {
@@ -826,19 +814,15 @@ test("forget が失敗しても delete は true を返す", async () => {
   await store.put("chat:1", { config, sessionId: "session-1" });
   forget.fail = true;
 
-  assert.equal(await conversations.delete("chat:1"), true);
-  assert.equal(logger.errors().length, 1);
-  assert.equal(
-    logger.errors()[0].msg,
-    "engine の session を消すのに失敗した。",
-  );
-  assert.equal(
-    logger.errors()[0].context["todaimori.conversation.id"],
+  expect(await conversations.delete("chat:1")).toBe(true);
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0].msg).toBe("engine の session を消すのに失敗した。");
+  expect(logger.errors()[0].context["todaimori.conversation.id"]).toBe(
     "chat:1",
   );
 
-  assert.deepEqual(forgotten, ["session-1"]);
-  assert.equal(await store.get("chat:1"), undefined);
+  expect(forgotten).toStrictEqual(["session-1"]);
+  expect(await store.get("chat:1")).toBe(undefined);
 });
 
 test("delete の後の入力は notFound を、stop と delete は false を返す", async () => {
@@ -846,10 +830,10 @@ test("delete の後の入力は notFound を、stop と delete は false を返�
   await conversations.put("chat:1", config);
   await conversations.delete("chat:1");
 
-  assert.equal(await conversations.input("chat:1", "1"), "notFound");
-  assert.equal(await conversations.stop("chat:1"), false);
-  assert.equal(await conversations.delete("chat:1"), false);
-  assert.deepEqual(calls, []);
+  expect(await conversations.input("chat:1", "1")).toBe("notFound");
+  expect(await conversations.stop("chat:1")).toBe(false);
+  expect(await conversations.delete("chat:1")).toBe(false);
+  expect(calls).toStrictEqual([]);
 });
 
 test("delete の後に同じ ID で作り直した会話は、sessionId 無しで入力を実行し、古い実行に書き込まれない", async () => {
@@ -872,16 +856,16 @@ test("delete の後に同じ ID で作り直した会話は、sessionId 無し�
   // 削除が記録を消して実行を中断するまで待つ。
   await until(() => calls[0].signal.aborted);
   const created = await conversations.put("chat:1", config);
-  assert.equal(created.created, true);
+  expect(created.created).toBe(true);
   await conversations.input("chat:1", "new");
   await deleting;
   await until(() => calls.length === 2);
   await until(() => idles(events) === 1);
 
-  assert.equal(calls[1].text, "new");
-  assert.equal(calls[1].sessionId, undefined);
-  assert.deepEqual(await store.get("chat:1"), { config });
-  assert.deepEqual(types(events), [
+  expect(calls[1].text).toBe("new");
+  expect(calls[1].sessionId).toBe(undefined);
+  expect(await store.get("chat:1")).toStrictEqual({ config });
+  expect(types(events)).toStrictEqual([
     "conversation.running",
     "conversation.running",
     "message.created",
@@ -899,17 +883,17 @@ test("store の削除が失敗したら、実行を中断せず、例外を呼�
   });
 
   try {
-    await assert.rejects(conversations.delete("chat:1"), /削除の失敗/);
+    await expect(conversations.delete("chat:1")).rejects.toThrow(/削除の失敗/);
   } finally {
     failing.mockRestore();
   }
 
-  assert.equal(calls[0].signal.aborted, false);
-  assert.deepEqual(await conversations.running(), [
+  expect(calls[0].signal.aborted).toBe(false);
+  expect(await conversations.running()).toStrictEqual([
     { conversation: { id: "chat:1", config } },
   ]);
-  assert.deepEqual(types(events), ["conversation.running"]);
-  assert.deepEqual(await store.get("chat:1"), { config });
+  expect(types(events)).toStrictEqual(["conversation.running"]);
+  expect(await store.get("chat:1")).toStrictEqual({ config });
 });
 
 test("stop の完了を待たずに delete を呼んでも、両方 true を返し、failure を流さず、記録が消える", async () => {
@@ -923,14 +907,11 @@ test("stop の完了を待たずに delete を呼んでも、両方 true を返�
     conversations.delete("chat:1"),
   ]);
 
-  assert.equal(stopped, true);
-  assert.equal(deleted, true);
-  assert.equal(
-    events.some((event) => event.type === "failure"),
-    false,
-  );
-  assert.equal(await store.get("chat:1"), undefined);
-  assert.deepEqual(await conversations.running(), []);
+  expect(stopped).toBe(true);
+  expect(deleted).toBe(true);
+  expect(events.some((event) => event.type === "failure")).toBe(false);
+  expect(await store.get("chat:1")).toBe(undefined);
+  expect(await conversations.running()).toStrictEqual([]);
 });
 
 test("実行を始める前に delete が来たら、engine を呼ばず、何も流さない", async () => {
@@ -957,11 +938,11 @@ test("実行を始める前に delete が来たら、engine を呼ばず、何�
   await new Promise((resolve) => setImmediate(resolve));
   release();
 
-  assert.equal(await deleting, true);
-  assert.deepEqual(calls, []);
-  assert.deepEqual(types(events), []);
-  assert.equal(await original("chat:1"), undefined);
-  assert.deepEqual(logger.errors(), []);
+  expect(await deleting).toBe(true);
+  expect(calls).toStrictEqual([]);
+  expect(types(events)).toStrictEqual([]);
+  expect(await original("chat:1")).toBe(undefined);
+  expect(logger.errors()).toStrictEqual([]);
 });
 
 // 承認と質問の待ち。
@@ -1045,18 +1026,18 @@ test("承認を求めると approval.requested を流し、答え待ちの会話
   const answers: ApprovalAnswer[] = [];
   const { conversations, events } = await startWaiting(askApproval(answers));
 
-  assert.deepEqual(kinds(events), [
+  expect(kinds(events)).toStrictEqual([
     "conversation.running",
     "approval.requested",
   ]);
   const [approval] = await conversations.approvals();
-  assert.equal(approval.toolName, "Bash");
-  assert.deepEqual(approval.rules, ["Bash(ls)"]);
-  assert.equal(approval.description, undefined);
-  assert.deepEqual(approval.conversation, { id: "chat:1", config });
-  assert.deepEqual(events[1], { type: "approval.requested", approval });
-  assert.deepEqual(await conversations.running(), []);
-  assert.deepEqual(answers, []);
+  expect(approval.toolName).toBe("Bash");
+  expect(approval.rules).toStrictEqual(["Bash(ls)"]);
+  expect(approval.description).toBe(undefined);
+  expect(approval.conversation).toStrictEqual({ id: "chat:1", config });
+  expect(events[1]).toStrictEqual({ type: "approval.requested", approval });
+  expect(await conversations.running()).toStrictEqual([]);
+  expect(answers).toStrictEqual([]);
 });
 
 test("allow は approval.resolved、conversation.running の順に流し、engine に許可を返す", async () => {
@@ -1064,15 +1045,14 @@ test("allow は approval.resolved、conversation.running の順に流し、engin
   const { conversations, events } = await startWaiting(askApproval(answers));
   const [id] = await approvalIds(conversations);
 
-  assert.deepEqual(
+  expect(
     await conversations.answerApproval(id, { answer: "allow" }),
-    {
-      status: "answered",
-    },
-  );
+  ).toStrictEqual({
+    status: "answered",
+  });
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(kinds(events), [
+  expect(kinds(events)).toStrictEqual([
     "conversation.running",
     "approval.requested",
     "approval.resolved",
@@ -1080,8 +1060,8 @@ test("allow は approval.resolved、conversation.running の順に流し、engin
     "message.created",
     "conversation.idle",
   ]);
-  assert.deepEqual(answers, [{ answer: "allow" }]);
-  assert.deepEqual(await conversations.approvals(), []);
+  expect(answers).toStrictEqual([{ answer: "allow" }]);
+  expect(await conversations.approvals()).toStrictEqual([]);
 });
 
 test("allowAlways は engine に allowAlways を返す", async () => {
@@ -1092,7 +1072,7 @@ test("allowAlways は engine に allowAlways を返す", async () => {
   await conversations.answerApproval(id, { answer: "allowAlways" });
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(answers, [{ answer: "allowAlways" }]);
+  expect(answers).toStrictEqual([{ answer: "allowAlways" }]);
 });
 
 test("rules の無い承認への allowAlways は rulesMissing を返し、承認を消さない", async () => {
@@ -1102,22 +1082,20 @@ test("rules の無い承認への allowAlways は rulesMissing を返し、承�
   });
   const [id] = await approvalIds(conversations);
 
-  assert.deepEqual(
+  expect(
     await conversations.answerApproval(id, { answer: "allowAlways" }),
-    { status: "rulesMissing" },
-  );
-  assert.deepEqual(await approvalIds(conversations), [id]);
-  assert.deepEqual(kinds(events), [
+  ).toStrictEqual({ status: "rulesMissing" });
+  expect(await approvalIds(conversations)).toStrictEqual([id]);
+  expect(kinds(events)).toStrictEqual([
     "conversation.running",
     "approval.requested",
   ]);
 
-  assert.deepEqual(
+  expect(
     await conversations.answerApproval(id, { answer: "allow" }),
-    {
-      status: "answered",
-    },
-  );
+  ).toStrictEqual({
+    status: "answered",
+  });
 });
 
 test("comment 付きの deny は approval.rejected (declined・comment 付き)、conversation.running の順に流し、理由を engine に返す", async () => {
@@ -1128,7 +1106,7 @@ test("comment 付きの deny は approval.rejected (declined・comment 付き)�
   await conversations.answerApproval(id, { answer: "deny", comment: "だめ" });
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(kinds(events), [
+  expect(kinds(events)).toStrictEqual([
     "conversation.running",
     "approval.requested",
     "approval.rejected:declined",
@@ -1137,8 +1115,8 @@ test("comment 付きの deny は approval.rejected (declined・comment 付き)�
     "conversation.idle",
   ]);
   const rejected = events[2];
-  assert.equal("comment" in rejected && rejected.comment, "だめ");
-  assert.deepEqual(answers, [{ answer: "deny", comment: "だめ" }]);
+  expect("comment" in rejected && rejected.comment).toBe("だめ");
+  expect(answers).toStrictEqual([{ answer: "deny", comment: "だめ" }]);
 });
 
 test("comment の無い deny は実行を終え、ほかの待ちを cancelled で打ち切り、idle を流し、待たせた入力は続けて実行する", async () => {
@@ -1160,13 +1138,12 @@ test("comment の無い deny は実行を終え、ほかの待ちを cancelled �
   await conversations.input("chat:1", "2");
   const [first] = await approvalIds(conversations);
 
-  assert.deepEqual(
+  expect(
     await conversations.answerApproval(first, { answer: "deny" }),
-    { status: "answered" },
-  );
+  ).toStrictEqual({ status: "answered" });
   await until(() => idles(events) === 2);
 
-  assert.deepEqual(kinds(events).slice(4), [
+  expect(kinds(events).slice(4)).toStrictEqual([
     "approval.rejected:declined",
     "approval.rejected:cancelled",
     "question.rejected:cancelled",
@@ -1176,14 +1153,11 @@ test("comment の無い deny は実行を終え、ほかの待ちを cancelled �
     "conversation.idle",
   ]);
   const rejected = events[4];
-  assert.equal("approval" in rejected && rejected.approval.id, first);
-  assert.equal("comment" in rejected, false);
-  assert.deepEqual(
-    calls.map((call) => call.text),
-    ["1", "2"],
-  );
-  assert.deepEqual(await conversations.approvals(), []);
-  assert.deepEqual(await conversations.questions(), []);
+  expect("approval" in rejected && rejected.approval.id).toBe(first);
+  expect("comment" in rejected).toBe(false);
+  expect(calls.map((call) => call.text)).toStrictEqual(["1", "2"]);
+  expect(await conversations.approvals()).toStrictEqual([]);
+  expect(await conversations.questions()).toStrictEqual([]);
 });
 
 test("待ちが残っていれば答えの後に conversation.running を流さず、最後の答えの後に流す", async () => {
@@ -1197,17 +1171,17 @@ test("待ちが残っていれば答えの後に conversation.running を流さ�
   const [a, b] = await approvalIds(conversations);
 
   await conversations.answerApproval(a, { answer: "allow" });
-  assert.deepEqual(kinds(events).slice(3), ["approval.resolved"]);
-  assert.deepEqual(await conversations.running(), []);
+  expect(kinds(events).slice(3)).toStrictEqual(["approval.resolved"]);
+  expect(await conversations.running()).toStrictEqual([]);
 
   await conversations.answerApproval(b, { answer: "allow" });
-  assert.deepEqual(kinds(events).slice(3), [
+  expect(kinds(events).slice(3)).toStrictEqual([
     "approval.resolved",
     "approval.resolved",
     "conversation.running",
   ]);
   await until(() => idles(events) === 1);
-  assert.deepEqual((await conversations.running()).length, 0);
+  expect((await conversations.running()).length).toStrictEqual(0);
 });
 
 test("同じ承認への 2 つ目の答えと、無い ID への答えは notFound を返す", async () => {
@@ -1219,27 +1193,22 @@ test("同じ承認への 2 つ目の答えと、無い ID への答えは notFou
     conversations.answerApproval(id, { answer: "deny" }),
   ]);
 
-  assert.deepEqual(
-    [first, second],
-    [{ status: "answered" }, { status: "notFound" }],
-  );
-  assert.deepEqual(
+  expect([first, second]).toStrictEqual([
+    { status: "answered" },
+    { status: "notFound" },
+  ]);
+  expect(
     await conversations.answerApproval("x", { answer: "allow" }),
-    {
-      status: "notFound",
-    },
-  );
-  assert.deepEqual(
+  ).toStrictEqual({
+    status: "notFound",
+  });
+  expect(
     await conversations.answerQuestion(id, { answer: "decline" }),
-    {
-      status: "notFound",
-    },
-  );
+  ).toStrictEqual({
+    status: "notFound",
+  });
   await until(() => idles(events) === 1);
-  assert.equal(
-    kinds(events).filter((k) => k === "approval.resolved").length,
-    1,
-  );
+  expect(kinds(events).filter((k) => k === "approval.resolved").length).toBe(1);
 });
 
 test("期限が切れると approval.rejected (expired)、idle の順に流し、期限の時刻を載せる", async () => {
@@ -1249,14 +1218,12 @@ test("期限が切れると approval.rejected (expired)、idle の順に流し�
     now: clock.now,
   });
   const [approval] = await conversations.approvals();
-  assert.equal(
-    approval.requestedAt,
+  expect(approval.requestedAt).toBe(
     Temporal.Instant.fromEpochMilliseconds(1_000_000).toString({
       smallestUnit: "millisecond",
     }),
   );
-  assert.equal(
-    approval.expiresAt,
+  expect(approval.expiresAt).toBe(
     Temporal.Instant.fromEpochMilliseconds(1_001_000).toString({
       smallestUnit: "millisecond",
     }),
@@ -1264,18 +1231,18 @@ test("期限が切れると approval.rejected (expired)、idle の順に流し�
 
   clock.tick(999);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(events.length, 2);
+  expect(events.length).toBe(2);
 
   clock.tick(1);
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(kinds(events), [
+  expect(kinds(events)).toStrictEqual([
     "conversation.running",
     "approval.requested",
     "approval.rejected:expired",
     "conversation.idle",
   ]);
-  assert.deepEqual(await conversations.approvals(), []);
+  expect(await conversations.approvals()).toStrictEqual([]);
 });
 
 test("answerTimeoutMs が整数でなくても承認を求められ、expiresAt は ms に切り捨てる", async () => {
@@ -1285,8 +1252,7 @@ test("answerTimeoutMs が整数でなくても承認を求められ、expiresAt 
     now: clock.now,
   });
   const [approval] = await conversations.approvals();
-  assert.equal(
-    approval.expiresAt,
+  expect(approval.expiresAt).toBe(
     Temporal.Instant.fromEpochMilliseconds(1_001_000).toString({
       smallestUnit: "millisecond",
     }),
@@ -1312,7 +1278,7 @@ test("期限切れで、ほかの待ちは cancelled で打ち切られ、待た
   clock.tick(1000);
   await until(() => idles(events) === 2);
 
-  assert.deepEqual(kinds(events).slice(3), [
+  expect(kinds(events).slice(3)).toStrictEqual([
     "approval.rejected:expired",
     "question.rejected:cancelled",
     "conversation.idle",
@@ -1320,7 +1286,7 @@ test("期限切れで、ほかの待ちは cancelled で打ち切られ、待た
     "message.created",
     "conversation.idle",
   ]);
-  assert.equal(calls.length, 2);
+  expect(calls.length).toBe(2);
 });
 
 test("答えた承認の timer は消え、期限が過ぎても何も流れない", async () => {
@@ -1337,7 +1303,7 @@ test("答えた承認の timer は消え、期限が過ぎても何も流れな�
   clock.tick(5000);
   await new Promise((resolve) => setImmediate(resolve));
 
-  assert.equal(events.length, before);
+  expect(events.length).toBe(before);
 });
 
 test("答えと期限切れが重なっても、先に確定した方だけが効く", async () => {
@@ -1354,7 +1320,7 @@ test("答えと期限切れが重なっても、先に確定した方だけが�
   await answering;
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(kinds(events), [
+  expect(kinds(events)).toStrictEqual([
     "conversation.running",
     "approval.requested",
     "approval.resolved",
@@ -1362,7 +1328,7 @@ test("答えと期限切れが重なっても、先に確定した方だけが�
     "message.created",
     "conversation.idle",
   ]);
-  assert.deepEqual(answers, [{ answer: "allow" }]);
+  expect(answers).toStrictEqual([{ answer: "allow" }]);
 });
 
 test("質問への reply は question.resolved (answers 付き)、conversation.running の順に流し、答えを engine に返す", async () => {
@@ -1372,27 +1338,26 @@ test("質問への reply は question.resolved (answers 付き)、conversation.r
     yield { type: "text", messageId: "m1", text: "done" };
   });
   const [question] = await conversations.questions();
-  assert.deepEqual(events[1], { type: "question.requested", question });
+  expect(events[1]).toStrictEqual({ type: "question.requested", question });
   const answers = [{ labels: ["a"] }, { labels: ["a", "b"], text: "他" }];
 
-  assert.deepEqual(
+  expect(
     await conversations.answerQuestion(question.id, {
       answer: "reply",
       answers,
     }),
-    { status: "answered" },
-  );
+  ).toStrictEqual({ status: "answered" });
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(kinds(events).slice(2), [
+  expect(kinds(events).slice(2)).toStrictEqual([
     "question.resolved",
     "conversation.running",
     "message.created",
     "conversation.idle",
   ]);
   const resolved = events[2];
-  assert.deepEqual("answers" in resolved && resolved.answers, answers);
-  assert.deepEqual(replies, [{ answer: "reply", answers }]);
+  expect("answers" in resolved && resolved.answers).toStrictEqual(answers);
+  expect(replies).toStrictEqual([{ answer: "reply", answers }]);
 });
 
 test("reply の中身が合わなければ種別を返し、質問を消さない", async () => {
@@ -1404,28 +1369,34 @@ test("reply の中身が合わなければ種別を返し、質問を消さな�
   const reply = (answers: { labels?: string[]; text?: string }[]) =>
     conversations.answerQuestion(id, { answer: "reply", answers });
 
-  assert.deepEqual(await reply([{ labels: ["a"] }]), {
+  expect(await reply([{ labels: ["a"] }])).toStrictEqual({
     status: "invalid",
     reason: "countMismatch",
   });
-  assert.deepEqual(await reply([{ labels: ["x"] }, { text: "t" }]), {
+  expect(await reply([{ labels: ["x"] }, { text: "t" }])).toStrictEqual({
     status: "invalid",
     reason: "labelUnknown",
   });
-  assert.deepEqual(await reply([{ labels: ["a"] }, { labels: ["a", "x"] }]), {
+  expect(
+    await reply([{ labels: ["a"] }, { labels: ["a", "x"] }]),
+  ).toStrictEqual({
     status: "invalid",
     reason: "labelUnknown",
   });
-  assert.deepEqual(await reply([{ labels: ["a", "b"] }, { text: "t" }]), {
+  expect(await reply([{ labels: ["a", "b"] }, { text: "t" }])).toStrictEqual({
     status: "invalid",
     reason: "selectionInvalid",
   });
-  assert.deepEqual(await reply([{ labels: ["a"], text: "t" }, { text: "t" }]), {
+  expect(
+    await reply([{ labels: ["a"], text: "t" }, { text: "t" }]),
+  ).toStrictEqual({
     status: "invalid",
     reason: "selectionInvalid",
   });
-  assert.equal((await conversations.questions()).length, 1);
-  assert.deepEqual(await reply([{ text: "t" }, { labels: ["a"], text: "t" }]), {
+  expect((await conversations.questions()).length).toBe(1);
+  expect(
+    await reply([{ text: "t" }, { labels: ["a"], text: "t" }]),
+  ).toStrictEqual({
     status: "answered",
   });
 });
@@ -1444,15 +1415,15 @@ test("decline は question.rejected (declined・comment 付き) を流し、実�
   });
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(kinds(events).slice(2), [
+  expect(kinds(events).slice(2)).toStrictEqual([
     "question.rejected:declined",
     "conversation.running",
     "message.created",
     "conversation.idle",
   ]);
   const rejected = events[2];
-  assert.equal("comment" in rejected && rejected.comment, "不要");
-  assert.deepEqual(replies, [{ answer: "decline", comment: "不要" }]);
+  expect("comment" in rejected && rejected.comment).toBe("不要");
+  expect(replies).toStrictEqual([{ answer: "decline", comment: "不要" }]);
 });
 
 test("comment の無い decline は comment を載せない", async () => {
@@ -1465,7 +1436,7 @@ test("comment の無い decline は comment を載せない", async () => {
   await conversations.answerQuestion(id, { answer: "decline" });
   await until(() => idles(events) === 1);
 
-  assert.equal("comment" in events[2], false);
+  expect("comment" in events[2]).toBe(false);
 });
 
 test("質問の期限切れは question.rejected (expired)、idle の順に流す", async () => {
@@ -1481,7 +1452,7 @@ test("質問の期限切れは question.rejected (expired)、idle の順に流�
   clock.tick(1000);
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(kinds(events).slice(2), [
+  expect(kinds(events).slice(2)).toStrictEqual([
     "question.rejected:expired",
     "conversation.idle",
   ]);
@@ -1500,16 +1471,16 @@ test("stop は待ちを cancelled で打ち切ってから idle を流し、待�
   );
   await conversations.input("chat:1", "2");
 
-  assert.equal(await conversations.stop("chat:1"), true);
+  expect(await conversations.stop("chat:1")).toBe(true);
 
-  assert.deepEqual(kinds(events).slice(3), [
+  expect(kinds(events).slice(3)).toStrictEqual([
     "approval.rejected:cancelled",
     "question.rejected:cancelled",
     "conversation.idle",
   ]);
-  assert.equal(calls.length, 1);
-  assert.deepEqual(await conversations.approvals(), []);
-  assert.deepEqual(await conversations.questions(), []);
+  expect(calls.length).toBe(1);
+  expect(await conversations.approvals()).toStrictEqual([]);
+  expect(await conversations.questions()).toStrictEqual([]);
 });
 
 test("stop が待ちを打ち切った後の答えは notFound を返す", async () => {
@@ -1521,8 +1492,8 @@ test("stop が待ちを打ち切った後の答えは notFound を返す", async
   const answered = await conversations.answerApproval(id, { answer: "allow" });
   await stopping;
 
-  assert.deepEqual(answered, { status: "notFound" });
-  assert.deepEqual(kinds(events).slice(2), [
+  expect(answered).toStrictEqual({ status: "notFound" });
+  expect(kinds(events).slice(2)).toStrictEqual([
     "approval.rejected:cancelled",
     "conversation.idle",
   ]);
@@ -1545,9 +1516,9 @@ test("stop の後に engine が承認を求めても、何も流れず、答え�
   });
   await new Promise((resolve) => setImmediate(resolve));
 
-  assert.equal(settled, false);
-  assert.equal(events.length, before);
-  assert.deepEqual(await conversations.approvals(), []);
+  expect(settled).toBe(false);
+  expect(events.length).toBe(before);
+  expect(await conversations.approvals()).toStrictEqual([]);
 });
 
 test("delete は待ちを cancelled で打ち切り、消す前の会話を載せ、idle を流さない", async () => {
@@ -1562,21 +1533,23 @@ test("delete は待ちを cancelled で打ち切り、消す前の会話を載�
     { requested: 2 },
   );
 
-  assert.equal(await conversations.delete("chat:1"), true);
+  expect(await conversations.delete("chat:1")).toBe(true);
 
-  assert.deepEqual(kinds(events).slice(3), [
+  expect(kinds(events).slice(3)).toStrictEqual([
     "approval.rejected:cancelled",
     "question.rejected:cancelled",
   ]);
   const rejected = events[3];
-  assert.deepEqual("approval" in rejected && rejected.approval.conversation, {
+  expect(
+    "approval" in rejected && rejected.approval.conversation,
+  ).toStrictEqual({
     id: "chat:1",
     config,
   });
-  assert.equal(idles(events), 0);
-  assert.equal(await store.get("chat:1"), undefined);
-  assert.deepEqual(await conversations.approvals(), []);
-  assert.deepEqual(await conversations.questions(), []);
+  expect(idles(events)).toBe(0);
+  expect(await store.get("chat:1")).toBe(undefined);
+  expect(await conversations.approvals()).toStrictEqual([]);
+  expect(await conversations.questions()).toStrictEqual([]);
 });
 
 test("待ちが在る間に実行が失敗すると、failure、cancelled、idle の順に流す", async () => {
@@ -1594,19 +1567,18 @@ test("待ちが在る間に実行が失敗すると、failure、cancelled、idle
   );
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(kinds(events).slice(3), [
+  expect(kinds(events).slice(3)).toStrictEqual([
     "failure",
     "approval.rejected:cancelled",
     "question.rejected:cancelled",
     "conversation.idle",
   ]);
-  assert.equal(logger.errors().length, 1);
-  assert.equal(logger.errors()[0].msg, "会話の実行に失敗した。");
-  assert.equal(
-    logger.errors()[0].context["todaimori.conversation.id"],
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0].msg).toBe("会話の実行に失敗した。");
+  expect(logger.errors()[0].context["todaimori.conversation.id"]).toBe(
     "chat:1",
   );
-  assert.equal(logger.errors()[0].context.err, thrown);
+  expect(logger.errors()[0].context.err).toBe(thrown);
 });
 
 test("approvals と questions は全会話の待ちを requestedAt の古い順、同時刻は id のバイト列の昇順で返す", async () => {
@@ -1631,16 +1603,15 @@ test("approvals と questions は全会話の待ちを requestedAt の古い順�
 
   const list = await conversations.approvals();
   const times = list.map((approval) => approval.requestedAt);
-  assert.equal(list[0].conversation.id, "chat:1");
-  assert.deepEqual(times, [...times].sort());
+  expect(list[0].conversation.id).toBe("chat:1");
+  expect(times).toStrictEqual([...times].sort());
   const sameTime = list.slice(1).map((approval) => approval.id);
-  assert.deepEqual(
-    sameTime,
+  expect(sameTime).toStrictEqual(
     [...sameTime].sort((a, b) =>
       Buffer.compare(Buffer.from(a), Buffer.from(b)),
     ),
   );
-  assert.deepEqual(await conversations.questions(), []);
+  expect(await conversations.questions()).toStrictEqual([]);
 });
 
 test("一覧の conversation は返す時点の内容で、config を置き換えると変わる", async () => {
@@ -1649,7 +1620,7 @@ test("一覧の conversation は返す時点の内容で、config を置き換�
   await conversations.put("chat:1", { ...config, effort: "high" });
 
   const [approval] = await conversations.approvals();
-  assert.equal(approval.conversation.config.effort, "high");
+  expect(approval.conversation.config.effort).toBe("high");
 });
 
 test("答えを適用した後にイベントの発行が失敗しても、answered を返し、engine に答えが渡る", async () => {
@@ -1665,9 +1636,9 @@ test("答えを適用した後にイベントの発行が失敗しても、answe
 
     const result = await conversations.answerApproval(id, { answer: "allow" });
 
-    assert.deepEqual(result, { status: "answered" });
+    expect(result).toStrictEqual({ status: "answered" });
     await until(() => answers.length === 1);
-    assert.deepEqual(answers, [{ answer: "allow" }]);
+    expect(answers).toStrictEqual([{ answer: "allow" }]);
     const failed = logger
       .errors()
       .filter(
@@ -1675,9 +1646,9 @@ test("答えを適用した後にイベントの発行が失敗しても、answe
           line.msg ===
           "答えのイベントを流すのに失敗した。答えは適用済みで続ける。",
       );
-    assert.equal(failed.length, 1);
-    assert.equal(failed[0].context["todaimori.conversation.id"], "chat:1");
-    assert.equal(failed[0].context["todaimori.approval.id"], id);
+    expect(failed.length).toBe(1);
+    expect(failed[0].context["todaimori.conversation.id"]).toBe("chat:1");
+    expect(failed[0].context["todaimori.approval.id"]).toBe(id);
   } finally {
     mock.restore();
   }
@@ -1693,13 +1664,12 @@ test("理由の無い拒否は、発行が失敗しても、実行を中断し�
       throw new Error("読み取りの失敗");
     });
 
-    assert.deepEqual(
+    expect(
       await conversations.answerApproval(id, { answer: "deny" }),
-      {
-        status: "answered",
-      },
-    );
-    assert.equal(calls[0].signal.aborted, true);
+    ).toStrictEqual({
+      status: "answered",
+    });
+    expect(calls[0].signal.aborted).toBe(true);
     const failed = logger
       .errors()
       .filter(
@@ -1707,9 +1677,9 @@ test("理由の無い拒否は、発行が失敗しても、実行を中断し�
           line.msg ===
           "拒否と、ほかの待ちの打ち切りのイベントを流すのに失敗した。中断は適用済みで続ける。",
       );
-    assert.equal(failed.length, 1);
-    assert.equal(failed[0].context["todaimori.conversation.id"], "chat:1");
-    assert.equal(failed[0].context["todaimori.approval.id"], id);
+    expect(failed.length).toBe(1);
+    expect(failed[0].context["todaimori.conversation.id"]).toBe("chat:1");
+    expect(failed[0].context["todaimori.approval.id"]).toBe(id);
   } finally {
     mock.restore();
   }
@@ -1723,7 +1693,7 @@ test("質問が待っている間の stop は question.rejected を cancelled �
 
   await conversations.stop("chat:1");
 
-  assert.deepEqual(kinds(events).slice(2), [
+  expect(kinds(events).slice(2)).toStrictEqual([
     "question.rejected:cancelled",
     "conversation.idle",
   ]);
@@ -1745,19 +1715,17 @@ test("質問が待っている間の delete は question.rejected を cancelled 
 
   await conversations.delete("chat:1");
 
-  assert.deepEqual(kinds(events).slice(3), [
+  expect(kinds(events).slice(3)).toStrictEqual([
     "approval.rejected:cancelled",
     "question.rejected:cancelled",
   ]);
-  assert.equal(idles(events), 0);
-  assert.deepEqual(
+  expect(idles(events)).toBe(0);
+  expect(
     await conversations.answerApproval(approvalId, { answer: "allow" }),
-    { status: "notFound" },
-  );
-  assert.deepEqual(
+  ).toStrictEqual({ status: "notFound" });
+  expect(
     await conversations.answerQuestion(question.id, { answer: "decline" }),
-    { status: "notFound" },
-  );
+  ).toStrictEqual({ status: "notFound" });
 });
 
 test("質問が待っている間に実行が失敗すると、failure、question.rejected、idle の順に流す", async () => {
@@ -1769,15 +1737,14 @@ test("質問が待っている間に実行が失敗すると、failure、questio
   });
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(kinds(events).slice(2), [
+  expect(kinds(events).slice(2)).toStrictEqual([
     "failure",
     "question.rejected:cancelled",
     "conversation.idle",
   ]);
-  assert.equal(logger.errors().length, 1);
-  assert.equal(logger.errors()[0].msg, "会話の実行に失敗した。");
-  assert.equal(
-    logger.errors()[0].context["todaimori.conversation.id"],
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0].msg).toBe("会話の実行に失敗した。");
+  expect(logger.errors()[0].context["todaimori.conversation.id"]).toBe(
     "chat:1",
   );
 });
@@ -1787,11 +1754,11 @@ test("close の後の input は closing を返し、実行を始めない", asyn
   await conversations.put("chat:1", config);
   await conversations.close();
 
-  assert.equal(await conversations.input("chat:1", "1"), "closing");
-  assert.equal(await conversations.input("chat:2", "1"), "notFound");
+  expect(await conversations.input("chat:1", "1")).toBe("closing");
+  expect(await conversations.input("chat:2", "1")).toBe("notFound");
 
-  assert.deepEqual(events, []);
-  assert.deepEqual(calls, []);
+  expect(events).toStrictEqual([]);
+  expect(calls).toStrictEqual([]);
 });
 
 test("close は実行中が無ければすぐ解決し、2 回呼んでもよい", async () => {
@@ -1821,18 +1788,15 @@ test("close は待たせた入力を捨て、実行中の実行が終わって�
     closed = true;
   });
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(closed, false);
+  expect(closed).toBe(false);
 
   open();
   await closing;
 
-  assert.equal(closed, true);
-  assert.deepEqual(
-    calls.map((call) => call.text),
-    ["1"],
-  );
-  assert.equal(idles(events), 1);
-  assert.deepEqual(await conversations.running(), []);
+  expect(closed).toBe(true);
+  expect(calls.map((call) => call.text)).toStrictEqual(["1"]);
+  expect(idles(events)).toBe(1);
+  expect(await conversations.running()).toStrictEqual([]);
 });
 
 test("close の間も、承認に答えられ、実行が続いて終わる", async () => {
@@ -1845,23 +1809,22 @@ test("close の間も、承認に答えられ、実行が続いて終わる", as
     closed = true;
   });
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(closed, false);
-  assert.deepEqual(await approvalIds(conversations), [id]);
+  expect(closed).toBe(false);
+  expect(await approvalIds(conversations)).toStrictEqual([id]);
 
-  assert.deepEqual(
+  expect(
     await conversations.answerApproval(id, { answer: "allow" }),
-    { status: "answered" },
-  );
+  ).toStrictEqual({ status: "answered" });
   await closing;
 
-  assert.deepEqual(answers, [{ answer: "allow" }]);
-  assert.equal(idles(events), 1);
-  assert.ok(
+  expect(answers).toStrictEqual([{ answer: "allow" }]);
+  expect(idles(events)).toBe(1);
+  expect(
     events.some(
       (event) =>
         event.type === "message.created" && event.message.text === "done",
     ),
-  );
+  ).toBeTruthy();
 });
 
 test("stopAll は全会話の実行を中断し、idle を流し終えてから解決する", async () => {
@@ -1876,9 +1839,9 @@ test("stopAll は全会話の実行を中断し、idle を流し終えてから�
 
   await conversations.stopAll();
 
-  assert.equal(idles(events), 2);
-  assert.equal(calls.length, 2);
-  assert.deepEqual(await conversations.running(), []);
+  expect(idles(events)).toBe(2);
+  expect(calls.length).toBe(2);
+  expect(await conversations.running()).toStrictEqual([]);
 });
 
 test("correlationId は入力ごとに、running・message.created・failure・idle に載り、engine には渡らない", async () => {
@@ -1895,29 +1858,28 @@ test("correlationId は入力ごとに、running・message.created・failure・i
   await conversations.input("chat:1", "c");
   await until(() => idles(events) === 3);
 
-  assert.deepEqual(
+  expect(
     events
       .filter((event) => event.type !== "conversation.updated")
       .map((event) => [
         event.type,
         "correlationId" in event ? event.correlationId : undefined,
       ]),
-    [
-      ["conversation.running", "id-a"],
-      ["message.created", "id-a"],
-      ["conversation.idle", "id-a"],
-      ["conversation.running", "id-bad"],
-      ["failure", "id-bad"],
-      ["conversation.idle", "id-bad"],
-      ["conversation.running", undefined],
-      ["message.created", undefined],
-      ["conversation.idle", undefined],
-    ],
-  );
+  ).toStrictEqual([
+    ["conversation.running", "id-a"],
+    ["message.created", "id-a"],
+    ["conversation.idle", "id-a"],
+    ["conversation.running", "id-bad"],
+    ["failure", "id-bad"],
+    ["conversation.idle", "id-bad"],
+    ["conversation.running", undefined],
+    ["message.created", undefined],
+    ["conversation.idle", undefined],
+  ]);
   // 付けなかった入力のイベントには、キー自体が無い。
-  assert.equal("correlationId" in events[events.length - 1], false);
+  expect("correlationId" in events[events.length - 1]).toBe(false);
   for (const call of calls) {
-    assert.equal("correlationId" in call, false);
+    expect("correlationId" in call).toBe(false);
   }
 });
 
@@ -1933,7 +1895,7 @@ test("running は実行中の入力の correlationId を返す", async () => {
   await conversations.put("chat:1", config);
 
   await conversations.input("chat:1", "1", [], "id-1");
-  assert.deepEqual(await conversations.running(), [
+  expect(await conversations.running()).toStrictEqual([
     { conversation: { id: "chat:1", config }, correlationId: "id-1" },
   ]);
 
@@ -1951,20 +1913,19 @@ test("承認からの再開の conversation.running に correlationId が載り�
   await conversations.answerApproval(id, { answer: "allow" });
   await until(() => idles(events) === 1);
 
-  assert.deepEqual(
+  expect(
     events.map((event) => [
       event.type,
       "correlationId" in event ? event.correlationId : undefined,
     ]),
-    [
-      ["conversation.running", "id-1"],
-      ["approval.requested", undefined],
-      ["approval.resolved", undefined],
-      ["conversation.running", "id-1"],
-      ["message.created", "id-1"],
-      ["conversation.idle", "id-1"],
-    ],
-  );
+  ).toStrictEqual([
+    ["conversation.running", "id-1"],
+    ["approval.requested", undefined],
+    ["approval.resolved", undefined],
+    ["conversation.running", "id-1"],
+    ["message.created", "id-1"],
+    ["conversation.idle", "id-1"],
+  ]);
 });
 
 test("質問からの再開の conversation.running に correlationId が載る", async () => {
@@ -1986,10 +1947,10 @@ test("質問からの再開の conversation.running に correlationId が載る"
   const runnings = events.filter(
     (event) => event.type === "conversation.running",
   );
-  assert.deepEqual(
-    runnings.map((event) => event.correlationId),
-    ["id-q", "id-q"],
-  );
+  expect(runnings.map((event) => event.correlationId)).toStrictEqual([
+    "id-q",
+    "id-q",
+  ]);
 });
 
 test("input は correlationId を info の「入力を受け付けた。」に載せ、無ければ載せない", async () => {
@@ -2003,6 +1964,6 @@ test("input は correlationId を info の「入力を受け付けた。」に�
   const accepted = logger
     .linesOf("info")
     .filter((line) => line.msg === "入力を受け付けた。");
-  assert.equal(accepted[0].context["todaimori.input.correlation_id"], "id-1");
-  assert.equal("todaimori.input.correlation_id" in accepted[1].context, false);
+  expect(accepted[0].context["todaimori.input.correlation_id"]).toBe("id-1");
+  expect("todaimori.input.correlation_id" in accepted[1].context).toBe(false);
 });

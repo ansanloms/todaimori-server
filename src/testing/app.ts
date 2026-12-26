@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+import { expect } from "bun:test";
 import { connect as tcpConnect } from "node:net";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -128,12 +128,11 @@ export async function assertProblem(
   title: string,
   detail?: string,
 ) {
-  assert.equal(res.status, status);
-  assert.match(
-    res.headers.get("content-type") ?? "",
+  expect(res.status).toBe(status);
+  expect(res.headers.get("content-type") ?? "").toMatch(
     /^application\/problem\+json/,
   );
-  assert.deepEqual(await res.json(), {
+  expect(await res.json()).toStrictEqual({
     type: "about:blank",
     title,
     status,
@@ -152,7 +151,7 @@ export async function readEvent(
   let text = "";
   while (!text.endsWith("\n\n")) {
     const { done, value } = await reader.read();
-    assert.equal(done, false);
+    expect(done).toBe(false);
     text += decoder.decode(value, { stream: true });
   }
   return text;
@@ -160,8 +159,8 @@ export async function readEvent(
 
 export async function connect(app: ReturnType<typeof createApp>) {
   const res = await app.request("/events");
-  assert.ok(res.body);
-  return { res, reader: res.body.getReader() };
+  expect(res.body).toBeTruthy();
+  return { res, reader: res.body!.getReader() };
 }
 
 export function trigger(app: ReturnType<typeof createApp>, id: string) {
@@ -230,7 +229,7 @@ export async function until(
   ) {
     await new Promise((resolve) => setImmediate(resolve));
   }
-  assert.ok(condition(), message);
+  expect(condition(), message).toBeTruthy();
 }
 
 // 一覧 (path) が n 件以上になるまで GET を取り直し、その items を返す。
@@ -261,7 +260,7 @@ export function jsonEvents(
   return async () => {
     while (!rest.includes("\n\n")) {
       const { done, value } = await reader.read();
-      assert.equal(done, false);
+      expect(done).toBe(false);
       rest += decoder.decode(value, { stream: true });
     }
     const end = rest.indexOf("\n\n");

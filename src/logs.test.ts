@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import { Hono } from "hono";
 import * as v from "valibot";
 import { validateIssuedId } from "./routes/validate.ts";
@@ -43,7 +42,7 @@ function found(lines: LoggedLine[], level: LoggedLine["level"], msg: string) {
 // 水準と本文が合う行を 1 件だけ取り出す。
 function one(lines: LoggedLine[], level: LoggedLine["level"], msg: string) {
   const matched = found(lines, level, msg);
-  assert.equal(matched.length, 1, `${level} ${msg}`);
+  expect(matched.length, `${level} ${msg}`).toBe(1);
   return matched[0] as LoggedLine;
 }
 
@@ -52,7 +51,10 @@ function assertNoSecretOutsideDebug(lines: LoggedLine[]) {
   for (const line of lines.filter((l) => l.level !== "debug")) {
     const text = JSON.stringify({ msg: line.msg, context: line.context });
     for (const secret of SECRETS) {
-      assert.ok(!text.includes(secret), `${line.level} ${line.msg}: ${secret}`);
+      expect(
+        text.includes(secret),
+        `${line.level} ${line.msg}: ${secret}`,
+      ).toBeFalsy();
     }
   }
 }
@@ -71,23 +73,21 @@ test("会話の作成・入力・実行の終わり・停止・削除で、水�
     config: { ...config, systemPrompt: SECRET_PROMPT },
   });
   const created = one(logger.lines, "info", "会話を作った。");
-  assert.deepEqual(Object.keys(created.context).sort(), [
+  expect(Object.keys(created.context).sort()).toStrictEqual([
     "todaimori.conversation.effort",
     "todaimori.conversation.id",
     "todaimori.conversation.model",
     "todaimori.conversation.system_prompt_length",
   ]);
-  assert.equal(
-    created.context["todaimori.conversation.system_prompt_length"],
+  expect(created.context["todaimori.conversation.system_prompt_length"]).toBe(
     SECRET_PROMPT.length,
   );
-  assert.deepEqual(
+  expect(
     one(logger.lines, "debug", "会話の設定を受け取った。").context,
-    {
-      "todaimori.conversation.id": "chat:1",
-      "todaimori.conversation.system_prompt": SECRET_PROMPT,
-    },
-  );
+  ).toStrictEqual({
+    "todaimori.conversation.id": "chat:1",
+    "todaimori.conversation.system_prompt": SECRET_PROMPT,
+  });
 
   // 同じ設定なら置き換えない。違う設定なら置き換える。
   await putConversation(app, "chat:1", {
@@ -103,42 +103,39 @@ test("会話の作成・入力・実行の終わり・停止・削除で、水�
   await postInput(app, "chat:1", { text: SECRET_TEXT });
   await postInput(app, "chat:1", { text: SECRET_TEXT });
   const accepted = found(logger.lines, "info", "入力を受け付けた。");
-  assert.equal(accepted.length, 2);
-  assert.deepEqual(Object.keys(accepted[0]?.context ?? {}).sort(), [
+  expect(accepted.length).toBe(2);
+  expect(Object.keys(accepted[0]?.context ?? {}).sort()).toStrictEqual([
     "todaimori.conversation.id",
     "todaimori.input.file_count",
     "todaimori.message.text_length",
   ]);
-  assert.equal(
-    accepted[0]?.context["todaimori.message.text_length"],
+  expect(accepted[0]?.context["todaimori.message.text_length"]).toBe(
     SECRET_TEXT.length,
   );
-  assert.equal(
+  expect(
     one(logger.lines, "debug", "実行中なので入力を待ち行列に積んだ。").context[
       "todaimori.conversation.queued_count"
     ],
-    1,
-  );
-  assert.deepEqual(
+  ).toBe(1);
+  expect(
     found(logger.lines, "debug", "入力を受け取った。").map(
       (line) => line.context["todaimori.message.text"],
     ),
-    [SECRET_TEXT, SECRET_TEXT],
-  );
+  ).toStrictEqual([SECRET_TEXT, SECRET_TEXT]);
 
   // 停止は、待たせた入力を捨てて実行を中断する。
   await app.request("/conversations/chat:1/stop", { method: "POST" });
   const stopped = one(logger.lines, "info", "会話の実行を止めた。");
-  assert.equal(stopped.context["todaimori.conversation.discarded_count"], 1);
+  expect(stopped.context["todaimori.conversation.discarded_count"]).toBe(1);
   await until(() => found(logger.lines, "info", "実行を終えた。").length === 1);
   const finished = one(logger.lines, "info", "実行を終えた。");
-  assert.deepEqual(Object.keys(finished.context).sort(), [
+  expect(Object.keys(finished.context).sort()).toStrictEqual([
     "todaimori.conversation.id",
     "todaimori.run.aborted",
     "todaimori.run.duration_ms",
     "todaimori.run.message_count",
   ]);
-  assert.equal(finished.context["todaimori.run.aborted"], true);
+  expect(finished.context["todaimori.run.aborted"]).toBe(true);
   open.resolve();
 
   // 応答を流すと、本文は debug にだけ載り、info には数と長さだけが載る。
@@ -146,27 +143,25 @@ test("会話の作成・入力・実行の終わり・停止・削除で、水�
   await postInput(app, "chat:1", { text: SECRET_TEXT });
   await until(() => found(logger.lines, "info", "実行を終えた。").length === 2);
   const second = found(logger.lines, "info", "実行を終えた。")[1];
-  assert.equal(second?.context["todaimori.run.message_count"], 1);
-  assert.equal(second?.context["todaimori.run.aborted"], false);
-  assert.equal(
+  expect(second?.context["todaimori.run.message_count"]).toBe(1);
+  expect(second?.context["todaimori.run.aborted"]).toBe(false);
+  expect(
     one(logger.lines, "debug", "応答を流した。").context[
       "todaimori.message.text_length"
     ],
-    `echo: ${SECRET_TEXT}`.length,
-  );
+  ).toBe(`echo: ${SECRET_TEXT}`.length);
 
   await app.request("/conversations/chat:1", { method: "DELETE" });
-  assert.equal(
+  expect(
     one(logger.lines, "info", "会話を消した。").context[
       "todaimori.engine.session_count"
     ],
-    0,
-  );
+  ).toBe(0);
 
   assertNoSecretOutsideDebug(logger.lines);
   const debug = debugText(logger.lines);
-  assert.ok(debug.includes(SECRET_PROMPT));
-  assert.ok(debug.includes(SECRET_TEXT));
+  expect(debug.includes(SECRET_PROMPT)).toBeTruthy();
+  expect(debug.includes(SECRET_TEXT)).toBeTruthy();
 });
 
 test("server が止まる途中の入力は warn で断り、会話が無い入力は debug で断る", async () => {
@@ -179,11 +174,10 @@ test("server が止まる途中の入力は warn で断り、会話が無い入�
   await conversations.close();
   one(logger.lines, "info", "会話の入力を締め切った。");
   await postInput(app, "chat:1", { text: SECRET_TEXT });
-  assert.deepEqual(
+  expect(
     one(logger.lines, "warn", "server が止まる途中なので入力を断った。")
       .context,
-    { "todaimori.conversation.id": "chat:1" },
-  );
+  ).toStrictEqual({ "todaimori.conversation.id": "chat:1" });
   assertNoSecretOutsideDebug(logger.lines);
 });
 
@@ -194,7 +188,7 @@ test("承認を求めて答えを受けると、水準・本文・属性を出�
       toolName: "Bash",
       input: { command: SECRET_COMMAND },
     });
-    assert.equal(answered.answer, "deny");
+    expect(answered.answer).toBe("deny");
     yield* [] as EngineEvent[];
   };
   await putConversation(app, "chat:1", { config });
@@ -202,7 +196,7 @@ test("承認を求めて答えを受けると、水準・本文・属性を出�
   await until(() => found(logger.lines, "info", "承認を求めた。").length === 1);
 
   const requested = one(logger.lines, "info", "承認を求めた。");
-  assert.deepEqual(Object.keys(requested.context).sort(), [
+  expect(Object.keys(requested.context).sort()).toStrictEqual([
     "todaimori.approval.expires_at",
     "todaimori.approval.id",
     "todaimori.approval.tool_name",
@@ -216,8 +210,8 @@ test("承認を求めて答えを受けると、水準・本文・属性を出�
     body: JSON.stringify({ answer: "deny", comment: SECRET_COMMENT }),
   });
   const answered = one(logger.lines, "info", "承認に答えが出た。");
-  assert.equal(answered.context["todaimori.approval.answer"], "deny");
-  assert.ok(!("todaimori.approval.comment" in answered.context));
+  expect(answered.context["todaimori.approval.answer"]).toBe("deny");
+  expect("todaimori.approval.comment" in answered.context).toBeFalsy();
 
   // 存在しない承認への答えは、debug で断る。
   await app.request(`/approvals/${id}/answer`, {
@@ -229,8 +223,8 @@ test("承認を求めて答えを受けると、水準・本文・属性を出�
 
   assertNoSecretOutsideDebug(logger.lines);
   const debug = debugText(logger.lines);
-  assert.ok(debug.includes(SECRET_COMMAND));
-  assert.ok(debug.includes(SECRET_COMMENT));
+  expect(debug.includes(SECRET_COMMAND)).toBeTruthy();
+  expect(debug.includes(SECRET_COMMENT)).toBeTruthy();
 });
 
 test("質問を求めて答えを受けると、水準・本文・属性を出し、質問の中身と答えは debug にだけ載せる", async () => {
@@ -253,7 +247,7 @@ test("質問を求めて答えを受けると、水準・本文・属性を出�
   await until(() => found(logger.lines, "info", "質問を求めた。").length === 1);
 
   const requested = one(logger.lines, "info", "質問を求めた。");
-  assert.deepEqual(Object.keys(requested.context).sort(), [
+  expect(Object.keys(requested.context).sort()).toStrictEqual([
     "todaimori.conversation.id",
     "todaimori.question.id",
     "todaimori.question.item_count",
@@ -269,8 +263,7 @@ test("質問を求めて答えを受けると、水準・本文・属性を出�
   // 質問に合わない答えは、debug で断る。質問は残る。
   await post({ answer: "reply", answers: [{ labels: [SECRET_ANSWER] }] });
   const invalid = one(logger.lines, "debug", "質問に合わない答えを断った。");
-  assert.equal(
-    invalid.context["todaimori.question.invalid_reason"],
+  expect(invalid.context["todaimori.question.invalid_reason"]).toBe(
     "labelUnknown",
   );
 
@@ -279,12 +272,12 @@ test("質問を求めて答えを受けると、水準・本文・属性を出�
     answers: [{ labels: ["a"], text: undefined }],
   });
   const answered = one(logger.lines, "info", "質問に答えが出た。");
-  assert.equal(answered.context["todaimori.question.answer"], "reply");
+  expect(answered.context["todaimori.question.answer"]).toBe("reply");
 
   assertNoSecretOutsideDebug(logger.lines);
   const debug = debugText(logger.lines);
-  assert.ok(debug.includes(SECRET_QUESTION));
-  assert.ok(debug.includes(SECRET_ANSWER));
+  expect(debug.includes(SECRET_QUESTION)).toBeTruthy();
+  expect(debug.includes(SECRET_ANSWER)).toBeTruthy();
 });
 
 test("質問を断ると、断る理由は debug にだけ載せる", async () => {
@@ -320,14 +313,13 @@ test("質問を断ると、断る理由は debug にだけ載せる", async () =
     body: JSON.stringify({ answer: "decline", comment: SECRET_REJECT }),
   });
 
-  assert.equal(
+  expect(
     one(logger.lines, "info", "質問に答えが出た。").context[
       "todaimori.question.answer"
     ],
-    "decline",
-  );
+  ).toBe("decline");
   assertNoSecretOutsideDebug(logger.lines);
-  assert.ok(debugText(logger.lines).includes(SECRET_REJECT));
+  expect(debugText(logger.lines).includes(SECRET_REJECT)).toBeTruthy();
 });
 
 test("定期実行の手での発火は info で出し、定義の置き換えと削除は debug で出す", async () => {
@@ -344,13 +336,12 @@ test("定期実行の手での発火は info で出し、定義の置き換え�
   one(logger.lines, "debug", "定期実行の定義を置いた。");
 
   await trigger(app, scheduler.id);
-  assert.deepEqual(
+  expect(
     one(logger.lines, "info", "定期実行を手で発火した。").context,
-    {
-      "todaimori.scheduler.id": scheduler.id,
-      "todaimori.scheduler.trigger": "manual",
-    },
-  );
+  ).toStrictEqual({
+    "todaimori.scheduler.id": scheduler.id,
+    "todaimori.scheduler.trigger": "manual",
+  });
 
   await app.request(`/schedulers/${scheduler.id}`, { method: "DELETE" });
   one(logger.lines, "debug", "定期実行の定義を消した。");
@@ -364,8 +355,8 @@ test("要求が定義に合わなければ、断った理由を debug で出す"
     "debug",
     "要求が定義に合わなかったので断った。",
   );
-  assert.equal(line.context["url.path"], "/conversations/chat:1");
-  assert.equal(typeof line.context["todaimori.failure.detail"], "string");
+  expect(line.context["url.path"]).toBe("/conversations/chat:1");
+  expect(typeof line.context["todaimori.failure.detail"]).toBe("string");
 });
 
 // 承認を 1 件求め、中断されたら終わる実行。
@@ -415,14 +406,12 @@ test("承認を拒否で終えても、期限切れで終えても、waits の�
     "info",
     "承認・質問が断られたか期限が切れたので、実行を中断した。",
   );
-  assert.equal(stopped.context["todaimori.wait.reject_reason"], "declined");
-  assert.equal(stopped.context["todaimori.wait.cancelled_count"], 0);
-  assert.ok(
-    !(
-      "todaimori.wait.reject_reason" in
-      one(declined.logger.lines, "info", "実行を終えた。").context
-    ),
-  );
+  expect(stopped.context["todaimori.wait.reject_reason"]).toBe("declined");
+  expect(stopped.context["todaimori.wait.cancelled_count"]).toBe(0);
+  expect(
+    "todaimori.wait.reject_reason" in
+      one(declined.logger.lines, "info", "実行を終えた。").context,
+  ).toBeFalsy();
 
   // 期限切れ。
   const expired = setup(10);
@@ -432,19 +421,17 @@ test("承認を拒否で終えても、期限切れで終えても、waits の�
   await until(
     () => found(expired.logger.lines, "info", "実行を終えた。").length === 1,
   );
-  assert.equal(
+  expect(
     one(
       expired.logger.lines,
       "info",
       "承認・質問が断られたか期限が切れたので、実行を中断した。",
     ).context["todaimori.wait.reject_reason"],
-    "expired",
-  );
-  assert.equal(
+  ).toBe("expired");
+  expect(
     found(expired.logger.lines, "info", "答えの期限が切れたので実行を終えた。")
       .length,
-    0,
-  );
+  ).toBe(0);
 });
 
 test("debug が出ない水準では、承認の入力と質問の中身を文字列にしない", async () => {
@@ -470,9 +457,9 @@ test("debug が出ない水準では、承認の入力と質問の中身を文�
     await until(
       () => found(logger.lines, "info", "承認を求めた。").length === 1,
     );
-    assert.equal(stringified, expected, level);
+    expect(stringified, level).toBe(expected);
     if (expected === 0) {
-      assert.equal(logger.linesOf("debug").length, 0);
+      expect(logger.linesOf("debug").length).toBe(0);
     }
   }
 });
@@ -511,9 +498,9 @@ test("質問を断ったときの debug は、答えのキーを持たない", a
   const debug = logger
     .linesOf("debug")
     .find((line) => line.msg === "質問に答えが出た。");
-  assert.ok(debug);
-  assert.ok(!("todaimori.question.answers" in debug.context));
-  assert.ok(!("todaimori.question.comment" in debug.context));
+  expect(debug).toBeTruthy();
+  expect("todaimori.question.answers" in debug!.context).toBeFalsy();
+  expect("todaimori.question.comment" in debug!.context).toBeFalsy();
 });
 
 test("ID とクエリの検査で 400 にした要求も、断った理由を debug で出す", async () => {
@@ -523,15 +510,15 @@ test("ID とクエリの検査で 400 にした要求も、断った理由を de
   const rejected = logger
     .linesOf("debug")
     .filter((line) => line.msg === "要求が定義に合わなかったので断った。");
-  assert.deepEqual(
-    rejected.map((line) => line.context["url.path"]),
-    ["/schedulers", "/schedulers/!"],
-  );
-  assert.ok(
+  expect(rejected.map((line) => line.context["url.path"])).toStrictEqual([
+    "/schedulers",
+    "/schedulers/!",
+  ]);
+  expect(
     rejected.every(
       (line) => typeof line.context["todaimori.failure.detail"] === "string",
     ),
-  );
+  ).toBeTruthy();
 });
 
 test("server が発行する ID の検査で断った debug は、detail のキーを持たない", async () => {
@@ -543,8 +530,8 @@ test("server が発行する ID の検査で断った debug は、detail のキ�
 
   const res = await app.request("/x/abc");
 
-  assert.equal(res.status, 400);
+  expect(res.status).toBe(400);
   const line = logger.linesOf("debug")[0];
-  assert.equal(line?.msg, "要求が定義に合わなかったので断った。");
-  assert.deepEqual(line?.context, { "url.path": "/x/abc" });
+  expect(line?.msg).toBe("要求が定義に合わなかったので断った。");
+  expect(line?.context).toStrictEqual({ "url.path": "/x/abc" });
 });

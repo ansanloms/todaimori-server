@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { test } from "bun:test";
-import assert from "node:assert/strict";
+import { test, expect } from "bun:test";
 import type { ExtractSchema } from "hono/types";
 import type { AppType as CommittedAppType } from "../types/index.d.ts";
 import type { ServerEvent as CommittedServerEvent } from "../types/index.d.ts";
@@ -43,7 +42,7 @@ test("types/ の宣言は、相対パスと hono だけを import する", () =>
       refs.push(`${name}: ${match[1]}`);
     }
   }
-  assert.ok(refs.length > 0);
+  expect(refs.length).toBeGreaterThan(0);
   const bad = refs.filter((ref) => {
     const specifier = ref.slice(ref.indexOf(": ") + 2);
     return !(
@@ -53,5 +52,5 @@ test("types/ の宣言は、相対パスと hono だけを import する", () =>
       specifier.startsWith("hono/")
     );
   });
-  assert.deepEqual(bad, []);
+  expect(bad).toStrictEqual([]);
 });

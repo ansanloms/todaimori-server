@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { jest, onTestFinished, test } from "bun:test";
+import { jest, onTestFinished, test, expect } from "bun:test";
 import {
   config,
   connect,
@@ -19,8 +18,8 @@ test("EventStreams.closeAll は流したイベントを読ませてから接続�
   const conversation = { id: "chat:1", config };
   // 再現が終わって、流す状態になるまで待つ。
   events.publish({ type: "conversation.updated", conversation });
-  assert.equal((await nextA()).type, "conversation.updated");
-  assert.equal((await nextB()).type, "conversation.updated");
+  expect((await nextA()).type).toBe("conversation.updated");
+  expect((await nextB()).type).toBe("conversation.updated");
   events.publish({ type: "conversation.idle", conversation });
   events.publish({ type: "conversation.running", conversation });
 
@@ -28,14 +27,14 @@ test("EventStreams.closeAll は流したイベントを読ませてから接続�
   const closing = streams.closeAll();
 
   for (const next of [nextA, nextB]) {
-    assert.equal((await next()).type, "conversation.idle");
-    assert.equal((await next()).type, "conversation.running");
+    expect((await next()).type).toBe("conversation.idle");
+    expect((await next()).type).toBe("conversation.running");
   }
   for (const { reader } of [a, b]) {
-    assert.equal((await reader.read()).done, true);
+    expect((await reader.read()).done).toBe(true);
   }
   await closing;
-  assert.equal(subscriptions(), 0);
+  expect(subscriptions()).toBe(0);
 });
 
 test("EventStreams.closeAll は接続が無ければすぐ解決する", async () => {
@@ -52,8 +51,8 @@ test("EventStreams.closeAll の後に繋いだ接続は、その場で閉じら�
 
   const { reader } = await connect(app);
 
-  assert.equal((await reader.read()).done, true);
-  assert.equal(subscriptions(), 0);
+  expect((await reader.read()).done).toBe(true);
+  expect(subscriptions()).toBe(0);
 });
 
 test("EventStreams.closeAll は読まない接続が居ても、上限で打ち切って終わり、購読を外す", async () => {
@@ -73,24 +72,22 @@ test("EventStreams.closeAll は読まない接続が居ても、上限で打ち�
     scheduler,
     trigger: "manual",
   });
-  assert.equal(subscriptions(), 1);
+  expect(subscriptions()).toBe(1);
 
   await streams.closeAll();
 
-  assert.equal(subscriptions(), 0);
-  assert.deepEqual(
+  expect(subscriptions()).toBe(0);
+  expect(
     logger.linesOf("warn").map((line) => [line.msg, line.context]),
+  ).toStrictEqual([
     [
-      [
-        "上限内に閉じなかったので SSE の接続を打ち切った。",
-        { "todaimori.subscription.close_timeout_ms": 50 },
-      ],
+      "上限内に閉じなかったので SSE の接続を打ち切った。",
+      { "todaimori.subscription.close_timeout_ms": 50 },
     ],
-  );
-  assert.equal(
+  ]);
+  expect(
     logger.linesOf("info").at(-1)?.context["todaimori.subscription.count"],
-    1,
-  );
+  ).toBe(1);
   // 打ち切られた接続は、既に流れた分を読むと終端に達する。
   for (;;) {
     const { done } = await reader.read();
@@ -119,10 +116,10 @@ test("EventStreams.closeAll は close が失敗した接続が在っても終わ
 
   await streams.closeAll();
 
-  assert.deepEqual(closed, ["ok"]);
-  assert.equal(logger.errors().length, 1);
-  assert.equal(logger.errors()[0]?.msg, "SSE の接続を閉じる処理に失敗した。");
-  assert.equal(logger.errors()[0]?.context.err, failure);
+  expect(closed).toStrictEqual(["ok"]);
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe("SSE の接続を閉じる処理に失敗した。");
+  expect(logger.errors()[0]?.context.err).toBe(failure);
 });
 
 test("EventStreams.closeAll は closeTimeoutMs を省くと、既定の 5000ms が過ぎたら abort する", async () => {
@@ -141,11 +138,11 @@ test("EventStreams.closeAll は closeTimeoutMs を省くと、既定の 5000ms �
   await new Promise((resolve) => setImmediate(resolve));
   jest.advanceTimersByTime(4_999);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(aborted, false);
+  expect(aborted).toBe(false);
 
   jest.advanceTimersByTime(1);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(aborted, true);
+  expect(aborted).toBe(true);
   await closing;
 });
 
@@ -168,11 +165,11 @@ test("EventStreams.closeAll は closeTimeoutMs の指定で、その時間が過
   await new Promise((resolve) => setImmediate(resolve));
   jest.advanceTimersByTime(9);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(aborted, false);
+  expect(aborted).toBe(false);
 
   jest.advanceTimersByTime(1);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(aborted, true);
+  expect(aborted).toBe(true);
   await closing;
 });
 
@@ -189,9 +186,9 @@ test("EventStreams.closeAll は上限を超えた接続の abort が投げても
 
   await streams.closeAll();
 
-  assert.equal(logger.errors().length, 1);
-  assert.equal(logger.errors()[0]?.msg, "SSE の接続を閉じる処理に失敗した。");
-  assert.equal(logger.errors()[0]?.context.err, failure);
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe("SSE の接続を閉じる処理に失敗した。");
+  expect(logger.errors()[0]?.context.err).toBe(failure);
 });
 
 test("EventStreams.closeAll は close が同期に投げる接続が在っても終わり、理由を出力する", async () => {
@@ -207,9 +204,9 @@ test("EventStreams.closeAll は close が同期に投げる接続が在っても
 
   await streams.closeAll();
 
-  assert.equal(logger.errors().length, 1);
-  assert.equal(logger.errors()[0]?.msg, "SSE の接続を閉じる処理に失敗した。");
-  assert.equal(logger.errors()[0]?.context.err, failure);
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe("SSE の接続を閉じる処理に失敗した。");
+  expect(logger.errors()[0]?.context.err).toBe(failure);
 });
 
 test("EventStreams.closeAll は上限を超えて abort された後に close が失敗したら、理由を 1 回出力する", async () => {
@@ -229,17 +226,16 @@ test("EventStreams.closeAll は上限を超えて abort された後に close �
   );
 
   await streams.closeAll();
-  assert.equal(aborted, true);
-  assert.equal(logger.errors().length, 0);
+  expect(aborted).toBe(true);
+  expect(logger.errors().length).toBe(0);
   fail(failure);
   await new Promise((resolve) => setImmediate(resolve));
 
-  assert.equal(logger.errors().length, 1);
-  assert.equal(
-    logger.errors()[0]?.msg,
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe(
     "SSE の接続を閉じる処理が、上限を超えた後に失敗した。",
   );
-  assert.equal(logger.errors()[0]?.context.err, failure);
+  expect(logger.errors()[0]?.context.err).toBe(failure);
 });
 
 test("EventStreams.closeAll は上限内に close が失敗したら、理由を 1 回だけ出力する", async () => {
@@ -255,9 +251,9 @@ test("EventStreams.closeAll は上限内に close が失敗したら、理由を
   // 上限を過ぎるまで待っても、二重に出ない。
   await new Promise((resolve) => setTimeout(resolve, 100));
 
-  assert.equal(logger.errors().length, 1);
-  assert.equal(logger.errors()[0]?.msg, "SSE の接続を閉じる処理に失敗した。");
-  assert.equal(logger.errors()[0]?.context.err, failure);
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe("SSE の接続を閉じる処理に失敗した。");
+  expect(logger.errors()[0]?.context.err).toBe(failure);
 });
 
 test("EventStreams.register は closeAll の後に来た接続の close が失敗したら、理由を出力する", async () => {
@@ -272,10 +268,9 @@ test("EventStreams.register は closeAll の後に来た接続の close が失�
   );
   await new Promise((resolve) => setImmediate(resolve));
 
-  assert.equal(logger.errors().length, 1);
-  assert.equal(
-    logger.errors()[0]?.msg,
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe(
     "server を止める間に来た SSE の接続を閉じる処理に失敗した。",
   );
-  assert.equal(logger.errors()[0]?.context.err, failure);
+  expect(logger.errors()[0]?.context.err).toBe(failure);
 });

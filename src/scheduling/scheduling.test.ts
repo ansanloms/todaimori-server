@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { jest, onTestFinished, setSystemTime, test } from "bun:test";
+import { jest, onTestFinished, setSystemTime, test, expect } from "bun:test";
 import { createEventHub } from "../events/events.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
@@ -74,14 +73,14 @@ test("時刻が来ると schedule の scheduler.triggered が流れ、次の時�
   scheduling.set(daily);
 
   await advance(30_000);
-  assert.deepEqual(received, []);
+  expect(received).toStrictEqual([]);
   await advance(30_000);
-  assert.deepEqual(received, [
+  expect(received).toStrictEqual([
     { type: "scheduler.triggered", scheduler: daily, trigger: "schedule" },
   ]);
 
   await advance(24 * HOUR);
-  assert.equal(received.length, 2);
+  expect(received.length).toBe(2);
 });
 
 test("once が true の定義は、時刻が来ると消えてからイベントが流れ、次の時刻では流れない", async () => {
@@ -98,12 +97,12 @@ test("once が true の定義は、時刻が来ると消えてからイベント
   });
 
   await advance(MINUTE);
-  assert.equal(received.length, 1);
-  assert.equal(await schedulers.get(once.id), undefined);
-  assert.deepEqual(seen, [undefined]);
+  expect(received.length).toBe(1);
+  expect(await schedulers.get(once.id)).toBe(undefined);
+  expect(seen).toStrictEqual([undefined]);
 
   await advance(24 * HOUR);
-  assert.equal(received.length, 1);
+  expect(received.length).toBe(1);
 });
 
 test("once の定義が発火した後に、同じ内容で定義を作り直すと、もう一度発火する", async () => {
@@ -115,13 +114,13 @@ test("once の定義が発火した後に、同じ内容で定義を作り直す
   scheduling.set(once);
 
   await advance(MINUTE);
-  assert.equal(received.length, 1);
+  expect(received.length).toBe(1);
 
   await schedulers.put(once.id, once);
   scheduling.set(once);
   await advance(24 * HOUR);
 
-  assert.equal(received.length, 2);
+  expect(received.length).toBe(2);
 });
 
 test("once が false の定義は、発火の後も store に残る", async () => {
@@ -133,8 +132,8 @@ test("once が false の定義は、発火の後も store に残る", async () =
 
   await advance(MINUTE);
 
-  assert.equal(received.length, 1);
-  assert.deepEqual(await schedulers.get(daily.id), daily);
+  expect(received.length).toBe(1);
+  expect(await schedulers.get(daily.id)).toStrictEqual(daily);
 });
 
 test("置き換えると古い schedule の時刻は発火せず、新しい定義で流れる", async () => {
@@ -148,10 +147,10 @@ test("置き換えると古い schedule の時刻は発火せず、新しい定�
   scheduling.set(replaced);
 
   await advance(MINUTE);
-  assert.deepEqual(received, []);
+  expect(received).toStrictEqual([]);
 
   await advance(HOUR);
-  assert.deepEqual(received, [
+  expect(received).toStrictEqual([
     { type: "scheduler.triggered", scheduler: replaced, trigger: "schedule" },
   ]);
 });
@@ -164,7 +163,7 @@ test("remove の後は流れない", async () => {
 
   await advance(2 * MINUTE);
 
-  assert.deepEqual(received, []);
+  expect(received).toStrictEqual([]);
 });
 
 test("stop の後は、立てていた job が発火しない", async () => {
@@ -174,7 +173,7 @@ test("stop の後は、立てていた job が発火しない", async () => {
 
   scheduling.stop();
   await advance(2 * MINUTE);
-  assert.deepEqual(received, []);
+  expect(received).toStrictEqual([]);
 });
 
 test("stop の後に set しても、job は立たず発火しない", async () => {
@@ -183,7 +182,7 @@ test("stop の後に set しても、job は立たず発火しない", async () 
 
   scheduling.set(daily);
   await advance(24 * HOUR);
-  assert.deepEqual(received, []);
+  expect(received).toStrictEqual([]);
 });
 
 test("start は保存済みの定義を読んで発火させる", async () => {
@@ -195,7 +194,7 @@ test("start は保存済みの定義を読んで発火させる", async () => {
   await scheduling.start();
   await advance(MINUTE);
 
-  assert.equal(received.length, 1);
+  expect(received.length).toBe(1);
 });
 
 test("曜日の名前を使った式 (0 8 * * MON) も発火する", async () => {
@@ -209,7 +208,7 @@ test("曜日の名前を使った式 (0 8 * * MON) も発火する", async () =>
   await scheduling.start();
   await advance(MINUTE);
 
-  assert.deepEqual(received, [
+  expect(received).toStrictEqual([
     { type: "scheduler.triggered", scheduler: legacy, trigger: "schedule" },
   ]);
 });
@@ -229,18 +228,16 @@ test("解釈できない式は記録して飛ばし、決して来ない式は�
   await scheduling.start();
   await advance(MINUTE);
 
-  assert.equal(logger.errors().length, 1);
-  assert.equal(
-    logger.errors()[0]?.msg,
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe(
     "schedule を解釈できない。job を立てずに続ける。",
   );
-  assert.equal(logger.errors()[0]?.context["todaimori.scheduler.id"], "broken");
-  assert.deepEqual(
+  expect(logger.errors()[0]?.context["todaimori.scheduler.id"]).toBe("broken");
+  expect(
     received.map(
       (event) => event.type === "scheduler.triggered" && event.scheduler.id,
     ),
-    ["daily"],
-  );
+  ).toStrictEqual(["daily"]);
 });
 
 test("once の削除が失敗すると、流れず、記録され、次の時刻でやり直す", async () => {
@@ -264,24 +261,22 @@ test("once の削除が失敗すると、流れず、記録され、次の時刻
   scheduling.set(once);
 
   await advance(MINUTE);
-  assert.deepEqual(received, []);
-  assert.equal(logger.errors().length, 1);
-  assert.equal(
-    logger.errors()[0]?.msg,
+  expect(received).toStrictEqual([]);
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe(
     "once の定義を消せず、発火を見送る。次に一致した時刻でやり直す。",
   );
-  assert.equal(logger.errors()[0]?.context["todaimori.scheduler.id"], once.id);
-  assert.equal(
-    (logger.errors()[0].context.err as Error).message,
+  expect(logger.errors()[0]?.context["todaimori.scheduler.id"]).toBe(once.id);
+  expect((logger.errors()[0].context.err as Error).message).toBe(
     "delete failed",
   );
-  assert.deepEqual(await schedulers.get(once.id), once);
+  expect(await schedulers.get(once.id)).toStrictEqual(once);
 
   failing = false;
   await advance(24 * HOUR);
 
-  assert.equal(received.length, 1);
-  assert.equal(await schedulers.get(once.id), undefined);
+  expect(received.length).toBe(1);
+  expect(await schedulers.get(once.id)).toBe(undefined);
 });
 
 test("同じ内容で set し直しても job は作り直されず、発火の直前でもその回が流れる", async () => {
@@ -293,7 +288,7 @@ test("同じ内容で set し直しても job は作り直されず、発火の�
   scheduling.set({ ...daily });
   await advance(MINUTE);
 
-  assert.deepEqual(received, [
+  expect(received).toStrictEqual([
     { type: "scheduler.triggered", scheduler: daily, trigger: "schedule" },
   ]);
 });
@@ -306,7 +301,7 @@ test("input だけが違う set は作り直され、次の発火で新しい定
 
   await advance(MINUTE);
 
-  assert.deepEqual(received, [
+  expect(received).toStrictEqual([
     { type: "scheduler.triggered", scheduler: replaced, trigger: "schedule" },
   ]);
 });
@@ -321,13 +316,13 @@ test("once だけが違う set も作り直され、新しい定義で一度だ�
   scheduling.set(once);
 
   await advance(MINUTE);
-  assert.deepEqual(received, [
+  expect(received).toStrictEqual([
     { type: "scheduler.triggered", scheduler: once, trigger: "schedule" },
   ]);
-  assert.equal(await schedulers.get(once.id), undefined);
+  expect(await schedulers.get(once.id)).toBe(undefined);
 
   await advance(24 * HOUR);
-  assert.equal(received.length, 1);
+  expect(received.length).toBe(1);
 });
 
 test("start は list が失敗しても例外を投げず、記録して job を立てない", async () => {
@@ -346,35 +341,31 @@ test("start は list が失敗しても例外を投げず、記録して job を
   await scheduling.start();
   await advance(MINUTE);
 
-  assert.equal(logger.errors().length, 1);
-  assert.equal(
-    logger.errors()[0]?.msg,
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe(
     "保存済みの定義を読めない。job を立てずに続ける。",
   );
-  assert.equal(
-    (logger.errors()[0].context.err as Error).message,
-    "list failed",
-  );
-  assert.deepEqual(received, []);
+  expect((logger.errors()[0].context.err as Error).message).toBe("list failed");
+  expect(received).toStrictEqual([]);
 });
 
 test("普通の式を受け付ける", () => {
   for (const schedule of ["0 8 * * *", "*/5 * * * *", "0,30 8-18 * * 1-5"]) {
-    assert.equal(isValidSchedule(schedule), true, schedule);
+    expect(isValidSchedule(schedule), schedule).toBe(true);
   }
 });
 
 test("croner が受ける、名前を使った式を受け付ける", () => {
-  assert.equal(isValidSchedule("0 8 * * MON"), true);
+  expect(isValidSchedule("0 8 * * MON")).toBe(true);
 });
 
 test("決して来ない式を受け付ける", () => {
-  assert.equal(isValidSchedule("0 0 31 2 *"), true);
+  expect(isValidSchedule("0 0 31 2 *")).toBe(true);
 });
 
 test("croner が例外を投げる式を弾く", () => {
   for (const schedule of ["abc", "", "60 * * * *", "* * * * * *"]) {
-    assert.equal(isValidSchedule(schedule), false, JSON.stringify(schedule));
+    expect(isValidSchedule(schedule), JSON.stringify(schedule)).toBe(false);
   }
 });
 
@@ -386,8 +377,8 @@ test("時刻が来て発火すると info で出し、本文は debug にだけ�
   const infos = logger
     .linesOf("info")
     .filter((l) => l.msg === "定期実行を発火した。");
-  assert.equal(infos.length, 1);
-  assert.deepEqual(infos[0]?.context, {
+  expect(infos.length).toBe(1);
+  expect(infos[0]?.context).toStrictEqual({
     "todaimori.scheduler.id": "daily",
     "todaimori.scheduler.trigger": "schedule",
     "todaimori.scheduler.once": false,
@@ -396,9 +387,11 @@ test("時刻が来て発火すると info で出し、本文は debug にだけ�
   const debugs = logger
     .linesOf("debug")
     .filter((l) => l.msg === "定期実行を発火した。");
-  assert.equal(debugs.length, 1);
-  assert.equal(debugs[0]?.context["todaimori.message.text"], daily.input);
-  assert.ok(!JSON.stringify(logger.linesOf("info")).includes(daily.input));
+  expect(debugs.length).toBe(1);
+  expect(debugs[0]?.context["todaimori.message.text"]).toBe(daily.input);
+  expect(
+    JSON.stringify(logger.linesOf("info")).includes(daily.input),
+  ).toBeFalsy();
 });
 
 test("job を立てる・外す・作り直さない・止めた後に立てない、の各場面を debug で出し、stop は info で件数を出す", async () => {
@@ -408,7 +401,7 @@ test("job を立てる・外す・作り直さない・止めた後に立てな�
   scheduling.set(daily);
   scheduling.set(daily);
   scheduling.remove(daily.id);
-  assert.deepEqual(debugs(), [
+  expect(debugs()).toStrictEqual([
     "job を立てた。",
     "同じ内容なので job を作り直さなかった。",
     "job を外した。",
@@ -416,10 +409,9 @@ test("job を立てる・外す・作り直さない・止めた後に立てな�
 
   scheduling.set(daily);
   scheduling.stop();
-  assert.deepEqual(
-    logger.linesOf("info").map((l) => [l.msg, l.context]),
-    [["job を全部止めた。", { "todaimori.scheduler.count": 1 }]],
-  );
+  expect(logger.linesOf("info").map((l) => [l.msg, l.context])).toStrictEqual([
+    ["job を全部止めた。", { "todaimori.scheduler.count": 1 }],
+  ]);
   scheduling.set(daily);
-  assert.equal(debugs().at(-1), "止めた後なので job を立てなかった。");
+  expect(debugs().at(-1)).toBe("止めた後なので job を立てなかった。");
 });

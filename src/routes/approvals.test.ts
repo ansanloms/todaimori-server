@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import type {
   ApprovalAnswer,
   ApprovalRequest,
@@ -76,8 +75,8 @@ test("GET /approvals は待っている承認が無ければ空の配列を返�
 
   const res = await app.request("/approvals");
 
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), {
+  expect(res.status).toBe(200);
+  expect(await res.json()).toStrictEqual({
     items: [],
     limit: 100,
     offset: 0,
@@ -89,18 +88,18 @@ test("GET /approvals は待っている承認を、conversation・rules・期限
   const { approvals } = await start();
 
   const [approval] = approvals as unknown as Record<string, unknown>[];
-  assert.equal(approval.toolName, "Bash");
-  assert.deepEqual(approval.input, { command: "ls" });
-  assert.deepEqual(approval.rules, ["Bash(ls)"]);
-  assert.deepEqual(approval.conversation, { id: "chat:1", config });
-  assert.equal(typeof approval.id, "string");
-  assert.equal("description" in approval, false);
-  assert.ok(
+  expect(approval.toolName).toBe("Bash");
+  expect(approval.input).toStrictEqual({ command: "ls" });
+  expect(approval.rules).toStrictEqual(["Bash(ls)"]);
+  expect(approval.conversation).toStrictEqual({ id: "chat:1", config });
+  expect(typeof approval.id).toBe("string");
+  expect("description" in approval).toBe(false);
+  expect(
     Temporal.Instant.compare(
       Temporal.Instant.from(String(approval.expiresAt)),
       Temporal.Instant.from(String(approval.requestedAt)),
-    ) > 0,
-  );
+    ),
+  ).toBeGreaterThan(0);
 });
 
 test("GET /approvals は requestedAt の古い順、同時刻は id の昇順に並べる", async () => {
@@ -114,7 +113,7 @@ test("GET /approvals は requestedAt の古い順、同時刻は id の昇順に
       Temporal.Instant.compare(a[0], b[0]) ||
       Buffer.compare(Buffer.from(a[1]), Buffer.from(b[1])),
   );
-  assert.deepEqual(keys, sorted);
+  expect(keys).toStrictEqual(sorted);
 });
 
 test("POST /approvals/{id}/answer は 204 を返し、答えを実行へ返す。2 回目は 404 を返す", async () => {
@@ -123,8 +122,8 @@ test("POST /approvals/{id}/answer は 204 を返し、答えを実行へ返す�
 
   const res = await answer(app, id, { answer: "allow" });
 
-  assert.equal(res.status, 204);
-  assert.equal(await res.text(), "");
+  expect(res.status).toBe(204);
+  expect(await res.text()).toBe("");
   await assertProblem(
     await answer(app, id, { answer: "allow" }),
     404,
@@ -134,8 +133,8 @@ test("POST /approvals/{id}/answer は 204 を返し、答えを実行へ返す�
   for (let i = 0; i < 1000 && answers.length === 0; i += 1) {
     await new Promise((resolve) => setImmediate(resolve));
   }
-  assert.deepEqual(answers, [{ answer: "allow" }]);
-  assert.deepEqual(await (await app.request("/approvals")).json(), {
+  expect(answers).toStrictEqual([{ answer: "allow" }]);
+  expect(await (await app.request("/approvals")).json()).toStrictEqual({
     items: [],
     limit: 100,
     offset: 0,
@@ -152,23 +151,24 @@ test("deny は comment を理由として実行へ返し、comment が無けれ�
   for (let i = 0; i < 1000 && withComment.answers.length === 0; i += 1) {
     await new Promise((resolve) => setImmediate(resolve));
   }
-  assert.deepEqual(withComment.answers, [{ answer: "deny", comment: "だめ" }]);
+  expect(withComment.answers).toStrictEqual([
+    { answer: "deny", comment: "だめ" },
+  ]);
 
   const without = await start();
   const { reader } = await connect(without.app);
   const next = jsonEvents(reader);
-  assert.equal(
+  expect(
     (await answer(without.app, without.approvals[0].id, { answer: "deny" }))
       .status,
-    204,
-  );
+  ).toBe(204);
   // 再現の approval.requested の後に、拒否が流れる。
-  assert.equal((await next()).type, "approval.requested");
+  expect((await next()).type).toBe("approval.requested");
   const rejected = await next();
-  assert.equal(rejected.type, "approval.rejected");
-  assert.equal(rejected.reason, "declined");
-  assert.equal("comment" in rejected, false);
-  assert.equal((await next()).type, "conversation.idle");
+  expect(rejected.type).toBe("approval.rejected");
+  expect(rejected.reason).toBe("declined");
+  expect("comment" in rejected).toBe(false);
+  expect((await next()).type).toBe("conversation.idle");
   await reader.cancel();
 });
 
@@ -230,7 +230,7 @@ test("POST /approvals/{id}/answer は body が不正なら、承認が無くて�
 test("rules の無い承認への allowAlways は 400 を返し、承認を消さない", async () => {
   const { app, approvals } = await start([{ toolName: "Write", input: {} }]);
   const [{ id }] = approvals;
-  assert.equal(approvals[0].rules, undefined);
+  expect(approvals[0].rules).toBe(undefined);
 
   await assertProblem(
     await answer(app, id, { answer: "allowAlways" }),
@@ -239,7 +239,7 @@ test("rules の無い承認への allowAlways は 400 を返し、承認を消�
     ResponseFailure_approvalRulesMissing.detail,
   );
 
-  assert.equal((await answer(app, id, { answer: "allow" })).status, 204);
+  expect((await answer(app, id, { answer: "allow" })).status).toBe(204);
 });
 
 test("GET /approvals は limit・offset で items を切り出し、count は総件数のままにする", async () => {
@@ -247,14 +247,19 @@ test("GET /approvals は limit・offset で items を切り出し、count は総
 
   const res = await app.request("/approvals?limit=1&offset=1");
 
-  assert.equal(res.status, 200);
+  expect(res.status).toBe(200);
   const page = (await res.json()) as { items: unknown[] };
-  assert.equal(page.items.length, 1);
-  assert.deepEqual(page, { items: page.items, limit: 1, offset: 1, count: 3 });
+  expect(page.items.length).toBe(1);
+  expect(page as unknown).toStrictEqual({
+    items: page.items,
+    limit: 1,
+    offset: 1,
+    count: 3,
+  });
   const all = (await (await app.request("/approvals")).json()) as {
     items: unknown[];
   };
-  assert.deepEqual(page.items, [all.items[1]]);
+  expect(page.items).toStrictEqual([all.items[1]]);
 });
 
 test("GET /approvals は limit=0 なら items を空にし、count は総件数のままにする", async () => {
@@ -262,9 +267,9 @@ test("GET /approvals は limit=0 なら items を空にし、count は総件数�
 
   const res = await app.request("/approvals?limit=0");
 
-  assert.equal(res.status, 200);
+  expect(res.status).toBe(200);
   const page = await res.json();
-  assert.deepEqual(page, { items: [], limit: 0, offset: 0, count: 3 });
+  expect(page).toStrictEqual({ items: [], limit: 0, offset: 0, count: 3 });
 });
 
 test("GET /approvals は offset が総件数以上なら items を空にし、count は総件数のままにする", async () => {
@@ -272,8 +277,8 @@ test("GET /approvals は offset が総件数以上なら items を空にし、co
 
   const res = await app.request("/approvals?offset=3");
 
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), {
+  expect(res.status).toBe(200);
+  expect(await res.json()).toStrictEqual({
     items: [],
     limit: 100,
     offset: 3,

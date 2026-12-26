@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import { hc } from "hono/client";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { HTTPException } from "hono/http-exception";
@@ -111,11 +110,11 @@ test("GET /schedulers は store が例外を投げると 500 の Failure を返�
 
   const res = await app.request("/schedulers");
 
-  assert.equal(logger.errors().length, 1);
-  assert.equal(logger.errors()[0]?.msg, "要求の処理で想定しない例外が起きた。");
-  assert.equal(logger.errors()[0]?.context.err, thrown);
-  assert.equal(logger.errors()[0]?.context["http.request.method"], "GET");
-  assert.equal(logger.errors()[0]?.context["url.path"], "/schedulers");
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe("要求の処理で想定しない例外が起きた。");
+  expect(logger.errors()[0]?.context.err).toBe(thrown);
+  expect(logger.errors()[0]?.context["http.request.method"]).toBe("GET");
+  expect(logger.errors()[0]?.context["url.path"]).toBe("/schedulers");
   await assertProblem(res, 500, "Internal Server Error");
 });
 
@@ -141,15 +140,14 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
 
   const res = await app.request("/schedulers");
 
-  assert.equal(logger.errors().length, 1);
-  assert.equal(
-    logger.errors()[0]?.msg,
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe(
     "要求の処理で 5xx の HTTPException が起きた。",
   );
-  assert.equal(logger.errors()[0]?.context.err, thrown);
-  assert.equal(logger.errors()[0]?.context["http.request.method"], "GET");
-  assert.equal(logger.errors()[0]?.context["url.path"], "/schedulers");
-  assert.equal(logger.errors()[0]?.context["http.response.status_code"], 503);
+  expect(logger.errors()[0]?.context.err).toBe(thrown);
+  expect(logger.errors()[0]?.context["http.request.method"]).toBe("GET");
+  expect(logger.errors()[0]?.context["url.path"]).toBe("/schedulers");
+  expect(logger.errors()[0]?.context["http.response.status_code"]).toBe(503);
   await assertProblem(res, 503, "Service Unavailable");
 });
 
@@ -175,8 +173,8 @@ test("GET /schedulers は store が 500 の HTTPException を投げると原因�
 
   const res = await app.request("/schedulers");
 
-  assert.equal(logger.errors().length, 1);
-  assert.equal(logger.errors()[0]?.context["http.response.status_code"], 500);
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.context["http.response.status_code"]).toBe(500);
   await assertProblem(res, 500, "Internal Server Error");
 });
 
@@ -299,16 +297,16 @@ test("要求ごとに 1 行、http.request.method・url.path・http.response.sta
 
   const res = await app.request("/schedulers");
 
-  assert.equal(res.status, 200);
-  assert.equal(logger.lines.length, 1);
+  expect(res.status).toBe(200);
+  expect(logger.lines.length).toBe(1);
   const line = logger.lines[0];
-  assert.equal(line?.level, "info");
-  assert.equal(line?.msg, "要求を処理した。");
-  assert.equal(line?.context["http.request.method"], "GET");
-  assert.equal(line?.context["url.path"], "/schedulers");
-  assert.equal(line?.context["http.response.status_code"], 200);
-  assert.equal(typeof line?.context["todaimori.request.duration_ms"], "number");
-  assert.deepEqual(Object.keys(line?.context ?? {}).sort(), [
+  expect(line?.level).toBe("info");
+  expect(line?.msg).toBe("要求を処理した。");
+  expect(line?.context["http.request.method"]).toBe("GET");
+  expect(line?.context["url.path"]).toBe("/schedulers");
+  expect(line?.context["http.response.status_code"]).toBe(200);
+  expect(typeof line?.context["todaimori.request.duration_ms"]).toBe("number");
+  expect(Object.keys(line?.context ?? {}).sort()).toStrictEqual([
     "http.request.method",
     "http.response.status_code",
     "todaimori.request.duration_ms",
@@ -321,8 +319,8 @@ test("要求の行の path に query を含めない", async () => {
 
   await app.request("/schedulers?limit=1");
 
-  assert.equal(logger.lines.length, 1);
-  assert.equal(logger.lines[0]?.context["url.path"], "/schedulers");
+  expect(logger.lines.length).toBe(1);
+  expect(logger.lines[0]?.context["url.path"]).toBe("/schedulers");
 });
 
 test("定義に無い path (404) でも要求の行を出す", async () => {
@@ -330,11 +328,11 @@ test("定義に無い path (404) でも要求の行を出す", async () => {
 
   const res = await app.request("/nope");
 
-  assert.equal(res.status, 404);
-  assert.equal(logger.lines.length, 1);
-  assert.equal(logger.lines[0]?.level, "info");
-  assert.equal(logger.lines[0]?.context["url.path"], "/nope");
-  assert.equal(logger.lines[0]?.context["http.response.status_code"], 404);
+  expect(res.status).toBe(404);
+  expect(logger.lines.length).toBe(1);
+  expect(logger.lines[0]?.level).toBe("info");
+  expect(logger.lines[0]?.context["url.path"]).toBe("/nope");
+  expect(logger.lines[0]?.context["http.response.status_code"]).toBe(404);
 });
 
 test("不正な body (400) でも要求の行を出す", async () => {
@@ -346,14 +344,14 @@ test("不正な body (400) でも要求の行を出す", async () => {
     body: "{}",
   });
 
-  assert.equal(res.status, 400);
-  assert.equal(logger.errors().length, 0);
+  expect(res.status).toBe(400);
+  expect(logger.errors().length).toBe(0);
   // 断った理由の debug の行は別に出る。要求の行は info の 1 行だけ。
   const infos = logger.linesOf("info");
-  assert.equal(infos.length, 1);
-  assert.equal(infos[0]?.context["http.request.method"], "PUT");
-  assert.equal(infos[0]?.context["url.path"], "/schedulers/a");
-  assert.equal(infos[0]?.context["http.response.status_code"], 400);
+  expect(infos.length).toBe(1);
+  expect(infos[0]?.context["http.request.method"]).toBe("PUT");
+  expect(infos[0]?.context["url.path"]).toBe("/schedulers/a");
+  expect(infos[0]?.context["http.response.status_code"]).toBe(400);
 });
 
 test("例外で 500 になった要求は、失敗の行に加えて要求の行も出す", async () => {
@@ -377,11 +375,11 @@ test("例外で 500 になった要求は、失敗の行に加えて要求の行
 
   const res = await app.request("/schedulers");
 
-  assert.equal(res.status, 500);
-  assert.equal(logger.errors().length, 1);
+  expect(res.status).toBe(500);
+  expect(logger.errors().length).toBe(1);
   const infos = logger.lines.filter((line) => line.level === "info");
-  assert.equal(infos.length, 1);
-  assert.equal(infos[0]?.msg, "要求を処理した。");
-  assert.equal(infos[0]?.context["url.path"], "/schedulers");
-  assert.equal(infos[0]?.context["http.response.status_code"], 500);
+  expect(infos.length).toBe(1);
+  expect(infos[0]?.msg).toBe("要求を処理した。");
+  expect(infos[0]?.context["url.path"]).toBe("/schedulers");
+  expect(infos[0]?.context["http.response.status_code"]).toBe(500);
 });
