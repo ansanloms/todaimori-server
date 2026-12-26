@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import { Hono } from "hono";
 import * as v from "valibot";
 import type { Env, MiddlewareHandler } from "hono";
@@ -24,8 +23,8 @@ test("validateBody の check は、既定値の入った schema の出力を受�
     body: "{}",
   });
 
-  assert.equal(response.status, 200);
-  assert.deepEqual(received, [{ once: false }]);
+  expect(response.status).toBe(200);
+  expect(received).toStrictEqual([{ once: false }]);
 });
 
 // validatePageWith の入力型の key は直書きなので (宣言出力に valibot を出さないため)、pageSchema の key とのずれを型で検出する。

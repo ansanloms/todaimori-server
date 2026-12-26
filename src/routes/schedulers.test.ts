@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import type { createApp } from "../app.ts";
 import { ResponseFailure_invalidQuery } from "../examples/ResponseFailure.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
@@ -33,8 +32,8 @@ test("GET /schedulers は store の中身を返す", async () => {
 
   const res = await app.request("/schedulers");
 
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), {
+  expect(res.status).toBe(200);
+  expect(await res.json()).toStrictEqual({
     items: [scheduler],
     limit: 100,
     offset: 0,
@@ -56,8 +55,8 @@ test("GET は保存されている schedule をそのまま返す", async () => 
   }
 
   const list = await app.request("/schedulers");
-  assert.equal(list.status, 200);
-  assert.deepEqual(await list.json(), {
+  expect(list.status).toBe(200);
+  expect(await list.json()).toStrictEqual({
     items: legacy,
     limit: 100,
     offset: 0,
@@ -66,8 +65,8 @@ test("GET は保存されている schedule をそのまま返す", async () => 
 
   for (const item of legacy) {
     const one = await app.request(`/schedulers/${item.id}`);
-    assert.equal(one.status, 200);
-    assert.deepEqual(await one.json(), item);
+    expect(one.status).toBe(200);
+    expect(await one.json()).toStrictEqual(item);
   }
 });
 
@@ -76,8 +75,8 @@ test("GET /schedulers/{id} は在れば 200、無ければ 404 を返す", async
   await schedulers.put(scheduler.id, scheduler);
 
   const found = await app.request(`/schedulers/${scheduler.id}`);
-  assert.equal(found.status, 200);
-  assert.deepEqual(await found.json(), scheduler);
+  expect(found.status).toBe(200);
+  expect(await found.json()).toStrictEqual(scheduler);
 
   await assertProblem(
     await app.request("/schedulers/missing"),
@@ -103,13 +102,13 @@ test("PUT /schedulers/{id} は作成で 201、置き換えで 200 を返す", as
   const body = { input: scheduler.input, schedule: scheduler.schedule };
 
   const created = await put(app, scheduler.id, body);
-  assert.equal(created.status, 201);
-  assert.deepEqual(await created.json(), scheduler);
+  expect(created.status).toBe(201);
+  expect(await created.json()).toStrictEqual(scheduler);
 
   const replaced = await put(app, scheduler.id, { ...body, once: true });
-  assert.equal(replaced.status, 200);
-  assert.deepEqual(await replaced.json(), { ...scheduler, once: true });
-  assert.deepEqual(await schedulers.get(scheduler.id), {
+  expect(replaced.status).toBe(200);
+  expect(await replaced.json()).toStrictEqual({ ...scheduler, once: true });
+  expect(await schedulers.get(scheduler.id)).toStrictEqual({
     ...scheduler,
     once: true,
   });
@@ -161,7 +160,7 @@ test("PUT /schedulers/{id} は決して来ない式を受け付ける", async ()
 
   const res = await put(app, "a", { input: "a", schedule: "0 0 31 2 *" });
 
-  assert.equal(res.status, 201);
+  expect(res.status).toBe(201);
 });
 
 test("PUT /schedulers/{id} は定義に合わない body に 400 を返す", async () => {
@@ -181,7 +180,7 @@ test("PUT /schedulers/{id} は壊れた JSON に detail 無しの 400 を返す"
 
   const res = await put(app, "a", "{");
 
-  assert.equal(logger.errors().length, 0);
+  expect(logger.errors().length).toBe(0);
   await assertProblem(res, 400, "Bad Request");
 });
 
@@ -205,12 +204,12 @@ test("PUT /schedulers/{id} は Content-Type が application/json でない要求
       body: new TextEncoder().encode(body),
     });
     if (contentType === undefined) {
-      assert.equal(req.headers.has("content-type"), false);
+      expect(req.headers.has("content-type")).toBe(false);
     }
     const res = await app.request(req);
     await assertProblem(res, 400, "Bad Request");
   }
-  assert.equal((await app.request("/schedulers/a")).status, 404);
+  expect((await app.request("/schedulers/a")).status).toBe(404);
 });
 
 test("PUT /schedulers/{id} はパラメータ付きや大文字の application/json を受ける", async () => {
@@ -230,7 +229,7 @@ test("PUT /schedulers/{id} はパラメータ付きや大文字の application/j
       headers: { "Content-Type": contentType },
       body,
     });
-    assert.equal(res.status, 201);
+    expect(res.status).toBe(201);
   }
 });
 test("DELETE /schedulers/{id} は消したら 204、無ければ 404 を返す", async () => {
@@ -240,8 +239,8 @@ test("DELETE /schedulers/{id} は消したら 204、無ければ 404 を返す",
   const deleted = await app.request(`/schedulers/${scheduler.id}`, {
     method: "DELETE",
   });
-  assert.equal(deleted.status, 204);
-  assert.equal(await deleted.text(), "");
+  expect(deleted.status).toBe(204);
+  expect(await deleted.text()).toBe("");
 
   await assertProblem(
     await app.request(`/schedulers/${scheduler.id}`, { method: "DELETE" }),
@@ -269,10 +268,13 @@ test("PUT の後に scheduling.set、DELETE の後に scheduling.remove が呼�
     input: scheduler.input,
     schedule: scheduler.schedule,
   });
-  assert.deepEqual(calls, [`set:${scheduler.id}`]);
+  expect(calls).toStrictEqual([`set:${scheduler.id}`]);
 
   await app.request(`/schedulers/${scheduler.id}`, { method: "DELETE" });
-  assert.deepEqual(calls, [`set:${scheduler.id}`, `remove:${scheduler.id}`]);
+  expect(calls).toStrictEqual([
+    `set:${scheduler.id}`,
+    `remove:${scheduler.id}`,
+  ]);
 });
 
 test("PUT が 400、DELETE が 404 のときは scheduling を呼ばない", async () => {
@@ -282,7 +284,7 @@ test("PUT が 400、DELETE が 404 のときは scheduling を呼ばない", asy
   await put(app, "-bad", { input: "a", schedule: "0 8 * * *" });
   await app.request(`/schedulers/${scheduler.id}`, { method: "DELETE" });
 
-  assert.deepEqual(calls, []);
+  expect(calls).toStrictEqual([]);
 });
 
 test("手での発火は繋がっている client に data だけの行で届く", async () => {
@@ -292,11 +294,11 @@ test("手での発火は繋がっている client に data だけの行で届く
 
   const received = readEvent(reader);
   const res = await trigger(app, scheduler.id);
-  assert.equal(res.status, 204);
+  expect(res.status).toBe(204);
   const text = await received;
 
-  assert.equal(text, TRIGGERED);
-  assert.doesNotMatch(text, /^(event|id|retry):/m);
+  expect(text).toBe(TRIGGERED);
+  expect(text).not.toMatch(/^(event|id|retry):/m);
 
   await reader.cancel();
 });
@@ -309,10 +311,10 @@ test("手での発火は繋がっている全 client に届く", async () => {
 
   const receivedA = readEvent(a.reader);
   const receivedB = readEvent(b.reader);
-  assert.equal((await trigger(app, scheduler.id)).status, 204);
+  expect((await trigger(app, scheduler.id)).status).toBe(204);
 
-  assert.equal(await receivedA, TRIGGERED);
-  assert.equal(await receivedB, TRIGGERED);
+  expect(await receivedA).toBe(TRIGGERED);
+  expect(await receivedB).toBe(TRIGGERED);
 
   await a.reader.cancel();
   await b.reader.cancel();
@@ -324,8 +326,8 @@ test("誰も繋がっていなくても手での発火は 204 を返す", async 
 
   const res = await trigger(app, scheduler.id);
 
-  assert.equal(res.status, 204);
-  assert.equal(await res.text(), "");
+  expect(res.status).toBe(204);
+  expect(await res.text()).toBe("");
 });
 
 test("once が true の定義は手での発火の後も残る", async () => {
@@ -333,9 +335,9 @@ test("once が true の定義は手での発火の後も残る", async () => {
   const once: Scheduler = { ...scheduler, once: true };
   await schedulers.put(once.id, once);
 
-  assert.equal((await trigger(app, once.id)).status, 204);
+  expect((await trigger(app, once.id)).status).toBe(204);
 
-  assert.deepEqual(await schedulers.get(once.id), once);
+  expect(await schedulers.get(once.id)).toStrictEqual(once);
 });
 
 test("手での発火は、定義が無ければ 404、ID が不正なら 400 を返す", async () => {
@@ -368,14 +370,19 @@ test("GET /schedulers は limit・offset で items を切り出し、count は�
 
   const res = await app.request("/schedulers?limit=1&offset=1");
 
-  assert.equal(res.status, 200);
+  expect(res.status).toBe(200);
   const page = (await res.json()) as { items: unknown[] };
-  assert.equal(page.items.length, 1);
-  assert.deepEqual(page, { items: page.items, limit: 1, offset: 1, count: 3 });
+  expect(page.items.length).toBe(1);
+  expect(page as unknown).toStrictEqual({
+    items: page.items,
+    limit: 1,
+    offset: 1,
+    count: 3,
+  });
   const all = (await (await app.request("/schedulers")).json()) as {
     items: unknown[];
   };
-  assert.deepEqual(page.items, [all.items[1]]);
+  expect(page.items).toStrictEqual([all.items[1]]);
 });
 
 test("GET /schedulers は limit=0 なら items を空にし、count は総件数のままにする", async () => {
@@ -383,9 +390,9 @@ test("GET /schedulers は limit=0 なら items を空にし、count は総件数
 
   const res = await app.request("/schedulers?limit=0");
 
-  assert.equal(res.status, 200);
+  expect(res.status).toBe(200);
   const page = await res.json();
-  assert.deepEqual(page, { items: [], limit: 0, offset: 0, count: 3 });
+  expect(page).toStrictEqual({ items: [], limit: 0, offset: 0, count: 3 });
 });
 
 test("GET /schedulers は offset が総件数以上なら items を空にし、count は総件数のままにする", async () => {
@@ -393,8 +400,8 @@ test("GET /schedulers は offset が総件数以上なら items を空にし、c
 
   const res = await app.request("/schedulers?offset=3");
 
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), {
+  expect(res.status).toBe(200);
+  expect(await res.json()).toStrictEqual({
     items: [],
     limit: 100,
     offset: 3,

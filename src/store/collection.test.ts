@@ -1,9 +1,8 @@
-import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import { schedulerSchema } from "../schemas/Scheduler.ts";
 import { createCollection } from "./collection.ts";
@@ -21,25 +20,24 @@ test("put は作成と置き換えで created が変わり、get と list で読
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
 
-  assert.equal(await schedulers.get(morning.id), undefined);
-  assert.deepEqual(await schedulers.put(evening.id, evening), {
+  expect(await schedulers.get(morning.id)).toBe(undefined);
+  expect(await schedulers.put(evening.id, evening)).toStrictEqual({
     created: true,
   });
-  assert.deepEqual(await schedulers.put(morning.id, morning), {
+  expect(await schedulers.put(morning.id, morning)).toStrictEqual({
     created: true,
   });
-  assert.deepEqual(
+  expect(
     await schedulers.put(morning.id, { ...morning, once: true }),
-    {
-      created: false,
-    },
-  );
+  ).toStrictEqual({
+    created: false,
+  });
 
-  assert.deepEqual(await schedulers.get(morning.id), {
+  expect(await schedulers.get(morning.id)).toStrictEqual({
     ...morning,
     once: true,
   });
-  assert.deepEqual(await schedulers.list(), [
+  expect(await schedulers.list()).toStrictEqual([
     evening,
     { ...morning, once: true },
   ]);
@@ -53,10 +51,9 @@ test("list は登録の順によらず ID の昇順で返す", async () => {
     await schedulers.put(id, { ...morning, id });
   }
 
-  assert.deepEqual(
+  expect(
     (await schedulers.list()).map((scheduler) => scheduler.id),
-    [...ids].sort(),
-  );
+  ).toStrictEqual([...ids].sort());
 });
 
 test("delete は在れば true、無ければ false を返す", async () => {
@@ -64,9 +61,9 @@ test("delete は在れば true、無ければ false を返す", async () => {
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
   await schedulers.put(morning.id, morning);
 
-  assert.equal(await schedulers.delete(morning.id), true);
-  assert.equal(await schedulers.get(morning.id), undefined);
-  assert.equal(await schedulers.delete(morning.id), false);
+  expect(await schedulers.delete(morning.id)).toBe(true);
+  expect(await schedulers.get(morning.id)).toBe(undefined);
+  expect(await schedulers.delete(morning.id)).toBe(false);
 });
 
 test("ファイルに書いて閉じて開き直しても読める", async () => {
@@ -82,7 +79,7 @@ test("ファイルに書いて閉じて開き直しても読める", async () =>
 
     const second = openDatabase(path);
     const schedulers = createCollection(second, "schedulers", schedulerSchema);
-    assert.deepEqual(await schedulers.get(morning.id), morning);
+    expect(await schedulers.get(morning.id)).toStrictEqual(morning);
     second.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -97,8 +94,8 @@ test("body が schema に合わない行を読むと例外になる", async () =
   );
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
 
-  await assert.rejects(schedulers.get("broken"));
-  await assert.rejects(schedulers.list());
+  await expect(schedulers.get("broken")).rejects.toThrow();
+  await expect(schedulers.list()).rejects.toThrow();
 });
 
 test("schema に合わない行の例外は table・id・項目の path を持ち、値を持たない", async () => {
@@ -111,14 +108,17 @@ test("schema に合わない行の例外は table・id・項目の path を持�
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
 
   for (const run of [() => schedulers.get("broken"), () => schedulers.list()]) {
-    await assert.rejects(run, (error: Error) => {
-      assert.match(error.message, /schedulers/);
-      assert.match(error.message, /broken/);
-      assert.match(error.message, /once/);
-      assert.ok(!error.message.includes(marker));
-      assert.equal(error.cause, undefined);
-      return true;
-    });
+    const error = await run().then(
+      () => {
+        throw new Error("例外が投げられなかった。");
+      },
+      (e: unknown) => e as Error,
+    );
+    expect(error.message).toMatch(/schedulers/);
+    expect(error.message).toMatch(/broken/);
+    expect(error.message).toMatch(/once/);
+    expect(error.message.includes(marker)).toBeFalsy();
+    expect(error.cause).toBe(undefined);
   }
 });
 
@@ -132,12 +132,15 @@ test("JSON として読めない body の例外は値を持たない", async () 
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
 
   for (const run of [() => schedulers.get("broken"), () => schedulers.list()]) {
-    await assert.rejects(run, (error: Error) => {
-      assert.match(error.message, /broken/);
-      assert.ok(!error.message.includes(marker));
-      assert.equal(error.cause, undefined);
-      return true;
-    });
+    const error = await run().then(
+      () => {
+        throw new Error("例外が投げられなかった。");
+      },
+      (e: unknown) => e as Error,
+    );
+    expect(error.message).toMatch(/broken/);
+    expect(error.message.includes(marker)).toBeFalsy();
+    expect(error.cause).toBe(undefined);
   }
 });
 
@@ -149,7 +152,7 @@ test("user_version が 2 より大きいファイルを開くと例外になる"
     raw.exec("pragma user_version = 3");
     raw.close();
 
-    assert.throws(() => openDatabase(path));
+    expect(() => openDatabase(path)).toThrow();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -163,14 +166,13 @@ test("table の作成に失敗したら user_version を 0 のまま残す", () 
     raw.exec("create table schedulers (id text)");
     raw.close();
 
-    assert.throws(() => openDatabase(path), /already exists/);
+    expect(() => openDatabase(path)).toThrow(/already exists/);
 
     const check = new DatabaseSync(path);
     try {
-      assert.equal(
+      expect(
         Number(check.prepare("pragma user_version").get()?.user_version),
-        0,
-      );
+      ).toBe(0);
     } finally {
       check.close();
     }
@@ -189,12 +191,11 @@ test("負の版のファイルを開くと schedulers と conversations の両�
 
     const db = openDatabase(path);
     try {
-      assert.deepEqual(db.prepare("select * from schedulers").all(), []);
-      assert.deepEqual(db.prepare("select * from conversations").all(), []);
-      assert.equal(
+      expect(db.prepare("select * from schedulers").all()).toStrictEqual([]);
+      expect(db.prepare("select * from conversations").all()).toStrictEqual([]);
+      expect(
         Number(db.prepare("pragma user_version").get()?.user_version),
-        2,
-      );
+      ).toBe(2);
     } finally {
       db.close();
     }

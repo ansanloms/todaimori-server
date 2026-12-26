@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { jest, onTestFinished, spyOn, test } from "bun:test";
+import { jest, onTestFinished, spyOn, test, expect } from "bun:test";
 import type { EngineEvent } from "../engine/engine.ts";
 import {
   TRIGGERED,
@@ -21,8 +20,8 @@ test("GET /events は 200 と text/event-stream を返す", async () => {
   const { app } = setup();
   const { res, reader } = await connect(app);
 
-  assert.equal(res.status, 200);
-  assert.match(res.headers.get("content-type") ?? "", /^text\/event-stream/);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type") ?? "").toMatch(/^text\/event-stream/);
 
   await reader.cancel();
 });
@@ -32,11 +31,10 @@ test("GET /events は接続で 1 行、切断で 1 行を info で出し、切�
   const { reader } = await connect(app);
 
   // debug の行 (再現) は数えない。
-  assert.equal(logger.linesOf("info").length, 1);
-  assert.equal(logger.linesOf("info")[0]?.msg, "要求を処理した。");
-  assert.equal(logger.linesOf("info")[0]?.context["url.path"], "/events");
-  assert.equal(
-    logger.linesOf("info")[0]?.context["http.response.status_code"],
+  expect(logger.linesOf("info").length).toBe(1);
+  expect(logger.linesOf("info")[0]?.msg).toBe("要求を処理した。");
+  expect(logger.linesOf("info")[0]?.context["url.path"]).toBe("/events");
+  expect(logger.linesOf("info")[0]?.context["http.response.status_code"]).toBe(
     200,
   );
 
@@ -48,15 +46,14 @@ test("GET /events は接続で 1 行、切断で 1 行を info で出し、切�
     await new Promise((resolve) => setImmediate(resolve));
   }
 
-  assert.equal(logger.linesOf("info").length, 2);
+  expect(logger.linesOf("info").length).toBe(2);
   const line = logger.linesOf("info")[1];
-  assert.equal(line?.msg, "イベントの購読が切れた。");
-  assert.equal(line?.context["url.path"], "/events");
-  assert.equal(
-    typeof line?.context["todaimori.subscription.duration_ms"],
+  expect(line?.msg).toBe("イベントの購読が切れた。");
+  expect(line?.context["url.path"]).toBe("/events");
+  expect(typeof line?.context["todaimori.subscription.duration_ms"]).toBe(
     "number",
   );
-  assert.equal(line?.context["todaimori.subscription.close_reason"], "client");
+  expect(line?.context["todaimori.subscription.close_reason"]).toBe("client");
 });
 
 test("server を止めて閉じた切断の行には、その理由を添える", async () => {
@@ -76,9 +73,8 @@ test("server を止めて閉じた切断の行には、その理由を添える"
   const closed = logger.lines.filter(
     (line) => line.msg === "イベントの購読が切れた。",
   );
-  assert.equal(closed.length, 1);
-  assert.equal(
-    closed[0]?.context["todaimori.subscription.close_reason"],
+  expect(closed.length).toBe(1);
+  expect(closed[0]?.context["todaimori.subscription.close_reason"]).toBe(
     "server-close",
   );
 });
@@ -95,23 +91,22 @@ test("GET /events は再現が失敗すると、失敗を logger に出し、con
 
   const { reader } = await connect(app);
   // 接続が閉じれば、body は終わる。
-  assert.equal((await reader.read()).done, true);
+  expect((await reader.read()).done).toBe(true);
   await until(() => logger.errors().length > 0);
 
-  assert.equal(consoleError.mock.calls.length, 0);
-  assert.equal(logger.errors().length, 1);
-  assert.equal(logger.errors()[0]?.msg, "イベントの購読の再現に失敗した。");
-  assert.equal(logger.errors()[0]?.context["url.path"], "/events");
-  assert.equal(logger.errors()[0]?.context.err, thrown);
+  expect(consoleError.mock.calls.length).toBe(0);
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe("イベントの購読の再現に失敗した。");
+  expect(logger.errors()[0]?.context["url.path"]).toBe("/events");
+  expect(logger.errors()[0]?.context.err).toBe(thrown);
   const closed = logger.lines.filter(
     (line) => line.msg === "イベントの購読が切れた。",
   );
-  assert.equal(closed.length, 1);
-  assert.equal(
-    closed[0]?.context["todaimori.subscription.close_reason"],
+  expect(closed.length).toBe(1);
+  expect(closed[0]?.context["todaimori.subscription.close_reason"]).toBe(
     "replay-failed",
   );
-  assert.equal(subscriptions(), 0);
+  expect(subscriptions()).toBe(0);
 });
 
 test("GET /events は再現の後に想定しない例外が起きても、後始末をして、失敗と切断を 1 行ずつ出し、接続を閉じる", async () => {
@@ -144,45 +139,41 @@ test("GET /events は再現の後に想定しない例外が起きても、後�
 
   const { reader } = await connect(app);
   await until(() => subscriptions() === 1);
-  assert.equal(registered, 1);
+  expect(registered).toBe(1);
   events.publish({ bad: 1n } as never);
   open();
   // 接続が閉じれば、body は終わる。
-  assert.equal((await reader.read()).done, true);
+  expect((await reader.read()).done).toBe(true);
   await until(() => logger.errors().length > 0);
 
-  assert.equal(consoleError.mock.calls.length, 0);
-  assert.equal(logger.errors().length, 1);
-  assert.equal(
-    logger.errors()[0]?.msg,
+  expect(consoleError.mock.calls.length).toBe(0);
+  expect(logger.errors().length).toBe(1);
+  expect(logger.errors()[0]?.msg).toBe(
     "イベントの購読の処理で想定しない例外が起きた。",
   );
-  assert.equal(logger.errors()[0]?.context["url.path"], "/events");
-  assert.ok(logger.errors()[0]?.context.err instanceof TypeError);
+  expect(logger.errors()[0]?.context["url.path"]).toBe("/events");
+  expect(logger.errors()[0]?.context.err).toBeInstanceOf(TypeError);
   const closed = logger.lines.filter(
     (line) => line.msg === "イベントの購読が切れた。",
   );
-  assert.equal(closed.length, 1);
-  assert.equal(
-    closed[0]?.context["todaimori.subscription.close_reason"],
+  expect(closed.length).toBe(1);
+  expect(closed[0]?.context["todaimori.subscription.close_reason"]).toBe(
     "error",
   );
   // 切断の行が先、失敗の行が後。再現の失敗と同じ順。
-  assert.equal(
+  expect(
     logger.lines.indexOf(closed[0]!) <
       logger.lines.indexOf(logger.errors()[0]!),
-    true,
-  );
-  assert.equal(subscriptions(), 0);
-  assert.equal(registered, 0);
-  assert.ok(clearIntervalMock.mock.calls.length >= 1);
+  ).toBe(true);
+  expect(subscriptions()).toBe(0);
+  expect(registered).toBe(0);
+  expect(clearIntervalMock.mock.calls.length).toBeGreaterThanOrEqual(1);
   // 登録が外れているので、closeAll は何も閉じず、切断の行も増えない。
   await streams.closeAll();
-  assert.equal(
+  expect(
     logger.lines.filter((line) => line.msg === "イベントの購読が切れた。")
       .length,
-    1,
-  );
+  ).toBe(1);
 });
 
 test("HEAD /events は 200 と text/event-stream を返し、購読も timer も残さない", async () => {
@@ -192,12 +183,12 @@ test("HEAD /events は 200 と text/event-stream を返し、購読も timer も
 
   const res = await app.request("/events", { method: "HEAD" });
 
-  assert.equal(res.status, 200);
-  assert.match(res.headers.get("content-type") ?? "", /^text\/event-stream/);
-  assert.equal(await res.text(), "");
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type") ?? "").toMatch(/^text\/event-stream/);
+  expect(await res.text()).toBe("");
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(subscriptions(), 0);
-  assert.equal(setIntervalMock.mock.calls.length, 0);
+  expect(subscriptions()).toBe(0);
+  expect(setIntervalMock.mock.calls.length).toBe(0);
 });
 
 test("15 秒経つと keep-alive のコメント行が届く", async () => {
@@ -209,7 +200,7 @@ test("15 秒経つと keep-alive のコメント行が届く", async () => {
   const received = readEvent(reader);
   jest.advanceTimersByTime(15000);
 
-  assert.equal(await received, ": keep-alive\n\n");
+  expect(await received).toBe(": keep-alive\n\n");
 
   await reader.cancel();
 });
@@ -219,13 +210,13 @@ test("切断すると keep-alive の timer を止める", async () => {
   onTestFinished(() => clearIntervalMock.mockRestore());
   const { app } = setup();
   const { reader } = await connect(app);
-  assert.equal(clearIntervalMock.mock.calls.length, 0);
+  expect(clearIntervalMock.mock.calls.length).toBe(0);
 
   await reader.cancel();
   // onAbort の処理が回るのを待つ。
   await new Promise((resolve) => setImmediate(resolve));
 
-  assert.equal(clearIntervalMock.mock.calls.length, 1);
+  expect(clearIntervalMock.mock.calls.length).toBe(1);
 });
 
 test("切断すると購読が外れ、残った接続には発火が届く", async () => {
@@ -233,22 +224,22 @@ test("切断すると購読が外れ、残った接続には発火が届く", as
   await schedulers.put(scheduler.id, scheduler);
   const a = await connect(app);
   const b = await connect(app);
-  assert.equal(subscriptions(), 2);
+  expect(subscriptions()).toBe(2);
 
   await a.reader.cancel();
   // onAbort の処理が回るのを待つ。
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(subscriptions(), 1);
+  expect(subscriptions()).toBe(1);
 
   const receivedB = readEvent(b.reader);
-  assert.equal((await trigger(app, scheduler.id)).status, 204);
-  assert.equal(await receivedB, TRIGGERED);
+  expect((await trigger(app, scheduler.id)).status).toBe(204);
+  expect(await receivedB).toBe(TRIGGERED);
   // 切断した側の reader は閉じている。
-  assert.deepEqual(await a.reader.read(), { done: true, value: undefined });
+  expect(await a.reader.read()).toStrictEqual({ done: true, value: undefined });
 
   await b.reader.cancel();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(subscriptions(), 0);
+  expect(subscriptions()).toBe(0);
 });
 
 test("GET /events は接続直後に、実行中の会話の conversation.running を流す", async () => {
@@ -264,15 +255,15 @@ test("GET /events は接続直後に、実行中の会話の conversation.runnin
   const { reader } = await connect(app);
   const next = jsonEvents(reader);
 
-  assert.deepEqual(await next(), {
+  expect(await next()).toStrictEqual({
     type: "conversation.running",
     conversation: { id: "chat:1", config },
   });
   // 再現の後の出来事は、再現の後に流れる。
   open();
   const created = await next();
-  assert.equal(created.type, "message.created");
-  assert.equal((await next()).type, "conversation.idle");
+  expect(created.type).toBe("message.created");
+  expect((await next()).type).toBe("conversation.idle");
   await reader.cancel();
 });
 
@@ -288,18 +279,19 @@ test("GET /events は接続直後の conversation.running に、実行中の入�
   const next = jsonEvents(reader);
   const replayed = [await next(), await next()];
 
-  assert.deepEqual(
+  expect(
     replayed.find((event) => event.conversation.id === "chat:1"),
-    {
-      type: "conversation.running",
-      conversation: { id: "chat:1", config },
-      correlationId: "id-1",
-    },
-  );
-  assert.deepEqual(
+  ).toStrictEqual({
+    type: "conversation.running",
+    conversation: { id: "chat:1", config },
+    correlationId: "id-1",
+  });
+  expect(
     replayed.find((event) => event.conversation.id === "chat:2"),
-    { type: "conversation.running", conversation: { id: "chat:2", config } },
-  );
+  ).toStrictEqual({
+    type: "conversation.running",
+    conversation: { id: "chat:2", config },
+  });
   await reader.cancel();
 });
 
@@ -365,7 +357,7 @@ test("GET /events は接続直後に、待っている承認と質問の request
   const next = jsonEvents(reader);
   const replayed = [await next(), await next(), await next()];
 
-  assert.deepEqual(replayed.map((event) => event.type).sort(), [
+  expect(replayed.map((event) => event.type).sort()).toStrictEqual([
     "approval.requested",
     "conversation.running",
     "question.requested",
@@ -373,22 +365,20 @@ test("GET /events は接続直後に、待っている承認と質問の request
   const running = replayed.find(
     (event) => event.type === "conversation.running",
   );
-  assert.equal(running.conversation.id, "chat:2");
-  assert.deepEqual(
+  expect(running.conversation.id).toBe("chat:2");
+  expect(
     replayed.find((event) => event.type === "approval.requested").approval,
-    approvals[0],
-  );
-  assert.deepEqual(
+  ).toStrictEqual(approvals[0]);
+  expect(
     replayed.find((event) => event.type === "question.requested").question,
-    questions[0],
-  );
+  ).toStrictEqual(questions[0]);
   await reader.cancel();
 });
 
 test("読まない接続に上限を超えて流すと、購読が外れ、reader は終端に達する", async () => {
   const { app, events, subscriptions, logger } = setup();
   const { reader } = await connect(app);
-  assert.equal(subscriptions(), 1);
+  expect(subscriptions()).toBe(1);
 
   for (let i = 0; i <= MAX_PENDING_WRITES + 1; i += 1) {
     events.publish({
@@ -398,16 +388,14 @@ test("読まない接続に上限を超えて流すと、購読が外れ、reade
     });
   }
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(subscriptions(), 0);
+  expect(subscriptions()).toBe(0);
   const warns = logger.linesOf("warn");
-  assert.equal(warns.length, 1);
-  assert.equal(
-    warns[0]?.msg,
+  expect(warns.length).toBe(1);
+  expect(warns[0]?.msg).toBe(
     "送れていない書き込みが上限を超えたので購読を切った。",
   );
-  assert.equal(warns[0]?.context["url.path"], "/events");
-  assert.equal(
-    warns[0]?.context["todaimori.subscription.pending_count"],
+  expect(warns[0]?.context["url.path"]).toBe("/events");
+  expect(warns[0]?.context["todaimori.subscription.pending_count"]).toBe(
     MAX_PENDING_WRITES + 1,
   );
 
@@ -434,10 +422,10 @@ test("読まない接続でも、送れていない書き込みが上限ちょ�
   for (let i = 0; i < MAX_PENDING_WRITES; i += 1) {
     publish();
   }
-  assert.equal(subscriptions(), 1);
+  expect(subscriptions()).toBe(1);
 
   publish();
-  assert.equal(subscriptions(), 0);
+  expect(subscriptions()).toBe(0);
 
   await reader.cancel();
 });
@@ -453,9 +441,9 @@ test("読む接続は、上限を超える件数を流しても切れない", as
       scheduler,
       trigger: "manual",
     });
-    assert.equal(await received, TRIGGERED);
+    expect(await received).toBe(TRIGGERED);
   }
-  assert.equal(subscriptions(), 1);
+  expect(subscriptions()).toBe(1);
 
   await reader.cancel();
 });
@@ -495,9 +483,11 @@ testWithContext(
       // 前提として、close が上限まで掛かった (上限の経路を通った) ことを確かめる。
       const started = performance.now();
       await streams.closeAll();
-      assert.ok(performance.now() - started >= closeTimeoutMs - 10);
+      expect(performance.now() - started).toBeGreaterThanOrEqual(
+        closeTimeoutMs - 10,
+      );
 
-      assert.equal(await closesWithin(2_000), "closed");
+      expect(await closesWithin(2_000)).toBe("closed");
     } finally {
       dispose();
     }
@@ -527,11 +517,11 @@ test("実際の server で、読まない client の未送信が上限を超え�
       });
     }
     // 上限を超えて切られると、購読が外れる。
-    assert.equal(subscriptions(), 0);
+    expect(subscriptions()).toBe(0);
 
     await streams.closeAll();
 
-    assert.equal(await closesWithin(2_000), "closed");
+    expect(await closesWithin(2_000)).toBe("closed");
   } finally {
     dispose();
   }
@@ -547,6 +537,6 @@ test("再現で書けた分の数を debug で出す", async () => {
   const replay = logger
     .linesOf("debug")
     .find((line) => line.msg === "購読の直後に状態を流し直した。");
-  assert.equal(replay?.context["todaimori.subscription.replay_count"], 1);
+  expect(replay?.context["todaimori.subscription.replay_count"]).toBe(1);
   await reader.cancel();
 });

@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import { createDefinitionApp, generateDefinition } from "./openapi.ts";
 
 type Obj = Record<string, any>;
@@ -28,8 +27,5 @@ test("登録済みの route は、すべて生成した定義にある", async (
     ),
   ];
 
-  assert.deepEqual(
-    registered.filter((name) => !defined.has(name)),
-    [],
-  );
+  expect(registered.filter((name) => !defined.has(name))).toStrictEqual([]);
 });
