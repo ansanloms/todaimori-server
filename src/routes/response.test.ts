@@ -5,17 +5,20 @@ import type { ResponsesOf } from "./response.ts";
 import { responseGetSchedulersSchema } from "../schemas/ResponseGetSchedulers.ts";
 
 // 応答の宣言。route の describeRoute に書くものと同じ形で、handler の戻り値の型を導く。
-const _getSchedulersResponses = {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 型としてだけ使う。
+const getSchedulersResponses = {
   200: json("", responseGetSchedulersSchema, {}),
   500: problemResponse("", {}),
 };
-const _deleteSchedulersIdResponses = {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 型としてだけ使う。
+const deleteSchedulersIdResponses = {
   204: empty(""),
   400: problemResponse("", {}),
   404: problemResponse("", {}),
   500: problemResponse("", {}),
 };
-const _postConversationsIdInputsResponses = {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 型としてだけ使う。
+const postConversationsIdInputsResponses = {
   202: empty(""),
   400: problemResponse("", {}),
   404: problemResponse("", {}),
@@ -24,7 +27,7 @@ const _postConversationsIdInputsResponses = {
 
 type Handler = (
   c: Context,
-) => Promise<ResponsesOf<typeof _getSchedulersResponses>>;
+) => Promise<ResponsesOf<typeof getSchedulersResponses>>;
 
 // 型の検査。実行時の挙動は見ず、`bun run check` が通ることで確かめる。
 test("定義にある status と body の組だけが型を通る", () => {
@@ -42,7 +45,7 @@ test("定義にある status と body の組だけが型を通る", () => {
 
 type DeleteHandler = (
   c: Context,
-) => Promise<ResponsesOf<typeof _deleteSchedulersIdResponses>>;
+) => Promise<ResponsesOf<typeof deleteSchedulersIdResponses>>;
 
 // body を持たない status は "body" の応答で受ける。
 test("body を持たない status は c.body(null, 204) だけが型を通る", () => {
@@ -59,7 +62,7 @@ test("body を持たない status は c.body(null, 204) だけが型を通る", 
 
 type InputsHandler = (
   c: Context,
-) => Promise<ResponsesOf<typeof _postConversationsIdInputsResponses>>;
+) => Promise<ResponsesOf<typeof postConversationsIdInputsResponses>>;
 
 // body が unknown の status (202 等) も "body" の応答で受ける。
 test("body が unknown の status は c.body(null, 202) だけが型を通る", () => {
