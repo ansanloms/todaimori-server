@@ -5,7 +5,6 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { silentLogger } from "../logging/logging.ts";
 import type { Logger } from "../logging/logging.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
 import type { QuestionAnswer } from "../schemas/QuestionAnswer.ts";
@@ -75,10 +74,10 @@ export interface Engine {
 //   result が失敗を報告していなくても、最後まで回してから失敗として throw する。
 //   result が失敗を報告していれば、そちらの失敗だけを throw する (2 回数えない)。
 // result が来たら、logger に debug で残す (SDK の message 1 件ごとには出さない)。
-export async function* toEngineEvents(
+async function* toEngineEvents(
   messages: AsyncIterable<SDKMessage>,
-  previousSessionId?: string,
-  logger: Logger = silentLogger,
+  previousSessionId: string | undefined,
+  logger: Logger,
 ): AsyncGenerator<EngineEvent> {
   let sessionId = previousSessionId;
   let failure: Error | undefined;
@@ -170,7 +169,7 @@ export async function* toEngineEvents(
 
 // query に渡す options を組み立てる。query は呼ばない。
 // canUseTool は渡さない。run が足す。
-export function buildQueryOptions(
+function buildQueryOptions(
   deps: { cwd: string; configDir: string },
   input: { config: ConversationConfig; sessionId?: string },
 ): Options {
