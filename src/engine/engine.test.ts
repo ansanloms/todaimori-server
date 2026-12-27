@@ -1,8 +1,8 @@
 import { mock, onTestFinished, spyOn, test, expect } from "bun:test";
-import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { buildQueryOptions, toEngineEvents } from "./engine.ts";
+import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { EngineEvent } from "./engine.ts";
 import { silentLogger } from "../logging/logging.ts";
+import type { Logger } from "../logging/logging.ts";
 import { recordingLogger } from "../testing/logger.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
 
@@ -32,15 +32,27 @@ async function* stream(...messages: SDKMessage[]) {
   yield* messages;
 }
 
+// query が messages を返すときの、createClaudeEngine の run の event の列。
+function runEvents(
+  messages: AsyncIterable<SDKMessage>,
+  sessionId?: string,
+  logger: Logger = silentLogger,
+): AsyncIterable<EngineEvent> {
+  onTestFinished(() => void fakeSdk.query.mockClear());
+  fakeSdk.query.mockImplementationOnce(() =>
+    Object.assign(messages, { close() {} }),
+  );
+  return createClaudeEngine({ ...deps, logger }).run({
+    ...runInput(new AbortController().signal),
+    sessionId,
+  });
+}
+
 async function collectRaw(
   messages: AsyncIterable<SDKMessage>,
   previousSessionId?: string,
 ): Promise<EngineEvent[]> {
-  const events: EngineEvent[] = [];
-  for await (const event of toEngineEvents(messages, previousSessionId)) {
-    events.push(event);
-  }
-  return events;
+  return drain(runEvents(messages, previousSessionId));
 }
 
 // messageId が空でない文字列であることを確かめ、比べやすいよう "<id>" に置き換える。
@@ -166,7 +178,7 @@ test("error を持つ assistant message の文は出さず、成功の result �
 
   await expect(
     (async () => {
-      for await (const event of toEngineEvents(
+      for await (const event of runEvents(
         stream(
           assistantWithError("Please run /login", "authentication_failed"),
           assistant([text("本体の文")]),
@@ -230,7 +242,7 @@ test("error の result は stream を最後まで回してから throw する", 
 
   await expect(
     (async () => {
-      for await (const event of toEngineEvents(messages(), "s1")) {
+      for await (const event of runEvents(messages(), "s1")) {
         events.push(event);
       }
     })(),
@@ -295,8 +307,26 @@ test("error の result の後に SDK が throw したら、その throw だけ�
 const deps = { cwd: "/work", configDir: "/conf", logger: silentLogger };
 const baseConfig = { model: "m", effort: "high" } as ConversationConfig;
 
-test("buildQueryOptions: config.systemPrompt が無ければ append を持たない", () => {
-  const options = buildQueryOptions(deps, { config: baseConfig });
+// run が query に渡す options。
+async function queryOptions(input: {
+  config: ConversationConfig;
+  sessionId?: string;
+}): Promise<Options> {
+  onTestFinished(() => void fakeSdk.query.mockClear());
+  fakeSdk.query.mockImplementationOnce(() =>
+    Object.assign(stream(), { close() {} }),
+  );
+  await drain(
+    createClaudeEngine(deps).run({
+      ...runInput(new AbortController().signal),
+      ...input,
+    }),
+  );
+  return (fakeSdk.query.mock.calls.at(-1)![0] as { options: Options }).options;
+}
+
+test("run: config.systemPrompt が無ければ append を持たない", async () => {
+  const options = await queryOptions({ config: baseConfig });
 
   expect(options.systemPrompt).toStrictEqual({
     type: "preset",
@@ -305,8 +335,8 @@ test("buildQueryOptions: config.systemPrompt が無ければ append を持たな
   });
 });
 
-test("buildQueryOptions: config.systemPrompt があれば append に付く", () => {
-  const options = buildQueryOptions(deps, {
+test("run: config.systemPrompt があれば append に付く", async () => {
+  const options = await queryOptions({
     config: { ...baseConfig, systemPrompt: "追加" },
   });
 
@@ -318,8 +348,8 @@ test("buildQueryOptions: config.systemPrompt があれば append に付く", () 
   });
 });
 
-test("buildQueryOptions: permissionMode を付けるとその値が届き、allowDangerouslySkipPermissions は付かない", () => {
-  const options = buildQueryOptions(deps, {
+test("run: permissionMode を付けるとその値が届き、allowDangerouslySkipPermissions は付かない", async () => {
+  const options = await queryOptions({
     config: { ...baseConfig, permissionMode: "acceptEdits" },
   });
 
@@ -327,8 +357,8 @@ test("buildQueryOptions: permissionMode を付けるとその値が届き、allo
   expect("allowDangerouslySkipPermissions" in options).toBe(false);
 });
 
-test("buildQueryOptions: bypassPermissions では allowDangerouslySkipPermissions を true にする", () => {
-  const options = buildQueryOptions(deps, {
+test("run: bypassPermissions では allowDangerouslySkipPermissions を true にする", async () => {
+  const options = await queryOptions({
     config: { ...baseConfig, permissionMode: "bypassPermissions" },
   });
 
@@ -336,16 +366,16 @@ test("buildQueryOptions: bypassPermissions では allowDangerouslySkipPermission
   expect(options.allowDangerouslySkipPermissions).toBe(true);
 });
 
-test("buildQueryOptions: permissionMode が無ければ default を渡し、allowDangerouslySkipPermissions は付かない", () => {
-  const options = buildQueryOptions(deps, { config: baseConfig });
+test("run: permissionMode が無ければ default を渡し、allowDangerouslySkipPermissions は付かない", async () => {
+  const options = await queryOptions({ config: baseConfig });
 
   expect(options.permissionMode).toBe("default");
   expect("allowDangerouslySkipPermissions" in options).toBe(false);
 });
 
-test("buildQueryOptions: resume は sessionId があるときだけ付く", () => {
-  const without = buildQueryOptions(deps, { config: baseConfig });
-  const withId = buildQueryOptions(deps, {
+test("run: resume は sessionId があるときだけ付く", async () => {
+  const without = await queryOptions({ config: baseConfig });
+  const withId = await queryOptions({
     config: baseConfig,
     sessionId: "s9",
   });
@@ -354,8 +384,8 @@ test("buildQueryOptions: resume は sessionId があるときだけ付く", () =
   expect(withId.resume).toBe("s9");
 });
 
-test("buildQueryOptions: cwd・model・effort・権限・env を渡し、canUseTool は持たない", () => {
-  const options = buildQueryOptions(deps, { config: baseConfig });
+test("run: cwd・model・effort・権限・env・canUseTool を渡す", async () => {
+  const options = await queryOptions({ config: baseConfig });
 
   expect(options.cwd).toBe("/work");
   expect(options.model).toBe("m");
@@ -367,7 +397,7 @@ test("buildQueryOptions: cwd・model・effort・権限・env を渡し、canUseT
     ([, v]) => v !== undefined,
   )!;
   expect(options.env?.[key]).toBe(value);
-  expect("canUseTool" in options).toBe(false);
+  expect(typeof options.canUseTool).toBe("function");
 });
 
 // SDK を差し替えた createClaudeEngine。
@@ -667,7 +697,7 @@ test("forget: session ID と cwd を deleteSession に渡し、失敗はその�
   expect(error.message).toBe(failure.message);
 });
 
-test("toEngineEvents: result が来たら debug で結果の要約を出し、SDK の message 1 件ごとには出さない", async () => {
+test("run: result が来たら debug で結果の要約を出し、SDK の message 1 件ごとには出さない", async () => {
   const logger = recordingLogger();
   const messages = (async function* () {
     yield assistant([text("a")]);
@@ -679,12 +709,19 @@ test("toEngineEvents: result が来たら debug で結果の要約を出し、SD
       duration_ms: 1234,
     });
   })();
-  for await (const _event of toEngineEvents(messages, undefined, logger)) {
-    // 読み切るだけ。
-  }
+  await drain(runEvents(messages, undefined, logger));
   expect(
     logger.lines.map((line) => [line.level, line.msg, line.context]),
   ).toStrictEqual([
+    [
+      "debug",
+      "SDK の実行を始めた。",
+      {
+        "todaimori.engine.session.id": undefined,
+        "todaimori.conversation.model": "m",
+        "todaimori.input.file_count": 0,
+      },
+    ],
     [
       "debug",
       "SDK の実行が終わった。",
@@ -819,8 +856,8 @@ test("stream_event が無ければ、text だけを今までどおり出す", as
   ]);
 });
 
-test("buildQueryOptions: includePartialMessages を true にする", () => {
-  const options = buildQueryOptions(deps, { config: baseConfig });
+test("run: includePartialMessages を true にする", async () => {
+  const options = await queryOptions({ config: baseConfig });
 
   expect(options.includePartialMessages).toBe(true);
 });

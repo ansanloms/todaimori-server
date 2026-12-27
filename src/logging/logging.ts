@@ -33,13 +33,14 @@ import type { LogLevel } from "../logLevel.ts";
 // - todaimori.question.comment
 // ロガーは属性の名前を見ないので、この規約は呼び出し側が守る。
 // token と環境変数の値そのものは、どの水準にも載せない (server.address・server.port は待ち受けの場所で、秘密ではない)。
-// enabled は、その水準が出るか。debug にだけ載せる値の組み立て (JSON.stringify など) が重いとき、出ない水準では組み立てないために使う。
+// context を返す関数は、その水準が出るときだけ呼ぶ。値の組み立て (JSON.stringify など) が重いとき、出ない水準では組み立てないために使う。
+export type LogContext =
+  Record<string, unknown> | (() => Record<string, unknown>);
 export interface Logger {
-  enabled(level: LogLevel): boolean;
-  debug(msg: string, context?: Record<string, unknown>): void;
-  info(msg: string, context?: Record<string, unknown>): void;
-  warn(msg: string, context?: Record<string, unknown>): void;
-  error(msg: string, context?: Record<string, unknown>): void;
+  debug(msg: string, context?: LogContext): void;
+  info(msg: string, context?: LogContext): void;
+  warn(msg: string, context?: LogContext): void;
+  error(msg: string, context?: LogContext): void;
 }
 
 // 書き込み先。process.stdout が当てはまる。
@@ -353,7 +354,7 @@ function timeOf(now: () => Temporal.Instant): [number, number] | undefined {
 // out は出力先。level はログの水準の下限で、既定は INFO。これより低い水準は出さない。serviceName は resource の service.name の既定 (環境変数 OTEL_SERVICE_NAME が優先) と scope の名前。now は時刻の取り方 (Temporal.Instant を返す) で、テストから固定できるようにする。
 // 出力の失敗で、呼び出し元も process も落とさない。
 // - SDK・serializer・write・now・文脈の読み取りが同期に投げた失敗は、ここで握りつぶす。
-//   文脈の読み取りと文字列化が投げた行は、属性を付けずに msg と水準だけで出す。
+//   文脈の関数の呼び出し・読み取り・文字列化が投げた行は、属性を付けずに msg と水準だけで出す。
 // - 非同期に届く失敗 (EPIPE など) は stream の error event になる。出力が on を持てば、error の listener を 1 度だけ付けて捨てる。
 //   出力の失敗は出力へ書けないので、記録しない。
 export function createLogger(deps: {
@@ -383,11 +384,7 @@ export function createLogger(deps: {
   } catch {
     // SDK を組めなければ、何も出さない。
   }
-  function emit(
-    level: LogLevel,
-    msg: string,
-    context?: Record<string, unknown>,
-  ): void {
+  function emit(level: LogLevel, msg: string, context?: LogContext): void {
     if (!isLevelEnabled(minLevel, level)) {
       return;
     }
@@ -401,9 +398,14 @@ export function createLogger(deps: {
         : { timestamp: time, observedTimestamp: time }),
     };
     try {
-      sdkLogger?.emit({ ...record, attributes: attributesOf(context) });
+      sdkLogger?.emit({
+        ...record,
+        attributes: attributesOf(
+          typeof context === "function" ? context() : context,
+        ),
+      });
     } catch {
-      // 文脈の読み取りか文字列化が失敗しても、失敗が起きた事実は残すため、属性を付けずに出し直す。
+      // 文脈の組み立て・読み取り・文字列化が失敗しても、失敗が起きた事実は残すため、属性を付けずに出し直す。
       try {
         sdkLogger?.emit(record);
       } catch {
@@ -412,7 +414,6 @@ export function createLogger(deps: {
     }
   }
   return {
-    enabled: (level) => isLevelEnabled(minLevel, level),
     debug: (msg, context) => emit("DEBUG", msg, context),
     info: (msg, context) => emit("INFO", msg, context),
     warn: (msg, context) => emit("WARN", msg, context),
@@ -422,7 +423,6 @@ export function createLogger(deps: {
 
 // 何も出さない logger。定義の生成のように、出力を要らない用途に渡す。
 export const silentLogger: Logger = {
-  enabled: () => false,
   debug() {},
   info() {},
   warn() {},

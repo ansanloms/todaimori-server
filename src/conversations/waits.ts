@@ -32,6 +32,9 @@ type PublishAll = (
   make: (conversation: Conversation) => ServerEvent[],
 ) => void;
 
+// 承認・質問ごとに違う項目。共通の EntryBase は open が足す。
+type EntryBody<E = Entry> = E extends Entry ? Omit<E, keyof EntryBase> : never;
+
 // reply の中身が質問に合うか。合わなければ理由を返す。
 function checkReply(
   questions: QuestionItem[],
@@ -91,6 +94,16 @@ export function createWaits(deps: {
     entry.run.pending.delete(entry);
   }
 
+  // info と debug に同じ行を出す。機微な属性と組み立ての重い属性は sensitive で返し、debug にだけ載せる。
+  function logBoth(
+    msg: string,
+    attributes: Record<string, unknown>,
+    sensitive: () => Record<string, unknown>,
+  ): void {
+    logger.info(msg, attributes);
+    logger.debug(msg, () => ({ ...attributes, ...sensitive() }));
+  }
+
   function detachAll(run: Run): Entry[] {
     const all = [...run.pending];
     all.forEach(detach);
@@ -138,9 +151,7 @@ export function createWaits(deps: {
     reason: "declined" | "expired",
   ): Promise<void> {
     const { run } = entry;
-    const others = [...run.pending].filter((other) => other !== entry);
-    detach(entry);
-    others.forEach(detach);
+    const others = detachAll(run).filter((other) => other !== entry);
     logger.info("承認・質問が断られたか期限が切れたので、実行を中断した。", {
       ...idsOf(entry),
       "todaimori.wait.reject_reason": reason,
@@ -197,11 +208,11 @@ export function createWaits(deps: {
   }
 
   // 実行の中で承認と質問を作る。打ち切った実行 (中断・削除) の問い合わせは、何も流さず、答えも返さない。
-  function open<E extends Entry>(
+  function open(
     id: string,
     run: Run,
     signal: AbortSignal,
-    make: (base: Omit<EntryBase, "timer">, timer: EntryBase["timer"]) => E,
+    body: EntryBody,
   ): void {
     if (signal.aborted || run.deleted) {
       logger.debug("打ち切った実行の問い合わせなので何もしなかった。", {
@@ -210,15 +221,14 @@ export function createWaits(deps: {
       return;
     }
     const now = deps.now();
-    const entry: E = make(
-      {
-        id: crypto.randomUUID(),
-        conversationId: id,
-        run,
-        requestedAt: now,
-        expiresAt: now.add({ milliseconds: Math.trunc(deps.answerTimeoutMs) }),
-      },
-      setTimeout(() => {
+    const entry: Entry = {
+      ...body,
+      id: crypto.randomUUID(),
+      conversationId: id,
+      run,
+      requestedAt: now,
+      expiresAt: now.add({ milliseconds: Math.trunc(deps.answerTimeoutMs) }),
+      timer: setTimeout(() => {
         expire(entry).catch((err: unknown) =>
           logger.error("期限切れの承認・質問の処理に失敗した。", {
             ...idsOf(entry),
@@ -226,37 +236,34 @@ export function createWaits(deps: {
           }),
         );
       }, deps.answerTimeoutMs),
-    );
+    };
     entry.timer.unref();
     entries.set(entry.id, entry);
     run.pending.add(entry);
     // 承認の入力と質問の中身は機微になりうるので、debug にだけ載せる。
     if (entry.kind === "approval") {
-      const attributes = {
-        ...idsOf(entry),
-        "todaimori.approval.tool_name": entry.request.toolName,
-        "todaimori.approval.expires_at": iso(entry.expiresAt),
-      };
-      logger.info("承認を求めた。", attributes);
-      // 入力は大きくなりうるので、debug が出るときだけ文字列にする。
-      if (logger.enabled("DEBUG")) {
-        logger.debug("承認を求めた。", {
-          ...attributes,
+      logBoth(
+        "承認を求めた。",
+        {
+          ...idsOf(entry),
+          "todaimori.approval.tool_name": entry.request.toolName,
+          "todaimori.approval.expires_at": iso(entry.expiresAt),
+        },
+        () => ({
           "todaimori.approval.input": JSON.stringify(entry.request.input),
-        });
-      }
+        }),
+      );
     } else {
-      const attributes = {
-        ...idsOf(entry),
-        "todaimori.question.item_count": entry.request.questions.length,
-      };
-      logger.info("質問を求めた。", attributes);
-      if (logger.enabled("DEBUG")) {
-        logger.debug("質問を求めた。", {
-          ...attributes,
+      logBoth(
+        "質問を求めた。",
+        {
+          ...idsOf(entry),
+          "todaimori.question.item_count": entry.request.questions.length,
+        },
+        () => ({
           "todaimori.question.items": JSON.stringify(entry.request.questions),
-        });
-      }
+        }),
+      );
     }
     try {
       publishAll(id, run, (conversation) => [
@@ -273,24 +280,12 @@ export function createWaits(deps: {
   function askOf(id: string, run: Run, signal: AbortSignal): Ask {
     return {
       approval: (request) =>
-        new Promise((resolve) => {
-          open(id, run, signal, (base, timer) => ({
-            ...base,
-            timer,
-            kind: "approval",
-            request,
-            settle: resolve,
-          }));
+        new Promise((settle) => {
+          open(id, run, signal, { kind: "approval", request, settle });
         }),
       question: (request) =>
-        new Promise((resolve) => {
-          open(id, run, signal, (base, timer) => ({
-            ...base,
-            timer,
-            kind: "question",
-            request,
-            settle: resolve,
-          }));
+        new Promise((settle) => {
+          open(id, run, signal, { kind: "question", request, settle });
         }),
     };
   }
@@ -340,20 +335,15 @@ export function createWaits(deps: {
       });
       return { status: "rulesMissing" };
     }
-    const approvalAttributes = {
-      ...idsOf(entry),
-      "todaimori.approval.answer": answer.answer,
-    };
-    logger.info("承認に答えが出た。", approvalAttributes);
     // 拒否の理由は機微になりうるので、debug にだけ載せる。
-    if (logger.enabled("DEBUG")) {
-      logger.debug("承認に答えが出た。", {
-        ...approvalAttributes,
-        ...(answer.answer === "deny"
+    logBoth(
+      "承認に答えが出た。",
+      { ...idsOf(entry), "todaimori.approval.answer": answer.answer },
+      () =>
+        answer.answer === "deny"
           ? { "todaimori.approval.comment": answer.comment }
-          : {}),
-      });
-    }
+          : {},
+    );
     if (answer.answer === "deny") {
       const { comment } = answer;
       if (comment === undefined) {
@@ -383,26 +373,13 @@ export function createWaits(deps: {
   function logAnswered(
     entry: Extract<Entry, { kind: "question" }>,
     answer: "reply" | "decline",
-    sensitive: { answers?: QuestionAnswer[]; comment?: string },
+    sensitive: () => Record<string, unknown>,
   ): void {
-    const attributes = {
-      ...idsOf(entry),
-      "todaimori.question.answer": answer,
-    };
-    logger.info("質問に答えが出た。", attributes);
-    if (logger.enabled("DEBUG")) {
-      logger.debug("質問に答えが出た。", {
-        ...attributes,
-        ...(sensitive.answers === undefined
-          ? {}
-          : {
-              "todaimori.question.answers": JSON.stringify(sensitive.answers),
-            }),
-        ...(sensitive.comment === undefined
-          ? {}
-          : { "todaimori.question.comment": sensitive.comment }),
-      });
-    }
+    logBoth(
+      "質問に答えが出た。",
+      { ...idsOf(entry), "todaimori.question.answer": answer },
+      sensitive,
+    );
   }
 
   function answerQuestion(
@@ -420,16 +397,16 @@ export function createWaits(deps: {
       const { answers } = answer;
       const reason = checkReply(entry.request.questions, answers);
       if (reason !== undefined) {
-        if (logger.enabled("DEBUG")) {
-          logger.debug("質問に合わない答えを断った。", {
-            "todaimori.question.id": id,
-            "todaimori.question.invalid_reason": reason,
-            "todaimori.question.answers": JSON.stringify(answers),
-          });
-        }
+        logger.debug("質問に合わない答えを断った。", () => ({
+          "todaimori.question.id": id,
+          "todaimori.question.invalid_reason": reason,
+          "todaimori.question.answers": JSON.stringify(answers),
+        }));
         return { status: "invalid", reason };
       }
-      logAnswered(entry, "reply", { answers });
+      logAnswered(entry, "reply", () => ({
+        "todaimori.question.answers": JSON.stringify(answers),
+      }));
       continueRun(
         entry,
         (conversation) => ({
@@ -441,7 +418,9 @@ export function createWaits(deps: {
       );
     } else {
       const { comment } = answer;
-      logAnswered(entry, "decline", { comment });
+      logAnswered(entry, "decline", () =>
+        comment === undefined ? {} : { "todaimori.question.comment": comment },
+      );
       continueRun(
         entry,
         (conversation) =>

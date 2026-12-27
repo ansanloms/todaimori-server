@@ -1106,20 +1106,51 @@ test("下限より低い水準は出さず、下限以上は出す", () => {
   }
 });
 
-test("enabled は、水準が下限以上かを返す", () => {
-  for (const [level, expected] of [
-    ["ERROR", [true, false, false, false]],
-    ["WARN", [true, true, false, false]],
-    ["INFO", [true, true, true, false]],
-    ["DEBUG", [true, true, true, true]],
-  ] as const) {
-    const logger = createLogger({ out: { write: () => true }, level });
-    expect(
-      LOG_LEVELS.map((l) => logger.enabled(l)) as readonly boolean[],
-      level,
-    ).toStrictEqual(expected);
-  }
-  expect(createLogger({ out: { write: () => true } }).enabled("DEBUG")).toBe(
-    false,
-  );
+test("文脈の関数は、出る水準では 1 回呼び、返した値を属性にする", () => {
+  const out: string[] = [];
+  const logger = createLogger({
+    out: { write: (text) => out.push(text) },
+    now: fixed,
+  });
+  let called = 0;
+  const context = () => {
+    called += 1;
+    return { key: "value" };
+  };
+
+  logger.info("m", context);
+  logger.info("m", { key: "value" });
+
+  expect(called).toBe(1);
+  expect(out[0]).toBe(out[1]!);
+});
+
+test("文脈の関数は、出ない水準では呼ばない", () => {
+  const out: string[] = [];
+  const logger = createLogger({ out: { write: (text) => out.push(text) } });
+  let called = 0;
+
+  logger.debug("m", () => {
+    called += 1;
+    return {};
+  });
+
+  expect(called).toBe(0);
+  expect(out).toStrictEqual([]);
+});
+
+test("文脈の関数が投げた行は、属性を付けずに msg と水準だけで出す", () => {
+  const out: string[] = [];
+  const logger = createLogger({
+    out: { write: (text) => out.push(text) },
+    now: fixed,
+  });
+
+  logger.info("m", () => {
+    throw new Error("組み立ての失敗");
+  });
+  logger.info("m");
+
+  expect(out.length).toBe(2);
+  expect(out[0]).toBe(out[1]!);
 });

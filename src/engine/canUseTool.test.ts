@@ -1,14 +1,9 @@
 import { test, expect } from "bun:test";
 import type { PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
-import {
-  approvalRules,
-  createCanUseTool,
-  toApprovalResult,
-  toQuestionResult,
-} from "./canUseTool.ts";
+import { createCanUseTool } from "./canUseTool.ts";
 import type { QuestionItem } from "../schemas/QuestionItem.ts";
 import { recordingLogger } from "../testing/logger.ts";
-import type { Ask } from "./engine.ts";
+import type { ApprovalAnswer, Ask, QuestionReply } from "./engine.ts";
 import { tick } from "../testing/tick.ts";
 
 const bashSuggestions: PermissionUpdate[] = [
@@ -22,12 +17,56 @@ const bashSuggestions: PermissionUpdate[] = [
   { type: "setMode", mode: "acceptEdits", destination: "session" },
 ];
 
-test("approvalRules: allow の addRules だけを、ruleContent が在れば toolName(ruleContent)、無ければ toolName にする", () => {
-  expect(approvalRules(bashSuggestions)).toStrictEqual([
+function canUseToolOptions(signal = new AbortController().signal) {
+  return { signal, toolUseID: "t", requestId: "r" };
+}
+
+function canUseToolOf(
+  ask: Ask,
+  logger = recordingLogger(),
+  sessionId: () => string | undefined = () => undefined,
+) {
+  return createCanUseTool(ask, logger, sessionId);
+}
+
+// suggestions を持つ承認の求めに answer で答え、問い合わせに載った rules と SDK への結果を返す。
+async function approve(
+  answer: ApprovalAnswer,
+  input: Record<string, unknown>,
+  suggestions?: PermissionUpdate[],
+) {
+  let rules: string[] | undefined;
+  const result = await canUseToolOf({
+    approval: async (request) => {
+      rules = request.rules;
+      return answer;
+    },
+    question: async () => {
+      throw new Error("使わない。");
+    },
+  })("Bash", input, { ...canUseToolOptions(), suggestions });
+  return { rules, result };
+}
+
+// 質問の求めに reply で答え、SDK への結果を返す。
+function answerQuestions(reply: QuestionReply, input: Record<string, unknown>) {
+  return canUseToolOf({
+    approval: async () => {
+      throw new Error("使わない。");
+    },
+    question: async () => reply,
+  })("AskUserQuestion", input, canUseToolOptions());
+}
+
+test("createCanUseTool: rules は allow の addRules だけを、ruleContent が在れば toolName(ruleContent)、無ければ toolName にする", async () => {
+  const rulesOf = async (suggestions: PermissionUpdate[]) =>
+    (await approve({ answer: "allow" }, {}, suggestions)).rules;
+
+  expect(await rulesOf(bashSuggestions)).toStrictEqual([
     "Bash(mkdir -p t4dir)",
   ]);
   expect(
-    approvalRules([
+    await rulesOf([
       {
         type: "addRules",
         rules: [
@@ -47,30 +86,32 @@ test("approvalRules: allow の addRules だけを、ruleContent が在れば too
   ).toStrictEqual(["WebFetch", "Read(a)"]);
 });
 
-test("approvalRules: addRules の allow が無ければ undefined を返す", () => {
-  expect(approvalRules(undefined)).toBe(undefined);
-  expect(approvalRules([])).toBe(undefined);
-  expect(
-    approvalRules([
-      { type: "setMode", mode: "acceptEdits", destination: "session" },
-    ]),
-  ).toBe(undefined);
+test("createCanUseTool: addRules の allow が無ければ rules は undefined", async () => {
+  for (const suggestions of [
+    undefined,
+    [],
+    [{ type: "setMode", mode: "acceptEdits", destination: "session" }],
+  ] satisfies (PermissionUpdate[] | undefined)[]) {
+    expect((await approve({ answer: "allow" }, {}, suggestions)).rules).toBe(
+      undefined,
+    );
+  }
 });
 
-test("toApprovalResult: allow は入力のまま許可する", () => {
+test("createCanUseTool: allow は入力のまま許可する", async () => {
   const input = { command: "ls" };
   expect(
-    toApprovalResult({ answer: "allow" }, input, bashSuggestions),
+    (await approve({ answer: "allow" }, input, bashSuggestions)).result,
   ).toStrictEqual({
     behavior: "allow",
     updatedInput: input,
   });
 });
 
-test("toApprovalResult: allowAlways は addRules の allow を userSettings に書き換えて返す", () => {
+test("createCanUseTool: allowAlways は addRules の allow を userSettings に書き換えて返す", async () => {
   const input = { command: "mkdir -p t4dir" };
   expect(
-    toApprovalResult({ answer: "allowAlways" }, input, bashSuggestions),
+    (await approve({ answer: "allowAlways" }, input, bashSuggestions)).result,
   ).toStrictEqual({
     behavior: "allow",
     updatedInput: input,
@@ -85,12 +126,8 @@ test("toApprovalResult: allowAlways は addRules の allow を userSettings に�
   });
 });
 
-test("toApprovalResult: deny は理由を message にし、interrupt を付けない", () => {
-  const result = toApprovalResult(
-    { answer: "deny", comment: "だめ" },
-    {},
-    undefined,
-  );
+test("createCanUseTool: deny は理由を message にし、interrupt を付けない", async () => {
+  const { result } = await approve({ answer: "deny", comment: "だめ" }, {});
 
   expect(result).toStrictEqual({ behavior: "deny", message: "だめ" });
 });
@@ -110,17 +147,16 @@ const item2: QuestionItem = {
   multiSelect: false,
 };
 
-test("toQuestionResult: reply は質問の文面をキーに、labels と text を ', ' で繋いだ文字列にする", () => {
+test("createCanUseTool: 質問の reply は質問の文面をキーに、labels と text を ', ' で繋いだ文字列にする", async () => {
   const input = { questions: [item, item2] };
 
   expect(
-    toQuestionResult(
+    await answerQuestions(
       {
         answer: "reply",
         answers: [{ labels: ["a", "b"], text: "他" }, { text: "自由" }],
       },
       input,
-      { questions: [item, item2] },
     ),
   ).toStrictEqual({
     behavior: "allow",
@@ -131,24 +167,20 @@ test("toQuestionResult: reply は質問の文面をキーに、labels と text �
   });
 });
 
-test("toQuestionResult: decline は断りの文を deny にし、comment が在れば理由を続ける", () => {
-  const request = { questions: [item] };
+test("createCanUseTool: 質問の decline は断りの文を deny にし、comment が在れば理由を続ける", async () => {
+  const input = { questions: [item] };
 
-  expect(toQuestionResult({ answer: "decline" }, {}, request)).toStrictEqual({
+  expect(await answerQuestions({ answer: "decline" }, input)).toStrictEqual({
     behavior: "deny",
     message: "利用者は質問に答えるのを断った。",
   });
   expect(
-    toQuestionResult({ answer: "decline", comment: "不要" }, {}, request),
+    await answerQuestions({ answer: "decline", comment: "不要" }, input),
   ).toStrictEqual({
     behavior: "deny",
     message: "利用者は質問に答えるのを断った。理由: 不要",
   });
 });
-
-function canUseToolOptions(signal = new AbortController().signal) {
-  return { signal, toolUseID: "t", requestId: "r" };
-}
 
 test("createCanUseTool: AskUserQuestion 以外は承認として問い合わせ、description と rules を渡す", async () => {
   const requests: unknown[] = [];
@@ -162,7 +194,7 @@ test("createCanUseTool: AskUserQuestion 以外は承認として問い合わせ�
     },
   };
 
-  const result = await createCanUseTool(ask)(
+  const result = await canUseToolOf(ask)(
     "Bash",
     { command: "mkdir -p t4dir" },
     {
@@ -206,7 +238,7 @@ test("createCanUseTool: suppressAlwaysAllowRule が true なら rules を付け�
     },
   };
 
-  await createCanUseTool(ask)(
+  await canUseToolOf(ask)(
     "Bash",
     { command: "mkdir -p t4dir" },
     {
@@ -216,7 +248,7 @@ test("createCanUseTool: suppressAlwaysAllowRule が true なら rules を付け�
     },
   );
 
-  expect(requests).toStrictEqual([
+  expect(requests).toEqual([
     { toolName: "Bash", input: { command: "mkdir -p t4dir" } },
   ]);
 });
@@ -229,7 +261,7 @@ test("createCanUseTool: suppressAlwaysAllowRule が true なら allowAlways で�
     },
   };
 
-  const result = await createCanUseTool(ask)(
+  const result = await canUseToolOf(ask)(
     "Bash",
     { command: "mkdir -p t4dir" },
     {
@@ -253,7 +285,7 @@ test("createCanUseTool: suppressAlwaysAllowRule が true でも deny は deny �
     },
   };
 
-  const result = await createCanUseTool(ask)(
+  const result = await canUseToolOf(ask)(
     "Bash",
     { command: "mkdir -p t4dir" },
     {
@@ -278,7 +310,7 @@ test("createCanUseTool: 空の description と、規則の無い suggestions は
     },
   };
 
-  await createCanUseTool(ask)(
+  await canUseToolOf(ask)(
     "Write",
     { file_path: "a" },
     {
@@ -290,9 +322,7 @@ test("createCanUseTool: 空の description と、規則の無い suggestions は
     },
   );
 
-  expect(requests).toStrictEqual([
-    { toolName: "Write", input: { file_path: "a" } },
-  ]);
+  expect(requests).toEqual([{ toolName: "Write", input: { file_path: "a" } }]);
 });
 
 test("createCanUseTool: AskUserQuestion は、質問と選択肢の個数が範囲外なら deny を返し、質問を作らない", async () => {
@@ -325,7 +355,7 @@ test("createCanUseTool: AskUserQuestion は、質問と選択肢の個数が範�
   };
 
   for (const input of inputs) {
-    const result = await createCanUseTool(ask)(
+    const result = await canUseToolOf(ask)(
       "AskUserQuestion",
       input,
       canUseToolOptions(),
@@ -361,7 +391,7 @@ test("createCanUseTool: AskUserQuestion は、範囲の端 (4 問・各 4 選択
     },
   };
 
-  const result = await createCanUseTool(ask)(
+  const result = await canUseToolOf(ask)(
     "AskUserQuestion",
     { questions },
     canUseToolOptions(),
@@ -387,7 +417,7 @@ test("createCanUseTool: signal が abort されたら、答えを待たずに de
       throw new Error("使わない。");
     },
   };
-  const pending = createCanUseTool(ask)(
+  const pending = canUseToolOf(ask)(
     "Bash",
     {},
     canUseToolOptions(controller.signal),
@@ -416,7 +446,7 @@ test("createCanUseTool: 既に abort されていれば、すぐ deny を返す"
     question: () => new Promise(() => {}),
   };
 
-  const result = await createCanUseTool(ask)(
+  const result = await canUseToolOf(ask)(
     "AskUserQuestion",
     { questions: [] },
     canUseToolOptions(controller.signal),
@@ -436,7 +466,7 @@ test("createCanUseTool: 入力が定義に合わなければ warn で断り、�
     },
   };
 
-  await createCanUseTool(ask, logger, () => "session-1")(
+  await canUseToolOf(ask, logger, () => "session-1")(
     "AskUserQuestion",
     { questions: [] },
     canUseToolOptions(),
@@ -463,7 +493,7 @@ test("createCanUseTool: 規則を出していない allowAlways を allow に写
       throw new Error("使わない。");
     },
   };
-  await createCanUseTool(ask, logger)(
+  await canUseToolOf(ask, logger)(
     "Bash",
     { command: "ls" },
     { ...canUseToolOptions(), suppressAlwaysAllowRule: true },
@@ -471,7 +501,7 @@ test("createCanUseTool: 規則を出していない allowAlways を allow に写
 
   const controller = new AbortController();
   controller.abort();
-  await createCanUseTool(ask, logger)(
+  await canUseToolOf(ask, logger)(
     "Bash",
     { command: "ls" },
     {
@@ -504,7 +534,7 @@ test("createCanUseTool: session が決まっていれば、規則の写しと承
     approval: async () => ({ answer: "allowAlways" }),
     question: () => new Promise(() => {}),
   };
-  const canUseTool = createCanUseTool(ask, logger, () => "session-1");
+  const canUseTool = canUseToolOf(ask, logger, () => "session-1");
   await canUseTool(
     "Bash",
     { command: "ls" },
@@ -544,7 +574,7 @@ test("createCanUseTool: 承認を求めるとき、SDK が渡した材料を deb
       .filter((line) => line.msg === "SDK から承認の求めを受けた。")
       .map((line) => line.context);
 
-  await createCanUseTool(ask, logger)(
+  await canUseToolOf(ask, logger)(
     "Bash",
     { command: "ls" },
     {
@@ -561,7 +591,7 @@ test("createCanUseTool: 承認を求めるとき、SDK が渡した材料を deb
       decisionReason: "理由",
     },
   );
-  expect(received()).toStrictEqual([
+  expect(received()).toEqual([
     {
       "todaimori.approval.tool_name": "Bash",
       "todaimori.approval.suggestion_count": 2,
@@ -571,7 +601,7 @@ test("createCanUseTool: 承認を求めるとき、SDK が渡した材料を deb
     },
   ]);
 
-  await createCanUseTool(ask, logger)(
+  await canUseToolOf(ask, logger)(
     "Bash",
     { command: "ls" },
     {
@@ -588,20 +618,20 @@ test("createCanUseTool: 承認を求めるとき、SDK が渡した材料を deb
       decisionReason: "",
     },
   );
-  expect(received()[1]).toStrictEqual({
+  expect(received()[1]).toEqual({
     "todaimori.approval.tool_name": "Bash",
     "todaimori.approval.suggestion_count": 1,
     "todaimori.approval.rule_count": 0,
     "todaimori.approval.suppress_always_allow_rule": true,
   });
 
-  await createCanUseTool(ask, logger, () => "session-1")(
+  await canUseToolOf(ask, logger, () => "session-1")(
     "Bash",
     { command: "ls" },
     canUseToolOptions(),
   );
   expect(received()[2]["todaimori.engine.session.id"]).toBe("session-1");
-  expect("todaimori.engine.session.id" in received()[0]).toBe(false);
+  expect(received()[0]["todaimori.engine.session.id"]).toBe(undefined);
 });
 
 test("createCanUseTool: 質問の中断には、承認の属性を載せない", async () => {
@@ -615,7 +645,7 @@ test("createCanUseTool: 質問の中断には、承認の属性を載せない",
   const controller = new AbortController();
   controller.abort();
 
-  await createCanUseTool(ask, logger)(
+  await canUseToolOf(ask, logger)(
     "AskUserQuestion",
     {
       questions: [
@@ -637,10 +667,10 @@ test("createCanUseTool: 質問の中断には、承認の属性を載せない",
     .linesOf("debug")
     .filter((line) => line.msg.includes("中断した"));
   expect(aborted.length).toBe(1);
-  expect(aborted[0]?.context).toStrictEqual({});
+  expect(aborted[0]?.context).toEqual({});
 });
 
-test("createCanUseTool: session の ID が決まる前の warn は、session の ID のキーを持たない", async () => {
+test("createCanUseTool: session の ID が決まる前の warn は、session の ID を持たない", async () => {
   const logger = recordingLogger();
   const ask: Ask = {
     approval: async () => {
@@ -650,10 +680,10 @@ test("createCanUseTool: session の ID が決まる前の warn は、session の
       throw new Error("使わない。");
     },
   };
-  await createCanUseTool(ask, logger)(
+  await canUseToolOf(ask, logger)(
     "AskUserQuestion",
     { questions: [] },
     canUseToolOptions(),
   );
-  expect(logger.linesOf("warn")[0]?.context).toStrictEqual({});
+  expect(logger.linesOf("warn")[0]?.context).toEqual({});
 });

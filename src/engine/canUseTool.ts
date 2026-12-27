@@ -4,7 +4,6 @@ import type {
   PermissionUpdate,
 } from "@anthropic-ai/claude-agent-sdk";
 import * as v from "valibot";
-import { silentLogger } from "../logging/logging.ts";
 import type { Logger } from "../logging/logging.ts";
 import { questionItemsSchema } from "../schemas/Question.ts";
 import type { QuestionAnswer } from "../schemas/QuestionAnswer.ts";
@@ -27,7 +26,7 @@ function allowRuleUpdates(suggestions: PermissionUpdate[] | undefined) {
 
 // 「今後は聞かない」で覚える規則の表示用の文字列。ruleContent が在れば `toolName(ruleContent)`、無ければ toolName。
 // 1 つも無ければ undefined を返す。
-export function approvalRules(
+function approvalRules(
   suggestions: PermissionUpdate[] | undefined,
 ): string[] | undefined {
   const rules = allowRuleUpdates(suggestions).flatMap((suggestion) =>
@@ -42,7 +41,7 @@ export function approvalRules(
 
 // 承認への答えを SDK の PermissionResult に写す。
 // allowAlways は、許可の規則の suggestion を保存先 userSettings にして返す。設定用ディレクトリに残り、別の実行でも効く。
-export function toApprovalResult(
+function toApprovalResult(
   answer: ApprovalAnswer,
   input: Record<string, unknown>,
   suggestions: PermissionUpdate[] | undefined,
@@ -73,7 +72,7 @@ function answerText(answer: QuestionAnswer): string {
 }
 
 // 質問への答えを SDK の PermissionResult に写す。answers は質問の文面をキーにする。
-export function toQuestionResult(
+function toQuestionResult(
   reply: QuestionReply,
   input: Record<string, unknown>,
   request: QuestionRequest,
@@ -102,10 +101,7 @@ export function toQuestionResult(
 
 // session が決まっていれば todaimori.engine.session.id を載せる。
 function sessionAttributes(sessionId: () => string | undefined) {
-  const session = sessionId();
-  return session === undefined
-    ? {}
-    : { "todaimori.engine.session.id": session };
+  return { "todaimori.engine.session.id": sessionId() };
 }
 
 // canUseTool を作る。AskUserQuestion は質問、それ以外は承認として ask に問い合わせる。
@@ -113,8 +109,8 @@ function sessionAttributes(sessionId: () => string | undefined) {
 // sessionId は、実行の session の ID を返す口。ログに載せる。session が決まる前は undefined を返してよい。
 export function createCanUseTool(
   ask: Ask,
-  logger: Logger = silentLogger,
-  sessionId: () => string | undefined = () => undefined,
+  logger: Logger,
+  sessionId: () => string | undefined,
 ): CanUseTool {
   return async (toolName, input, options) => {
     const answered =
@@ -178,17 +174,13 @@ async function askApproval(
     "todaimori.approval.rule_count": rules?.length ?? 0,
     "todaimori.approval.suppress_always_allow_rule":
       options.suppressAlwaysAllowRule ?? false,
-    ...(options.decisionReason === undefined || options.decisionReason === ""
-      ? {}
-      : { "todaimori.approval.decision_reason": options.decisionReason }),
+    "todaimori.approval.decision_reason": options.decisionReason || undefined,
   });
   const answer = await ask.approval({
     toolName,
     input,
-    ...(options.description === undefined || options.description === ""
-      ? {}
-      : { description: options.description }),
-    ...(rules === undefined ? {} : { rules }),
+    description: options.description || undefined,
+    rules,
   });
   // 規則を出していないときの allowAlways は、規則を保存しない許可として写す。
   const mapped: ApprovalAnswer =
