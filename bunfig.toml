@@ -5,3 +5,25 @@ env = false
 exact = true
 ignoreScripts = true
 minimumReleaseAge = 604800
+
+[lint]
+ignorePatterns = ["coverage/", ".claude/", "docs/", "types/"]
+
+[lint.rules]
+curly = "error"
+no-console = "error"
+no-restricted-globals = [
+  "error",
+  { name = "Date", message = "Date は使わず Temporal を使う。" },
+]
+prefer-const = "error"
+"@typescript-eslint/no-explicit-any" = "error"
+
+[[lint.overrides]]
+files = ["**/*.test.ts"]
+rules = { "@typescript-eslint/no-explicit-any" = "off" }
+
+[fmt]
+printWidth = 80
+ignorePatterns = [".claude/**", "docs/**", "types/**"]
+sortPackageJson = true

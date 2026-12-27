@@ -13,11 +13,10 @@
     }
   },
   "scripts": {
-    "check": "tsc --noEmit && tsc -p types-consumer/tsconfig.json",
-    "lint": "oxlint --disable-nested-config && oxfmt --check --disable-nested-config && bun run lint:textlint && bun run lint:openapi",
+    "lint": "bun lint --no-script && bun fmt --check && bun check && bun check -p types-consumer/tsconfig.json && bun run lint:textlint && bun run lint:openapi",
     "lint:textlint": "textlint \"src/**/*.md\"",
     "lint:openapi": "bun run openapi && redocly lint ./dist/openapi.json --config ./redocly.yaml",
-    "fix": "oxlint --disable-nested-config --fix && oxfmt --disable-nested-config && textlint --fix \"src/**/*.md\"",
+    "fix": "bun lint --no-script --fix && bun fmt && textlint --fix \"src/**/*.md\"",
     "test": "bun test",
     "openapi": "bun bin/openapi.ts",
     "docs": "redocly build-docs ./dist/openapi.json --config ./redocly.yaml --inlineBundle --output ./dist/index.html",
@@ -42,8 +41,6 @@
     "hono": "4.13.23",
     "hono-openapi": "1.6.0",
     "openapi-types": "12.1.3",
-    "oxfmt": "0.81.0",
-    "oxlint": "1.96.0",
     "textlint": "16.1.4",
     "textlint-rule-preset-ja-spacing": "3.1.0",
     "textlint-rule-preset-ja-technical-writing": "12.1.0",
