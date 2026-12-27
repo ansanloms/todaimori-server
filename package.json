@@ -3,17 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "files": [
-    "types"
+    "types/dist"
   ],
   "type": "module",
-  "types": "./types/index.d.ts",
+  "types": "./types/dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./types/index.d.ts"
+      "types": "./types/dist/index.d.ts"
     }
   },
   "scripts": {
-    "lint": "bun lint --no-script && bun fmt --check && bun check && bun check -p types-consumer/tsconfig.json && bun run lint:textlint && bun run lint:openapi",
+    "lint": "bun lint --no-script && bun fmt --check && bun check && bun check -p types/consumer/tsconfig.json && bun run lint:textlint && bun run lint:openapi",
     "lint:textlint": "textlint \"src/**/*.md\"",
     "lint:openapi": "bun run openapi && redocly lint ./dist/openapi.json --config ./redocly.yaml",
     "fix": "bun lint --no-script --fix && bun fmt && textlint --fix \"src/**/*.md\"",
@@ -23,7 +23,7 @@
     "build": "bun run openapi && bun run docs",
     "dev": "bun --watch --env-file=.env src/main.ts",
     "start": "bun --env-file=.env src/main.ts",
-    "types": "t=$(mktemp -d); tsc -p tsconfig.types.json --outDir \"$t/all\" && mkdir \"$t/keep\" && cp -f \"$t/all/index.d.ts\" \"$t/all/appType.d.ts\" \"$t/all/serverEventType.d.ts\" \"$t/keep/\" && rm -rf types && mv -f \"$t/keep\" types; s=$?; rm -rf \"$t\"; exit $s"
+    "types": "t=$(mktemp -d); tsc -p types/tsconfig.json --outDir \"$t/all\" && mkdir \"$t/keep\" && cp -f \"$t/all/index.d.ts\" \"$t/all/appType.d.ts\" \"$t/all/serverEventType.d.ts\" \"$t/keep/\" && rm -rf types/dist && mv -f \"$t/keep\" types/dist; s=$?; rm -rf \"$t\"; exit $s"
   },
   "devDependencies": {
     "@ansanloms/redocly-plugins": "github:ansanloms/redocly-plugins#0.5.1",
