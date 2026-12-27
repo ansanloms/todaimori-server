@@ -27,15 +27,14 @@ export const scheduler: Scheduler = {
 };
 
 // answerTimeoutMs は承認と質問の期限。既定は、テストの間に切れない長さにする。
-// streams は SSE の接続の一覧で、返す logger で作る。closeTimeoutMs で上限を変えられる (既定は streams の既定値)。
+// streams は SSE の接続の一覧で、返す logger で作る。
 export function setup(
   answerTimeoutMs = 60_000,
-  streamOptions: { closeTimeoutMs?: number } = {},
   // logger の水準の下限。既定は、全部覚える DEBUG。
   logLevel: LogLevel = "DEBUG",
 ) {
   const logger = recordingLogger(logLevel);
-  const streams = createEventStreams({ ...streamOptions, logger });
+  const streams = createEventStreams({ logger });
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
   const hub = createEventHub({ logger });
@@ -269,10 +268,8 @@ export function jsonEvents(
 
 // 実際の server を立て、/events に繋いだ後に読むのを止めた client を作る。
 // server は port 0 で待ち受ける。dispose で server と socket を必ず閉じる。
-export async function listenWithStalledClient(
-  streamOptions: { closeTimeoutMs?: number } = {},
-) {
-  const ctx = setup(undefined, streamOptions);
+export async function listenWithStalledClient() {
+  const ctx = setup();
   const server = Bun.serve({
     fetch: ctx.app.fetch,
     port: 0,
