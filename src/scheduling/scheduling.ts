@@ -31,49 +31,42 @@ export function createScheduling(deps: {
   // 印は戻せない。stop の後に start を呼んでも、set が何もしないので job は立たず、何も出力されない。
   let stopped = false;
 
-  // 時刻が来たときの処理。例外は記録して process を落とさない。
+  // 時刻が来たときの処理。例外は job の catch が記録する。
   function fire(scheduler: Scheduler, job: Cron): void {
-    try {
-      if (scheduler.once) {
-        // 消してから流す。消せなければ流さず、job を残して次に一致した時刻でやり直す。
-        try {
-          deps.schedulers.delete(scheduler.id);
-        } catch (err) {
-          deps.logger.error(
-            "once の定義を消せず、発火を見送る。次に一致した時刻でやり直す。",
-            { "todaimori.scheduler.id": scheduler.id, err },
-          );
-          return;
-        }
-        job.stop();
-        if (jobs.get(scheduler.id)?.job === job) {
-          jobs.delete(scheduler.id);
-        }
-        deps.logger.debug("once の定義を消して job を止めた。", {
-          "todaimori.scheduler.id": scheduler.id,
-        });
+    if (scheduler.once) {
+      // 消してから流す。消せなければ流さず、job を残して次に一致した時刻でやり直す。
+      try {
+        deps.schedulers.delete(scheduler.id);
+      } catch (err) {
+        deps.logger.error(
+          "once の定義を消せず、発火を見送る。次に一致した時刻でやり直す。",
+          { "todaimori.scheduler.id": scheduler.id, err },
+        );
+        return;
       }
-      deps.logger.info("定期実行を発火した。", {
+      job.stop();
+      if (jobs.get(scheduler.id)?.job === job) {
+        jobs.delete(scheduler.id);
+      }
+      deps.logger.debug("once の定義を消して job を止めた。", {
         "todaimori.scheduler.id": scheduler.id,
-        "todaimori.scheduler.trigger": "schedule",
-        "todaimori.scheduler.once": scheduler.once,
-        "todaimori.message.text_length": scheduler.input.length,
-      });
-      deps.logger.debug("定期実行を発火した。", {
-        "todaimori.scheduler.id": scheduler.id,
-        "todaimori.message.text": scheduler.input,
-      });
-      deps.events.publish({
-        type: "scheduler.triggered",
-        scheduler,
-        trigger: "schedule",
-      });
-    } catch (err) {
-      deps.logger.error("定期実行の発火の処理に失敗した。", {
-        "todaimori.scheduler.id": scheduler.id,
-        err,
       });
     }
+    deps.logger.info("定期実行を発火した。", {
+      "todaimori.scheduler.id": scheduler.id,
+      "todaimori.scheduler.trigger": "schedule",
+      "todaimori.scheduler.once": scheduler.once,
+      "todaimori.message.text_length": scheduler.input.length,
+    });
+    deps.logger.debug("定期実行を発火した。", {
+      "todaimori.scheduler.id": scheduler.id,
+      "todaimori.message.text": scheduler.input,
+    });
+    deps.events.publish({
+      type: "scheduler.triggered",
+      scheduler,
+      trigger: "schedule",
+    });
   }
 
   function remove(id: string): void {
@@ -108,7 +101,7 @@ export function createScheduling(deps: {
         {
           mode: "5-part",
           catch: (err) =>
-            deps.logger.error("定期実行の job の処理が例外で終わった。", {
+            deps.logger.error("定期実行の発火の処理に失敗した。", {
               "todaimori.scheduler.id": scheduler.id,
               err,
             }),

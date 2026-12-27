@@ -14,7 +14,15 @@ curly = "error"
 no-console = "error"
 no-restricted-globals = [
   "error",
-  { name = "Date", message = "Date は使わず Temporal を使う。" },
+  { name = "Date", message = "Date は使わない。時刻は Temporal を使う。" },
+]
+no-restricted-properties = [
+  "error",
+  { object = "globalThis", property = "Date", message = "Date は使わない。時刻は Temporal を使う。" },
+]
+"@typescript-eslint/no-restricted-types" = [
+  "error",
+  { types = { Date = { message = "Date は使わない。時刻は Temporal を使う。" } } },
 ]
 prefer-const = "error"
 "@typescript-eslint/no-explicit-any" = "error"

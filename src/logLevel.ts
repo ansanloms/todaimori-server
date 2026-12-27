@@ -17,7 +17,7 @@ export function readLogLevel(raw: string | undefined): LogLevel {
   const upper = (raw?.trim() || "INFO").toUpperCase();
   if (!isLogLevel(upper)) {
     throw new Error(
-      `環境変数 LOG_LEVEL は ${LOG_LEVELS.join("・")} のいずれかでなければならない。受け取った値は "${raw}"。`,
+      `環境変数 LOG_LEVEL は ${LOG_LEVELS.join("・")} のいずれかでなければならない。`,
     );
   }
   return upper;

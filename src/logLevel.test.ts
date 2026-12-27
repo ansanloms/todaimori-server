@@ -28,7 +28,7 @@ describe("readLogLevel", () => {
     expect(readLogLevel("ınfo")).toBe("INFO");
   });
 
-  it("不正な値は変数名と受け取った値を含む例外にする", () => {
+  it("不正な値は、変数名を含み受け取った値を含まない例外にする", () => {
     for (const raw of ["x", "trace", "INFO!"]) {
       let error: unknown;
       try {
@@ -38,7 +38,7 @@ describe("readLogLevel", () => {
       }
       expect(error).toBeInstanceOf(Error);
       expect((error as Error).message).toContain("LOG_LEVEL");
-      expect((error as Error).message).toContain(`"${raw}"`);
+      expect((error as Error).message).not.toContain(raw);
     }
   });
 });

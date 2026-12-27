@@ -10,7 +10,7 @@ export const approvalSchema = v.pipe(
       v.description("承認を求めている会話。"),
     ),
     toolName: nonEmpty("ツールの名前。"),
-    // 現行は type: object だけ。v.looseObject({}) は properties: {} を出し、Redocly の no-invalid-media-type-examples が
+    // v.looseObject({}) は properties: {} を出し、Redocly の no-invalid-media-type-examples が
     // それを閉じた object とみなして例を落とす (試した)。v.record は propertyNames と additionalProperties: {} を出し、通る。
     input: v.pipe(
       v.record(v.string(), v.unknown()),
