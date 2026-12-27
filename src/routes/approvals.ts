@@ -111,9 +111,9 @@ export function createApprovalsRoutes(deps: {
         description: operationDescription("getApprovals"),
         responses: getApprovalsResponses,
       }),
-      async (c): Promise<ResponsesOf<typeof getApprovalsResponses>> =>
+      (c): ResponsesOf<typeof getApprovalsResponses> =>
         c.json(
-          paginate(await deps.conversations.approvals(), c.req.valid("query")),
+          paginate(deps.conversations.approvals(), c.req.valid("query")),
           200,
         ),
     )

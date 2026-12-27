@@ -20,7 +20,7 @@ const NOT_FOUND = "指定した定期実行が存在しない。";
 
 test("GET /schedulers は store の中身を返す", async () => {
   const { app, schedulers } = setup();
-  await schedulers.put(scheduler.id, scheduler);
+  schedulers.put(scheduler.id, scheduler);
 
   const res = await app.request("/schedulers");
 
@@ -43,7 +43,7 @@ test("GET は保存されている schedule をそのまま返す", async () => 
     { id: "e", input: "e", schedule: "0 0 31 2 *", once: false },
   ];
   for (const item of legacy) {
-    await schedulers.put(item.id, item);
+    schedulers.put(item.id, item);
   }
 
   const list = await app.request("/schedulers");
@@ -64,7 +64,7 @@ test("GET は保存されている schedule をそのまま返す", async () => 
 
 test("GET /schedulers/{id} は在れば 200、無ければ 404 を返す", async () => {
   const { app, schedulers } = setup();
-  await schedulers.put(scheduler.id, scheduler);
+  schedulers.put(scheduler.id, scheduler);
 
   const found = await app.request(`/schedulers/${scheduler.id}`);
   expect(found.status).toBe(200);
@@ -108,7 +108,7 @@ test("PUT /schedulers/{id} は作成で 201、置き換えで 200 を返す", as
   });
   expect(replaced.status).toBe(200);
   expect(await replaced.json()).toStrictEqual({ ...scheduler, once: true });
-  expect(await schedulers.get(scheduler.id)).toStrictEqual({
+  expect(schedulers.get(scheduler.id)).toStrictEqual({
     ...scheduler,
     once: true,
   });
@@ -244,7 +244,7 @@ test("PUT /schedulers/{id} はパラメータ付きや大文字の application/j
 });
 test("DELETE /schedulers/{id} は消したら 204、無ければ 404 を返す", async () => {
   const { app, schedulers } = setup();
-  await schedulers.put(scheduler.id, scheduler);
+  schedulers.put(scheduler.id, scheduler);
 
   const deleted = await app.request(`/schedulers/${scheduler.id}`, {
     method: "DELETE",
@@ -305,7 +305,7 @@ test("PUT が 400、DELETE が 404 のときは scheduling を呼ばない", asy
 
 test("手での発火は繋がっている client に data だけの行で届く", async () => {
   const { app, schedulers } = setup();
-  await schedulers.put(scheduler.id, scheduler);
+  schedulers.put(scheduler.id, scheduler);
   const { reader } = await connect(app);
 
   const received = readEvent(reader);
@@ -321,7 +321,7 @@ test("手での発火は繋がっている client に data だけの行で届く
 
 test("手での発火は繋がっている全 client に届く", async () => {
   const { app, schedulers } = setup();
-  await schedulers.put(scheduler.id, scheduler);
+  schedulers.put(scheduler.id, scheduler);
   const a = await connect(app);
   const b = await connect(app);
 
@@ -338,7 +338,7 @@ test("手での発火は繋がっている全 client に届く", async () => {
 
 test("誰も繋がっていなくても手での発火は 204 を返す", async () => {
   const { app, schedulers } = setup();
-  await schedulers.put(scheduler.id, scheduler);
+  schedulers.put(scheduler.id, scheduler);
 
   const res = await trigger(app, scheduler.id);
 
@@ -349,11 +349,11 @@ test("誰も繋がっていなくても手での発火は 204 を返す", async 
 test("once が true の定義は手での発火の後も残る", async () => {
   const { app, schedulers } = setup();
   const once: Scheduler = { ...scheduler, once: true };
-  await schedulers.put(once.id, once);
+  schedulers.put(once.id, once);
 
   expect((await trigger(app, once.id)).status).toBe(204);
 
-  expect(await schedulers.get(once.id)).toStrictEqual(once);
+  expect(schedulers.get(once.id)).toStrictEqual(once);
 });
 
 test("手での発火は、定義が無ければ 404、ID が不正なら 400 を返す", async () => {
@@ -376,7 +376,7 @@ test("手での発火は、定義が無ければ 404、ID が不正なら 400 �
 async function seeded() {
   const s = setup();
   for (const id of ["a", "b", "c"]) {
-    await s.schedulers.put(id, { ...scheduler, id });
+    s.schedulers.put(id, { ...scheduler, id });
   }
   return s;
 }

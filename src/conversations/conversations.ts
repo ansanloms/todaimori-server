@@ -75,9 +75,9 @@ export interface Conversations {
   put(
     id: string,
     config: ConversationConfig,
-  ): Promise<{ conversation: Conversation; created: boolean }>;
+  ): { conversation: Conversation; created: boolean };
   // 会話の今の設定。会話が無ければ undefined。
-  get(id: string): Promise<Conversation | undefined>;
+  get(id: string): Conversation | undefined;
   // 会話が無ければ "notFound"。会話が在って close の後なら "closing" を返し、積まず実行も始めない。
   // それ以外は待ち行列に積んで "accepted" を返し、実行の完了は待たない。
   input(
@@ -86,9 +86,9 @@ export interface Conversations {
     files?: InputFile[],
     correlationId?: string,
     synthetic?: boolean,
-  ): Promise<"accepted" | "notFound" | "closing">;
+  ): "accepted" | "notFound" | "closing";
   // 会話が無ければ false。在れば message.posted を流して true を返す。実行中かどうかは見ず、実行にも待ち行列にも触らない。
-  post(id: string, text: string): Promise<boolean>;
+  post(id: string, text: string): boolean;
   // 会話が無ければ false。実行中なら待たせた入力を捨てて中断し、idle を流し終えてから true を返す。
   // 実行中でなければ何も流さずに true を返す。文脈は残す。
   stop(id: string): Promise<boolean>;
@@ -98,16 +98,16 @@ export interface Conversations {
   close(): Promise<void>;
   // 止まる合図をもう一度受けた後の用。全会話に stop と同じ処理を当て、全部の完了を待ってから解決する。
   stopAll(): Promise<void>;
-  // 会話が無ければ false (get の後に記録が消えていた場合も false)。記録を消し、待たせた入力を捨て、
+  // 会話が無ければ false。記録を消し、待たせた入力を捨て、
   // 実行中なら中断して、終わるのを待ってから engine の session を消し、true を返す。
   // 待っている承認と質問の打ち切り (approval.rejected・question.rejected、理由 cancelled) は流す。conversation.idle は流さない。
   // store の削除が throw したら throw する。
   delete(id: string): Promise<boolean>;
   // 答えを待っていない実行中の会話。接続直後の再現に使う。
-  running(): Promise<{ conversation: Conversation; correlationId?: string }[]>;
+  running(): { conversation: Conversation; correlationId?: string }[];
   // 待っている承認と質問。requestedAt の古い順、同時刻は id の昇順 (UTF-8 のバイト列の順)。
-  approvals(): Promise<Approval[]>;
-  questions(): Promise<Question[]>;
+  approvals(): Approval[];
+  questions(): Question[];
   // 承認への答え。先着で確定し、承認を消す。
   // comment の無い deny は、実行を終える (待たせた入力は捨てず、続けて実行する)。
   answerApproval(
@@ -115,10 +115,7 @@ export interface Conversations {
     answer: ApprovalAnswerInput,
   ): Promise<AnswerApprovalResult>;
   // 質問への答え。先着で確定し、質問を消す。
-  answerQuestion(
-    id: string,
-    answer: QuestionAnswerInput,
-  ): Promise<AnswerQuestionResult>;
+  answerQuestion(id: string, answer: QuestionAnswerInput): AnswerQuestionResult;
 }
 
 // 会話ごとに入力を 1 件ずつ直列に実行する。
@@ -141,12 +138,12 @@ export function createConversations(deps: {
   // イベントに載せる会話は、流す時点の記録から作る。
   // 削除した会話の実行は何も流さない (同じ ID で作り直された会話にも流さない)。
   // 複数のイベントは、間に何も挟まずに順に流す。イベントの順序はここで決まる。
-  async function publishAll(
+  function publishAll(
     id: string,
     run: Run,
     make: (conversation: Conversation) => ServerEvent[],
-  ): Promise<void> {
-    const record = await deps.store.get(id);
+  ): void {
+    const record = deps.store.get(id);
     if (run.deleted) {
       return;
     }
@@ -173,24 +170,19 @@ export function createConversations(deps: {
     id: string,
     run: Run,
     make: (conversation: Conversation) => ServerEvent,
-  ): Promise<void> {
-    return publishAll(id, run, (conversation) => [make(conversation)]);
+  ): void {
+    publishAll(id, run, (conversation) => [make(conversation)]);
   }
 
-  async function saveSessionId(
-    id: string,
-    run: Run,
-    sessionId: string,
-  ): Promise<void> {
+  function saveSessionId(id: string, run: Run, sessionId: string): void {
     run.sessionId = sessionId;
-    const record = await deps.store.get(id);
-    // 削除の確認から put までの間に await を挟まない。作り直された会話の記録に書き込まないため。
+    const record = deps.store.get(id);
     if (run.deleted) {
       return;
     }
     const found = requireRecord(id, record);
     if (found.sessionId !== sessionId) {
-      await deps.store.put(id, { ...found, sessionId });
+      deps.store.put(id, { ...found, sessionId });
       deps.logger.debug("session を記録した。", {
         "todaimori.conversation.id": id,
         "todaimori.engine.session.id": sessionId,
@@ -216,11 +208,13 @@ export function createConversations(deps: {
     const startedAt = performance.now();
     // engine から受け取った応答の数。
     let messageCount = 0;
+    // input() が返ってから始める。直後の stop・delete は、engine を呼ぶ前に効く。
+    await Promise.resolve();
     try {
-      await publish(id, run, (conversation) =>
+      publish(id, run, (conversation) =>
         runningEvent(conversation, correlationId),
       );
-      const record = await deps.store.get(id);
+      const record = deps.store.get(id);
       // 始める前に中断が来たら、engine を呼ばずに終える。
       if (signal.aborted) {
         deps.logger.debug("始める前に中断したので engine を呼ばなかった。", {
@@ -241,10 +235,10 @@ export function createConversations(deps: {
           ask: waits.askOf(id, run, signal),
         })) {
           if (event.type === "session") {
-            await saveSessionId(id, run, event.sessionId);
+            saveSessionId(id, run, event.sessionId);
           } else if (event.type === "delta") {
             // 断片は messageCount に数えず、ログにも出さない。
-            await publish(id, run, (conversation) => ({
+            publish(id, run, (conversation) => ({
               type: "message.delta",
               conversation,
               message: { id: event.messageId },
@@ -252,7 +246,7 @@ export function createConversations(deps: {
               ...withCorrelationId,
             }));
           } else {
-            await publish(id, run, (conversation) => ({
+            publish(id, run, (conversation) => ({
               type: "message.created",
               conversation,
               message: { id: event.messageId, text: event.text },
@@ -279,7 +273,7 @@ export function createConversations(deps: {
           // 原因の文を載せる。
           // 文には AI の応答の断片が入りうるので、長さを切る。
           const detail = failureDetail(err);
-          await publish(id, run, (conversation) => ({
+          publish(id, run, (conversation) => ({
             type: "failure",
             conversation,
             failure: {
@@ -299,12 +293,9 @@ export function createConversations(deps: {
       }
     }
     // 待ちが残っていれば (実行の失敗)、failure の後に打ち切る。
-    const cancelling = waits.cancelAll(id, run);
-    if (cancelling !== undefined) {
-      await cancelling;
-    }
+    waits.cancelAll(id, run);
     try {
-      await publish(id, run, (conversation) => ({
+      publish(id, run, (conversation) => ({
         type: "conversation.idle",
         conversation,
         ...withCorrelationId,
@@ -346,28 +337,23 @@ export function createConversations(deps: {
   async function stopRun(id: string, run: Run): Promise<void> {
     const discardedCount = run.queue.length;
     run.queue.length = 0;
-    // 公開の await の間に実行が進んでも、この実行だけを中断するよう先に控える。
-    const { abort, current } = run;
-    const cancelling = waits.cancelAll(id, run);
-    if (cancelling !== undefined) {
-      await cancelling;
-    }
-    abort.abort();
+    waits.cancelAll(id, run);
+    run.abort.abort();
     deps.logger.info("会話の実行を止めた。", {
       "todaimori.conversation.id": id,
       "todaimori.conversation.discarded_count": discardedCount,
     });
-    await current;
+    await run.current;
   }
 
   return {
-    async put(id, config) {
+    put(id, config) {
       // system prompt は機微になりうるので、debug にだけ載せる。
       deps.logger.debug("会話の設定を受け取った。", {
         "todaimori.conversation.id": id,
         "todaimori.conversation.system_prompt": config.systemPrompt,
       });
-      const current = await deps.store.get(id);
+      const current = deps.store.get(id);
       const attributes = {
         "todaimori.conversation.id": id,
         "todaimori.conversation.model": config.model,
@@ -376,7 +362,7 @@ export function createConversations(deps: {
           config.systemPrompt?.length,
       };
       if (current === undefined) {
-        await deps.store.put(id, { config });
+        deps.store.put(id, { config });
         deps.logger.info("会話を作った。", attributes);
         return { conversation: { id, config }, created: true };
       }
@@ -389,30 +375,29 @@ export function createConversations(deps: {
           created: false,
         };
       }
-      // 実行は sessionId を I/O の後に書くが、store は同期なので、この get と put の間に割り込まれない。
-      await deps.store.put(id, { ...current, config });
+      // 実行も sessionId を書くが、store は同期なので、この get と put の間に割り込まれない。
+      deps.store.put(id, { ...current, config });
       deps.logger.info("会話の設定を置き換えた。", attributes);
       const conversation = { id, config };
       deps.events.publish({ type: "conversation.updated", conversation });
       return { conversation, created: false };
     },
-    async get(id) {
-      const record = await deps.store.get(id);
+    get(id) {
+      const record = deps.store.get(id);
       return record === undefined ? undefined : { id, config: record.config };
     },
-    async input(id, text, files = [], correlationId, synthetic) {
+    input(id, text, files = [], correlationId, synthetic) {
       // 本文は機微になりうるので、debug にだけ載せる。
       deps.logger.debug("入力を受け取った。", {
         "todaimori.conversation.id": id,
         "todaimori.message.text": text,
       });
-      if ((await deps.store.get(id)) === undefined) {
+      if (deps.store.get(id) === undefined) {
         deps.logger.debug("会話が無いので入力を断った。", {
           "todaimori.conversation.id": id,
         });
         return "notFound";
       }
-      // この確認から runs の更新までの間に await を挟まない。
       if (closing) {
         deps.logger.warn("server が止まる途中なので入力を断った。", {
           "todaimori.conversation.id": id,
@@ -485,13 +470,13 @@ export function createConversations(deps: {
         "todaimori.conversation.running_count": runningCount,
       });
     },
-    async post(id, text) {
+    post(id, text) {
       // 本文は機微になりうるので、debug にだけ載せる。
       deps.logger.debug("文を受け取った。", {
         "todaimori.conversation.id": id,
         "todaimori.message.text": text,
       });
-      const record = await deps.store.get(id);
+      const record = deps.store.get(id);
       if (record === undefined) {
         deps.logger.debug("会話が無いので文を断った。", {
           "todaimori.conversation.id": id,
@@ -510,7 +495,7 @@ export function createConversations(deps: {
       return true;
     },
     async stop(id) {
-      if ((await deps.store.get(id)) === undefined) {
+      if (deps.store.get(id) === undefined) {
         return false;
       }
       const run = runs.get(id);
@@ -521,23 +506,18 @@ export function createConversations(deps: {
       return true;
     },
     async delete(id) {
-      const record = await deps.store.get(id);
+      const record = deps.store.get(id);
       if (record === undefined) {
         return false;
       }
       // 削除が失敗したら実行の状態には触らず、そのまま throw する。
-      if (!(await deps.store.delete(id))) {
-        return false;
-      }
-      // 削除の成功から実行の状態の取り外しまでの間に await を挟まない。
-      // 以後の入力は 404、PUT は新しい会話になり、新しい会話の入力が古い実行の待ち行列に入らない。
+      deps.store.delete(id);
       const run = runs.get(id);
       if (run !== undefined) {
         run.deleted = true;
         run.queue.length = 0;
         runs.delete(id);
         // 打ち切りのイベントには、消す前の会話の内容を載せる。
-        // 公開の await を挟まず、ここで流す。
         for (const event of waits.cancelledEvents(waits.detachAll(run), {
           id,
           config: record.config,
@@ -577,7 +557,7 @@ export function createConversations(deps: {
       });
       return true;
     },
-    async running() {
+    running() {
       // 答えを待つ会話は、承認と質問のイベントで分かるので含めない。
       const targets = [...runs.entries()].filter(
         ([, run]) => run.pending.size === 0,
@@ -585,7 +565,7 @@ export function createConversations(deps: {
       const found: { conversation: Conversation; correlationId?: string }[] =
         [];
       for (const [id, run] of targets) {
-        const record = await deps.store.get(id);
+        const record = deps.store.get(id);
         if (record !== undefined) {
           found.push({
             conversation: { id, config: record.config },

@@ -23,7 +23,7 @@ export function createScheduling(deps: {
   schedulers: Collection<Scheduler>;
   events: EventHub;
   logger: Logger;
-}): Scheduling & { start(): Promise<void>; stop(): void } {
+}): Scheduling & { start(): void; stop(): void } {
   // job と、その job を作ったときの定義を組で持つ。
   const jobs = new Map<string, { job: Cron; scheduler: Scheduler }>();
   // stop の後は set が job を立てない。server を止める間も HTTP は開いていて、
@@ -32,14 +32,12 @@ export function createScheduling(deps: {
   let stopped = false;
 
   // 時刻が来たときの処理。例外は記録して process を落とさない。
-  async function fire(scheduler: Scheduler, job: Cron): Promise<void> {
+  function fire(scheduler: Scheduler, job: Cron): void {
     try {
       if (scheduler.once) {
         // 消してから流す。消せなければ流さず、job を残して次に一致した時刻でやり直す。
-        // 今の store は削除を呼んだ時点で同期に終えるので、この await の間に同じ ID の set は割り込まない。
-        // store が本当に非同期になると、待つ間に set された定義の job を、下の stop と delete が外してしまう。
         try {
-          await deps.schedulers.delete(scheduler.id);
+          deps.schedulers.delete(scheduler.id);
         } catch (err) {
           deps.logger.error(
             "once の定義を消せず、発火を見送る。次に一致した時刻でやり直す。",
@@ -137,10 +135,10 @@ export function createScheduling(deps: {
   return {
     set,
     remove,
-    async start() {
+    start() {
       let stored: Scheduler[];
       try {
-        stored = await deps.schedulers.list();
+        stored = deps.schedulers.list();
       } catch (err) {
         // 読めない行が 1 つでもあると list 全体が失敗する。server は止めず、job は立てない。
         deps.logger.error("保存済みの定義を読めない。job を立てずに続ける。", {

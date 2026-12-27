@@ -13,16 +13,16 @@ import type { Collection } from "./store/collection.ts";
 import { assertProblem, sendJson, setup } from "./testing/app.ts";
 
 const unusedConversations: Conversations = {
-  put: async () => {
+  put: () => {
     throw new Error("使わない。");
   },
-  get: async () => {
+  get: () => {
     throw new Error("使わない。");
   },
-  input: async () => {
+  input: () => {
     throw new Error("使わない。");
   },
-  post: async () => {
+  post: () => {
     throw new Error("使わない。");
   },
   close: async () => {
@@ -37,17 +37,17 @@ const unusedConversations: Conversations = {
   delete: async () => {
     throw new Error("使わない。");
   },
-  running: async () => [],
-  approvals: async () => {
+  running: () => [],
+  approvals: () => {
     throw new Error("使わない。");
   },
-  questions: async () => {
+  questions: () => {
     throw new Error("使わない。");
   },
   answerApproval: async () => {
     throw new Error("使わない。");
   },
-  answerQuestion: async () => {
+  answerQuestion: () => {
     throw new Error("使わない。");
   },
 };
@@ -91,12 +91,12 @@ test("path は在るがメソッドが違う要求は 404 の Failure を返す"
 test("GET /schedulers は store が例外を投げると 500 の Failure を返す", async () => {
   const thrown = new Error("secret");
   const schedulers: Collection<Scheduler> = {
-    get: async () => undefined,
-    list: async () => {
+    get: () => undefined,
+    list: () => {
       throw thrown;
     },
-    put: async () => ({ created: true }),
-    delete: async () => false,
+    put: () => ({ created: true }),
+    delete: () => false,
   };
   const logger = recordingLogger();
   const app = createApp({
@@ -121,12 +121,12 @@ test("GET /schedulers は store が例外を投げると 500 の Failure を返�
 test("GET /schedulers は store が 5xx の HTTPException を投げると原因を記録して返す", async () => {
   const thrown = new HTTPException(503);
   const schedulers: Collection<Scheduler> = {
-    get: async () => undefined,
-    list: async () => {
+    get: () => undefined,
+    list: () => {
       throw thrown;
     },
-    put: async () => ({ created: true }),
-    delete: async () => false,
+    put: () => ({ created: true }),
+    delete: () => false,
   };
   const logger = recordingLogger();
   const app = createApp({
@@ -154,12 +154,12 @@ test("GET /schedulers は store が 5xx の HTTPException を投げると原因�
 test("GET /schedulers は store が 500 の HTTPException を投げると原因を記録して返す", async () => {
   const thrown = new HTTPException(500);
   const schedulers: Collection<Scheduler> = {
-    get: async () => undefined,
-    list: async () => {
+    get: () => undefined,
+    list: () => {
       throw thrown;
     },
-    put: async () => ({ created: true }),
-    delete: async () => false,
+    put: () => ({ created: true }),
+    delete: () => false,
   };
   const logger = recordingLogger();
   const app = createApp({
@@ -352,12 +352,12 @@ test("不正な body (400) でも要求の行を出す", async () => {
 
 test("例外で 500 になった要求は、失敗の行に加えて要求の行も出す", async () => {
   const schedulers: Collection<Scheduler> = {
-    get: async () => undefined,
-    list: async () => {
+    get: () => undefined,
+    list: () => {
       throw new Error("壊れた。");
     },
-    put: async () => ({ created: true }),
-    delete: async () => false,
+    put: () => ({ created: true }),
+    delete: () => false,
   };
   const logger = recordingLogger();
   const app = createApp({

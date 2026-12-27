@@ -225,7 +225,7 @@ test("POST /conversations/{id}/inputs は correlationId 付きで 202 を返し�
   await putConversation(app, "chat:1", { config });
   const received: unknown[][] = [];
   const input = conversations.input.bind(conversations);
-  conversations.input = async (...args) => {
+  conversations.input = (...args) => {
     received.push(args);
     return input(...args);
   };
@@ -259,7 +259,7 @@ test("POST /conversations/{id}/inputs は synthetic 付きで 202 を返し、in
   await putConversation(app, "chat:1", { config });
   const received: unknown[][] = [];
   const input = conversations.input.bind(conversations);
-  conversations.input = async (...args) => {
+  conversations.input = (...args) => {
     received.push(args);
     return input(...args);
   };

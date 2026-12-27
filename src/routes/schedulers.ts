@@ -129,9 +129,9 @@ export function createSchedulersRoutes(deps: {
         description: operationDescription("getSchedulers"),
         responses: getSchedulersResponses,
       }),
-      async (c): Promise<ResponsesOf<typeof getSchedulersResponses>> => {
+      (c): ResponsesOf<typeof getSchedulersResponses> => {
         return c.json(
-          paginate(await deps.schedulers.list(), c.req.valid("query")),
+          paginate(deps.schedulers.list(), c.req.valid("query")),
           200,
         );
       },
@@ -146,9 +146,9 @@ export function createSchedulersRoutes(deps: {
         description: operationDescription("getSchedulersId"),
         responses: getSchedulersIdResponses,
       }),
-      async (c): Promise<ResponsesOf<typeof getSchedulersIdResponses>> => {
+      (c): ResponsesOf<typeof getSchedulersIdResponses> => {
         const { id } = c.req.valid("param");
-        const found = await deps.schedulers.get(id);
+        const found = deps.schedulers.get(id);
         if (found === undefined) {
           return problem(c, 404, ResponseFailure_schedulerNotFound.detail);
         }
@@ -170,11 +170,11 @@ export function createSchedulersRoutes(deps: {
         }),
         responses: putSchedulersIdResponses,
       }),
-      async (c): Promise<ResponsesOf<typeof putSchedulersIdResponses>> => {
+      (c): ResponsesOf<typeof putSchedulersIdResponses> => {
         const { id } = c.req.valid("param");
         const body = c.req.valid("json");
         const scheduler: Scheduler = { id, ...body };
-        const { created } = await deps.schedulers.put(id, scheduler);
+        const { created } = deps.schedulers.put(id, scheduler);
         deps.scheduling.set(scheduler);
         deps.logger.debug("定期実行の定義を置いた。", {
           "todaimori.scheduler.id": id,
@@ -194,9 +194,9 @@ export function createSchedulersRoutes(deps: {
         description: operationDescription("deleteSchedulersId"),
         responses: deleteSchedulersIdResponses,
       }),
-      async (c): Promise<ResponsesOf<typeof deleteSchedulersIdResponses>> => {
+      (c): ResponsesOf<typeof deleteSchedulersIdResponses> => {
         const { id } = c.req.valid("param");
-        if (!(await deps.schedulers.delete(id))) {
+        if (!deps.schedulers.delete(id)) {
           return problem(c, 404, ResponseFailure_schedulerNotFound.detail);
         }
         deps.scheduling.remove(id);
@@ -216,11 +216,9 @@ export function createSchedulersRoutes(deps: {
         description: operationDescription("postSchedulersIdTrigger"),
         responses: postSchedulersIdTriggerResponses,
       }),
-      async (
-        c,
-      ): Promise<ResponsesOf<typeof postSchedulersIdTriggerResponses>> => {
+      (c): ResponsesOf<typeof postSchedulersIdTriggerResponses> => {
         const { id } = c.req.valid("param");
-        const found = await deps.schedulers.get(id);
+        const found = deps.schedulers.get(id);
         if (found === undefined) {
           return problem(c, 404, ResponseFailure_schedulerNotFound.detail);
         }
