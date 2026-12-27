@@ -1,6 +1,5 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { serve } from "@hono/node-server";
 import { readAnswerTimeoutSeconds } from "./answerTimeout.ts";
 import { createApp } from "./app.ts";
 import {
@@ -73,20 +72,19 @@ const app = createApp({
 });
 
 // API に認証を定義しないため、既定は loopback だけで待ち受ける (HOST・PORT が空文字でも既定に落とす)。
-const server = serve(
-  {
-    fetch: app.fetch,
-    port: Number(process.env.PORT || 3000),
-    hostname: process.env.HOST || "127.0.0.1",
-  },
-  (info) => {
-    logger.info("待ち受けを始めた。", {
-      "server.address": info.address,
-      "server.port": info.port,
-      "todaimori.answer_timeout_ms": answerTimeoutMs,
-    });
-  },
-);
+// idle timeout は全接続で外す。既定の 10 秒は /events の keep-alive (15 秒おき) より短く、実行の終了を待つ handler (会話の stop・DELETE) も応答の前に切られる。
+// 代償として、送りかけの要求の接続と使われない接続は、相手が閉じるまで残る。
+const server = Bun.serve({
+  fetch: app.fetch,
+  port: Number(process.env.PORT || 3000),
+  hostname: process.env.HOST || "127.0.0.1",
+  idleTimeout: 0,
+});
+logger.info("待ち受けを始めた。", {
+  "server.address": server.hostname,
+  "server.port": server.port,
+  "todaimori.answer_timeout_ms": answerTimeoutMs,
+});
 
 // signal の受け口と段階的な停止は createShutdown が持つ。
 createShutdown({

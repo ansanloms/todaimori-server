@@ -1,9 +1,9 @@
 import type { Logger } from "./logging/logging.ts";
 import { raceTimeout } from "./raceTimeout.ts";
 
-// 止めるときに触る server。serve の戻り値の型は HTTP/2 の server も含むので、必要な口だけを受ける。
+// 止めるときに触る server。
 interface ShutdownServer {
-  close(callback?: () => void): unknown;
+  stop(closeActiveConnections?: boolean): Promise<void>;
 }
 
 interface ShutdownDeps {
@@ -15,18 +15,18 @@ interface ShutdownDeps {
   // signal の受け口。process.on を渡す。
   on(signal: "SIGTERM" | "SIGINT", listener: () => void): void;
   logger: Logger;
-  // server.close の完了を待つ上限 (ミリ秒)。既定は DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS。
+  // server.stop の完了を待つ上限 (ミリ秒)。既定は DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS。
   connectionsCloseTimeoutMs?: number;
 }
 
-// 閉じ終わるのを待つ上限 (ミリ秒)。server.close の完了がこの間に来なければ、残りの接続を閉じる。
+// 閉じ終わるのを待つ上限 (ミリ秒)。server.stop の完了がこの間に来なければ、残りの接続を閉じる。
 export const DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS = 5_000;
 
-// 1 回目の signal で graceful に止まる。実行が終わるのを待ち (上限なし)、そのイベントを流して接続を閉じる。
+// 1 回目の signal で graceful に止まる。実行が終わるのを待ち (上限なし)、そのイベントを流して SSE の応答を閉じる。
 // 流し切りは接続ごとに上限 (streams.ts の DEFAULT_CLOSE_TIMEOUT_MS) があり、超えた接続は未送信を捨てて打ち切る。
-// その後、server.close の完了を上限 (DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS) まで待つ。
-// 超えたら、残りの接続を閉じる口 (closeAllConnections) が在れば、残りの接続を閉じて server.close の完了を待ってから終わる。
-// 口を持たない server は、残りの接続を閉じずに、server.close の完了を待たず終わる。
+// その後、server.stop の完了を上限 (DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS) まで待つ。
+// 超えたら、server.stop(true) で残りの接続を閉じ、最初の server.stop の完了を待ってから終わる。
+// server.stop(true) は、未送出の event を捨てる。
 // graceful の間にもう 1 回受けたら、実行を中断し、流し切りを待たずにすぐ止まる。
 // 3 回目以降は、実行の中断の待ちが終わっていなくても、何も待たずに 1 で終わる。
 // graceful になるのは、server の process だけに signal が届く止め方 (`kill <PID>` 等) に限る。
@@ -43,16 +43,8 @@ export function createShutdown(
     deps.connectionsCloseTimeoutMs ?? DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS;
   let signals = 0;
 
-  // HTTP/1 の server だけが持つ。閉じる口が在って呼んだら true、無ければ何もせず false。
-  function closeAllConnections(): boolean {
-    if (
-      "closeAllConnections" in server &&
-      typeof server.closeAllConnections === "function"
-    ) {
-      server.closeAllConnections();
-      return true;
-    }
-    return false;
+  function forceStop(): void {
+    void server.stop(true).catch(() => {});
   }
 
   // 終了コードをログに残してから終わる。
@@ -62,8 +54,7 @@ export function createShutdown(
   }
 
   function exitNow(): void {
-    server.close();
-    closeAllConnections();
+    forceStop();
     finish(0);
   }
 
@@ -89,35 +80,24 @@ export function createShutdown(
       if (signals === 1) {
         scheduling.stop();
         await conversations.close();
-        // 新しい接続を止め、開いている接続を流し切って閉じ、全部が終わるのを待つ。
+        // 新しい接続を止める。server.stop は、応答の送信データを kernel に渡し終えると解決し、接続が閉じるのは待たない。
+        // 渡したデータは、直後に process が終了しても client に届く。
         // 待っている間に 2 回目の signal が来たら、そちらの経路 (exitNow) で抜ける。
-        const closed = new Promise<void>((resolve) => {
-          server.close(() => resolve());
-        });
+        const closed = server.stop().catch(() => {});
         await streams.closeAll();
         // 上限内に終われば、読んでいる client と処理中の要求は最後まで終われるので、何も切らない。
         // 超えたら、残りの接続を閉じて終わらせる。その接続の未送信と処理中の要求は失われる。
-        // 例えば、読まない client の未送信が少ないと stream の close は終わるが、node の応答は drain を待ち続け、socket が残る。
-        // 閉じる口を持たない server では、上限までは待つが、上限が来ても何も閉じられず closed がいつ終わるか分からないので、待たずに残りの接続を閉じないまま終わる。
+        // 例えば、読まない client の未送信が少ないと stream の close は終わるが、Bun に送り残しがあって接続が残り、server.stop が終わらない。
         if (
           (await raceTimeout(connectionsCloseTimeoutMs, () => closed, {
             unref: true,
           })) === "timeout"
         ) {
-          const attributes = {
+          forceStop();
+          logger.warn("上限内に閉じなかったので残りの接続を閉じた。", {
             "todaimori.shutdown.connections_close_timeout_ms":
               connectionsCloseTimeoutMs,
-          };
-          if (closeAllConnections()) {
-            logger.warn(
-              "上限内に閉じなかったので残りの接続を閉じた。",
-              attributes,
-            );
-          } else {
-            logger.warn("閉じる口が無いので待たずに止めた。", attributes);
-            finish(0);
-            return;
-          }
+          });
         }
         await closed;
         finish(0);

@@ -1,7 +1,6 @@
 import { describe, it, jest, onTestFinished, expect } from "bun:test";
 import { createShutdown } from "./shutdown.ts";
-import { silentLogger } from "./logging/logging.ts";
-import { listenWithStalledClient, scheduler } from "./testing/app.ts";
+import { listenWithStalledClient, scheduler, until } from "./testing/app.ts";
 import { recordingLogger } from "./testing/logger.ts";
 
 function setup(
@@ -9,10 +8,10 @@ function setup(
     close?: () => Promise<void>;
     stopAll?: () => Promise<void>;
     closeAll?: () => Promise<void>;
-    // server.close が callback を呼ぶか。
-    serverClosesCallback?: boolean;
-    // closeAllConnections が、保留中の server.close の callback を呼ぶか。
-    closeAllConnectionsFinishesClose?: boolean;
+    // server.stop がすぐ解決するか。
+    serverStops?: boolean;
+    // server.stop(true) が、保留中の server.stop を解決するか。
+    forceStopFinishesStop?: boolean;
     connectionsCloseTimeoutMs?: number;
   } = {},
 ) {
@@ -22,23 +21,23 @@ function setup(
   // 出た行。
   const errors = logger.lines;
   const listeners = new Map<string, () => void>();
-  let pendingClose: (() => void) | undefined;
+  let pendingStop: (() => void) | undefined;
   const server = {
-    close(callback?: () => void) {
-      calls.push("server.close");
-      if (callback && overrides.serverClosesCallback !== false) {
-        callback();
-      } else {
-        if (callback) {
-          pendingClose = callback;
+    stop(closeActiveConnections?: boolean): Promise<void> {
+      if (closeActiveConnections) {
+        calls.push("server.stop(true)");
+        if (overrides.forceStopFinishesStop) {
+          pendingStop?.();
         }
+        return Promise.resolve();
       }
-    },
-    closeAllConnections() {
-      calls.push("server.closeAllConnections");
-      if (overrides.closeAllConnectionsFinishesClose) {
-        pendingClose?.();
+      calls.push("server.stop");
+      if (overrides.serverStops !== false) {
+        return Promise.resolve();
       }
+      return new Promise((resolve) => {
+        pendingStop = resolve;
+      });
     },
   };
   const shutdown = createShutdown({
@@ -65,15 +64,12 @@ function setup(
     logger,
     connectionsCloseTimeoutMs: overrides.connectionsCloseTimeoutMs,
   });
-  // 保留中の server.close の callback を呼んで、close を終わらせる。保留が無ければ落とす。
-  const finishClose = () => {
-    expect(
-      pendingClose,
-      "保留中の server.close の callback が無い。",
-    ).toBeTruthy();
-    pendingClose!();
+  // 保留中の server.stop を解決する。保留が無ければ落とす。
+  const finishStop = () => {
+    expect(pendingStop, "保留中の server.stop が無い。").toBeTruthy();
+    pendingStop!();
   };
-  return { calls, exits, errors, listeners, shutdown, finishClose };
+  return { calls, exits, errors, listeners, shutdown, finishStop };
 }
 
 describe("createShutdown", () => {
@@ -88,24 +84,24 @@ describe("createShutdown", () => {
     expect(calls).toStrictEqual([
       "scheduling.stop",
       "conversations.close",
-      "server.close",
+      "server.stop",
       "streams.closeAll",
     ]);
     expect(exits).toStrictEqual([0]);
   });
 
-  it("server.close が上限内に終われば、closeAllConnections を呼ばない", async () => {
+  it("server.stop が上限内に終われば、server.stop(true) を呼ばない", async () => {
     const { calls, exits, shutdown } = setup({ connectionsCloseTimeoutMs: 20 });
     await shutdown();
     await new Promise((resolve) => setTimeout(resolve, 40));
-    expect(calls.includes("server.closeAllConnections")).toBeFalsy();
+    expect(calls.includes("server.stop(true)")).toBeFalsy();
     expect(exits).toStrictEqual([0]);
   });
 
-  it("server.close が上限内に終わらなければ、上限の後に closeAllConnections を呼んで 0 で終わる", async () => {
+  it("server.stop が上限内に終わらなければ、上限の後に server.stop(true) を呼んで 0 で終わる", async () => {
     const { calls, exits, shutdown } = setup({
-      serverClosesCallback: false,
-      closeAllConnectionsFinishesClose: true,
+      serverStops: false,
+      forceStopFinishesStop: true,
       connectionsCloseTimeoutMs: 30,
     });
     const started = performance.now();
@@ -113,16 +109,16 @@ describe("createShutdown", () => {
     expect(performance.now() - started).toBeGreaterThanOrEqual(25);
     expect(calls.slice(-2)).toStrictEqual([
       "streams.closeAll",
-      "server.closeAllConnections",
+      "server.stop(true)",
     ]);
     expect(exits).toStrictEqual([0]);
   });
 
-  it("connectionsCloseTimeoutMs の指定は、その値の上限で closeAllConnections を呼ぶ", async () => {
+  it("connectionsCloseTimeoutMs の指定は、その値の上限で server.stop(true) を呼ぶ", async () => {
     jest.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     onTestFinished(() => void jest.useRealTimers());
-    const { calls, shutdown, finishClose } = setup({
-      serverClosesCallback: false,
+    const { calls, shutdown, finishStop } = setup({
+      serverStops: false,
       connectionsCloseTimeoutMs: 30,
     });
     const done = shutdown();
@@ -130,42 +126,42 @@ describe("createShutdown", () => {
 
     jest.advanceTimersByTime(29);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(calls.includes("server.closeAllConnections")).toBeFalsy();
+    expect(calls.includes("server.stop(true)")).toBeFalsy();
 
     jest.advanceTimersByTime(1);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(calls.includes("server.closeAllConnections")).toBeTruthy();
+    expect(calls.includes("server.stop(true)")).toBeTruthy();
 
-    finishClose();
+    finishStop();
     await done;
   });
 
-  it("connectionsCloseTimeoutMs を省くと、5000ms の上限で closeAllConnections を呼ぶ", async () => {
+  it("connectionsCloseTimeoutMs を省くと、5000ms の上限で server.stop(true) を呼ぶ", async () => {
     jest.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     onTestFinished(() => void jest.useRealTimers());
-    const { calls, shutdown, finishClose } = setup({
-      serverClosesCallback: false,
+    const { calls, shutdown, finishStop } = setup({
+      serverStops: false,
     });
     const done = shutdown();
     await new Promise((resolve) => setImmediate(resolve));
 
     jest.advanceTimersByTime(4_999);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(calls.includes("server.closeAllConnections")).toBeFalsy();
+    expect(calls.includes("server.stop(true)")).toBeFalsy();
 
     jest.advanceTimersByTime(1);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(calls.includes("server.closeAllConnections")).toBeTruthy();
+    expect(calls.includes("server.stop(true)")).toBeTruthy();
 
-    finishClose();
+    finishStop();
     await done;
   });
 
-  it("上限を超えて closeAllConnections を呼んでも、server.close が終わるまで終わらない", async () => {
+  it("上限を超えて server.stop(true) を呼んでも、最初の server.stop が終わるまで終わらない", async () => {
     jest.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     onTestFinished(() => void jest.useRealTimers());
-    const { calls, exits, shutdown, finishClose } = setup({
-      serverClosesCallback: false,
+    const { calls, exits, shutdown, finishStop } = setup({
+      serverStops: false,
       connectionsCloseTimeoutMs: 30,
     });
     const done = shutdown();
@@ -173,17 +169,17 @@ describe("createShutdown", () => {
 
     jest.advanceTimersByTime(30);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(calls.includes("server.closeAllConnections")).toBeTruthy();
+    expect(calls.includes("server.stop(true)")).toBeTruthy();
     expect(exits).toStrictEqual([]);
 
-    finishClose();
+    finishStop();
     await done;
     expect(exits).toStrictEqual([0]);
   });
 
-  it("server.close を待っている間に 2 回目の signal が来たら、そちらの経路で 0 で終わる", async () => {
+  it("server.stop を待っている間に 2 回目の signal が来たら、そちらの経路で 0 で終わる", async () => {
     const { calls, exits, shutdown } = setup({
-      serverClosesCallback: false,
+      serverStops: false,
       connectionsCloseTimeoutMs: 60_000,
     });
     void shutdown();
@@ -191,74 +187,10 @@ describe("createShutdown", () => {
     expect(exits).toStrictEqual([]);
 
     await shutdown();
-    expect(calls.slice(-3)).toStrictEqual([
+    expect(calls.slice(-2)).toStrictEqual([
       "conversations.stopAll",
-      "server.close",
-      "server.closeAllConnections",
+      "server.stop(true)",
     ]);
-    expect(exits).toStrictEqual([0]);
-  });
-
-  it("closeAllConnections を持たない server でも、1 回目の signal で 0 で終わる", async () => {
-    const exits: number[] = [];
-    const shutdown = createShutdown({
-      server: { close: (callback) => void callback?.() },
-      scheduling: { stop() {} },
-      conversations: { close: async () => {}, stopAll: async () => {} },
-      streams: { closeAll: async () => {} },
-      exit: (code) => void exits.push(code),
-      on() {},
-      logger: silentLogger,
-    });
-    await shutdown();
-    expect(exits).toStrictEqual([0]);
-  });
-
-  it("closeAllConnections を持たない server で、server.close が上限内に終わらなければ、closed を待たずに 0 で終わる", async () => {
-    const exits: number[] = [];
-    const connectionsCloseTimeoutMs = 30;
-    const shutdown = createShutdown({
-      // callback を呼ばない。close が終わらない。
-      server: { close() {} },
-      scheduling: { stop() {} },
-      conversations: { close: async () => {}, stopAll: async () => {} },
-      streams: { closeAll: async () => {} },
-      exit: (code) => void exits.push(code),
-      on() {},
-      logger: silentLogger,
-      connectionsCloseTimeoutMs,
-    });
-    const started = performance.now();
-    await shutdown();
-    expect(performance.now() - started).toBeGreaterThanOrEqual(
-      connectionsCloseTimeoutMs - 5,
-    );
-    expect(exits).toStrictEqual([0]);
-  });
-
-  it("closeAllConnections を持たない server でも、server.close が上限内に終われば、上限の timer が発火する前に 0 で終わる", async () => {
-    // timer を進めない。上限まで待つ形なら exit に届かない。
-    jest.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => void jest.useRealTimers());
-    const exits: number[] = [];
-    const closed = Promise.withResolvers<void>();
-    const shutdown = createShutdown({
-      server: {
-        close: (callback) => void closed.promise.then(() => callback?.()),
-      },
-      scheduling: { stop() {} },
-      conversations: { close: async () => {}, stopAll: async () => {} },
-      streams: { closeAll: async () => {} },
-      exit: (code) => void exits.push(code),
-      on() {},
-      logger: silentLogger,
-      connectionsCloseTimeoutMs: 60_000,
-    });
-    const done = shutdown();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(exits).toStrictEqual([]);
-    closed.resolve();
-    await done;
     expect(exits).toStrictEqual([0]);
   });
 
@@ -286,17 +218,16 @@ describe("createShutdown", () => {
     const stuck = Promise.withResolvers<void>();
     const { calls, exits, shutdown } = setup({
       closeAll: () => stuck.promise,
-      serverClosesCallback: false,
+      serverStops: false,
     });
     void shutdown();
     await new Promise((resolve) => setImmediate(resolve));
     expect(exits).toStrictEqual([]);
 
     await shutdown();
-    expect(calls.slice(-3)).toStrictEqual([
+    expect(calls.slice(-2)).toStrictEqual([
       "conversations.stopAll",
-      "server.close",
-      "server.closeAllConnections",
+      "server.stop(true)",
     ]);
     expect(exits).toStrictEqual([0]);
   });
@@ -305,7 +236,7 @@ describe("createShutdown", () => {
     const stuck = Promise.withResolvers<void>();
     const { calls, exits, shutdown } = setup({
       closeAll: () => stuck.promise,
-      serverClosesCallback: false,
+      serverStops: false,
     });
     void shutdown();
     await shutdown();
@@ -322,7 +253,7 @@ describe("createShutdown", () => {
     const stuck = Promise.withResolvers<void>();
     const { calls, exits, shutdown } = setup({
       closeAll: () => stuck.promise,
-      serverClosesCallback: false,
+      serverStops: false,
       stopAll: () => new Promise<void>(() => {}),
     });
     void shutdown();
@@ -351,7 +282,7 @@ describe("createShutdown", () => {
       },
     ]);
     expect(exits).toStrictEqual([1]);
-    expect(calls.includes("server.close")).toBeFalsy();
+    expect(calls.includes("server.stop")).toBeFalsy();
   });
 
   it("2 回目の中断が失敗しても、エラーを記録して 1 で終わる", async () => {
@@ -359,7 +290,7 @@ describe("createShutdown", () => {
     const stuck = Promise.withResolvers<void>();
     const { exits, errors, shutdown } = setup({
       closeAll: () => stuck.promise,
-      serverClosesCallback: false,
+      serverStops: false,
       stopAll: () => Promise.reject(failure),
     });
     void shutdown();
@@ -393,16 +324,15 @@ async function realShutdown(connectionsCloseTimeoutMs: number) {
   const { streams } = ctx;
   const exits: { code: number; at: number }[] = [];
   let closeAllMs = 0;
-  let closeAllConnectionsAt: number | undefined;
+  let forceStoppedAt: number | undefined;
   const started = performance.now();
   // 後ろ盾が呼ばれたかと、その時刻を記録して、実際の server に渡す。
   const server = {
-    close: (callback?: () => void) => void ctx.server.close(callback),
-    closeAllConnections() {
-      closeAllConnectionsAt = performance.now() - started;
-      if ("closeAllConnections" in ctx.server) {
-        ctx.server.closeAllConnections();
+    stop(closeActiveConnections?: boolean) {
+      if (closeActiveConnections) {
+        forceStoppedAt = performance.now() - started;
       }
+      return ctx.server.stop(closeActiveConnections);
     },
   };
   const shutdown = createShutdown({
@@ -426,66 +356,47 @@ async function realShutdown(connectionsCloseTimeoutMs: number) {
     shutdown,
     exits,
     closeAllMs: () => closeAllMs,
-    closeAllConnectionsAt: () => closeAllConnectionsAt,
+    forceStoppedAt: () => forceStoppedAt,
   };
 }
 
-// context の skip() を使うための it。
-const itWithContext = it.extend({});
-
 describe("createShutdown と実際の server", () => {
-  itWithContext(
-    "読まない client の未送信が少なく closeAll が上限に掛からなくても、上限の後に残りの接続を閉じて 0 で終わる",
-    async ({ skip }) => {
-      const connectionsCloseTimeoutMs = 500;
-      const {
-        events,
-        shutdown,
-        exits,
-        closeAllMs,
-        closeAllConnectionsAt,
-        isStalled,
-        dispose,
-      } = await realShutdown(connectionsCloseTimeoutMs);
-      try {
-        // 1 件で socket の buffer を埋める。stream 側の未送信は残らないので、closeAll は上限を待たずに終わる。
-        const big = { ...scheduler, input: "x".repeat(8_000_000) };
-        for (let i = 0; i < 2; i += 1) {
-          events.publish({
-            type: "scheduler.triggered",
-            scheduler: big,
-            trigger: "manual",
-          });
-          await new Promise((resolve) => setImmediate(resolve));
-        }
-        // 前提。server の応答が drain 待ちで、socket が詰まっている。詰まらない host では飛ばす。
-        if (!isStalled()) {
-          skip("socket が詰まらない host のため、前提を満たせない");
-        }
-
-        await shutdown();
-
-        // 前提。closeAll は streams の上限に掛からず終わる。
-        expect(closeAllMs(), `closeAll ${closeAllMs()}ms`).toBeLessThan(
-          STREAMS_CLOSE_TIMEOUT_MS,
-        );
-        // 後ろ盾が呼ばれ、それは connectionsCloseTimeoutMs の後で、終了はその後になる。
-        const at = closeAllConnectionsAt();
-        expect(at, "closeAllConnections が呼ばれていない").not.toBe(undefined);
-        expect(at, `closeAllConnections at ${at}ms`).toBeGreaterThanOrEqual(
-          connectionsCloseTimeoutMs - 10,
-        );
-        expect(exits.length).toBe(1);
-        expect(exits[0]!.code).toBe(0);
-        expect(
-          exits[0]!.at,
-          `exit at ${exits[0]!.at}ms`,
-        ).toBeGreaterThanOrEqual(at!);
-      } finally {
-        dispose();
+  it("読まない client の未送信が少なく closeAll が上限に掛からなくても、上限の後に残りの接続を閉じて 0 で終わる", async () => {
+    const connectionsCloseTimeoutMs = 500;
+    const { events, shutdown, exits, closeAllMs, forceStoppedAt, dispose } =
+      await realShutdown(connectionsCloseTimeoutMs);
+    try {
+      // 1 件で socket の buffer を埋める。stream 側の未送信は残らないので、closeAll は上限を待たずに終わる。
+      const big = { ...scheduler, input: "x".repeat(8_000_000) };
+      for (let i = 0; i < 2; i += 1) {
+        events.publish({
+          type: "scheduler.triggered",
+          scheduler: big,
+          trigger: "manual",
+        });
+        await new Promise((resolve) => setImmediate(resolve));
       }
-    },
-  );
+      await shutdown();
+
+      // 前提。closeAll は streams の上限に掛からず終わる。
+      expect(closeAllMs(), `closeAll ${closeAllMs()}ms`).toBeLessThan(
+        STREAMS_CLOSE_TIMEOUT_MS,
+      );
+      // 後ろ盾が呼ばれ、それは connectionsCloseTimeoutMs の後で、終了はその後になる。
+      const at = forceStoppedAt();
+      expect(at, "server.stop(true) が呼ばれていない").not.toBe(undefined);
+      expect(at, `server.stop(true) at ${at}ms`).toBeGreaterThanOrEqual(
+        connectionsCloseTimeoutMs - 10,
+      );
+      expect(exits.length).toBe(1);
+      expect(exits[0]!.code).toBe(0);
+      expect(exits[0]!.at, `exit at ${exits[0]!.at}ms`).toBeGreaterThanOrEqual(
+        at!,
+      );
+    } finally {
+      await dispose();
+    }
+  });
 
   it("読んでいる client が居れば、上限を待たずに終わり、最後の event まで受け取れる", async () => {
     const connectionsCloseTimeoutMs = 3_000;
@@ -495,8 +406,9 @@ describe("createShutdown と実際の server", () => {
       exits,
       socket,
       received,
-      closeAllConnectionsAt,
+      forceStoppedAt,
       dispose,
+      server,
     } = await realShutdown(connectionsCloseTimeoutMs);
     try {
       const big = { ...scheduler, input: "x".repeat(8_000_000) };
@@ -520,13 +432,16 @@ describe("createShutdown と実際の server", () => {
 
       expect(exits.map((e) => e.code)).toStrictEqual([0]);
       // 後ろ盾に頼らず、connectionsCloseTimeoutMs より前に終わる。
-      expect(closeAllConnectionsAt()).toBe(undefined);
+      expect(forceStoppedAt()).toBe(undefined);
       expect(exits[0]!.at, `exit at ${exits[0]!.at}ms`).toBeLessThan(
         connectionsCloseTimeoutMs,
       );
+      // Bun の server.stop() は接続が閉じる前に解決する。process の終了の代わりに残りを閉じてから、client が読み切るのを待つ。
+      await server.stop(true);
+      await until(() => received.text.includes("LAST-EVENT"));
       expect(received.text.includes("LAST-EVENT")).toBeTruthy();
     } finally {
-      dispose();
+      await dispose();
     }
   });
 });
@@ -553,7 +468,7 @@ describe("createShutdown のログ", () => {
     const stuck = Promise.withResolvers<void>();
     const { listeners, errors, exits } = setup({
       closeAll: () => stuck.promise,
-      serverClosesCallback: false,
+      serverStops: false,
     });
     listeners.get("SIGINT")?.();
     listeners.get("SIGINT")?.();
@@ -574,8 +489,8 @@ describe("createShutdown のログ", () => {
 
   it("上限内に閉じなければ、残りの接続を閉じたことを warn で出す", async () => {
     const { errors, shutdown } = setup({
-      serverClosesCallback: false,
-      closeAllConnectionsFinishesClose: true,
+      serverStops: false,
+      forceStopFinishesStop: true,
       connectionsCloseTimeoutMs: 20,
     });
     await shutdown();
