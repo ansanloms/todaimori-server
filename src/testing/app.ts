@@ -1,8 +1,5 @@
 import { expect } from "bun:test";
 import { connect as tcpConnect } from "node:net";
-import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
-import { serve } from "@hono/node-server";
 import { createApp } from "../app.ts";
 import {
   createConversations,
@@ -270,24 +267,19 @@ export function jsonEvents(
   };
 }
 
-// 実際の node の server を立て、/events に繋いだ後に読むのを止めた client を作る。
+// 実際の server を立て、/events に繋いだ後に読むのを止めた client を作る。
 // server は port 0 で待ち受ける。dispose で server と socket を必ず閉じる。
 export async function listenWithStalledClient(
   streamOptions: { closeTimeoutMs?: number } = {},
 ) {
   const ctx = setup(undefined, streamOptions);
-  const server = serve({
+  const server = Bun.serve({
     fetch: ctx.app.fetch,
     port: 0,
     hostname: "127.0.0.1",
+    idleTimeout: 0,
   });
-  const responses: ServerResponse[] = [];
-  server.on("request", (_req: IncomingMessage, res: ServerResponse) =>
-    responses.push(res),
-  );
-  await new Promise((resolve) => server.once("listening", resolve));
-  const { port } = server.address() as AddressInfo;
-  const socket = tcpConnect(port, "127.0.0.1");
+  const socket = tcpConnect(server.port!, "127.0.0.1");
   socket.on("error", () => {});
   // 読んだ分を溜める。resume の後に届いた分も含む。
   const received = { text: "" };
@@ -304,21 +296,13 @@ export async function listenWithStalledClient(
   await new Promise((resolve) => socket.once("data", resolve));
   // 読むのを止める。server が書いた分は socket の buffer に溜まる。
   socket.pause();
-  const dispose = () => {
+  const dispose = async () => {
     socket.destroy();
-    server.close();
-    if ("closeAllConnections" in server) {
-      server.closeAllConnections();
-    }
+    await server.stop(true);
   };
-  // server の応答が、書き込みの drain 待ちか。client が読まず、buffer が詰まっている状態を表す。
-  // Bun では socket の writableNeedDrain が立たないので、応答の方を見る。
-  const isStalled = () => responses.some((res) => res.writableNeedDrain);
-  // server.close の callback が、ms の間に走るか。
+  // server.stop が、ms の間に終わるか。
   const closesWithin = async (ms: number) => {
-    const closed = new Promise<void>((resolve) =>
-      server.close(() => resolve()),
-    );
+    const closed = server.stop();
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<string>((resolve) => {
       timer = setTimeout(() => resolve("pending"), ms);
@@ -329,5 +313,5 @@ export async function listenWithStalledClient(
       clearTimeout(timer);
     }
   };
-  return { ...ctx, server, socket, received, dispose, closesWithin, isStalled };
+  return { ...ctx, server, socket, received, dispose, closesWithin };
 }

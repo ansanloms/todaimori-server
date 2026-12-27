@@ -1,13 +1,13 @@
 import type { Logger } from "../logging/logging.ts";
 import { raceTimeout } from "../raceTimeout.ts";
 
-// 閉じるのを待つ上限 (ミリ秒)。超えた接続は abort で打ち切り、node の応答があればその socket も破棄する。
+// 閉じるのを待つ上限 (ミリ秒)。超えた接続は abort で打ち切り、Bun の server では接続も切る。
 // 流し切りと close は client が読むまで終わらない。読まずに繋いだままの client が 1 つ居ても、shutdown を止めないための上限。
-// stream を abort するだけでは、socket の buffer が埋まった応答は終わらず、server.close の callback が走らない。
+// stream を abort するだけでは、socket の buffer が埋まった接続は残り、server.stop が終わらない。
 // main.ts の 1 回目の signal の shutdown は、実行の終了を待つ間に上限を持たず、2 回目の signal で即時に止まる。
 // 接続の流し切りは通常は一瞬で終わるので、人が待てる 5 秒にする。
 // この上限の中で保証するのは、Hono の stream が閉じるところまでである。
-// node の応答や socket の buffer に残った分は、shutdown 側の上限 (shutdown.ts の DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS) で切られうる。読むのが遅い client は、末尾の event を失いうる。
+// Bun や socket の buffer に残った分は、shutdown 側の上限 (shutdown.ts の DEFAULT_CONNECTIONS_CLOSE_TIMEOUT_MS) で切られうる。読むのが遅い client は、末尾の event を失いうる。
 export const DEFAULT_CLOSE_TIMEOUT_MS = 5_000;
 
 // 開いている SSE の接続の一覧。server が止まるとき、全接続を流し切って閉じるために使う。

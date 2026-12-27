@@ -28,7 +28,8 @@ import { operationDescription, r500, sseResponse } from "./responses.ts";
 const KEEP_ALIVE_INTERVAL_MS = 15_000;
 
 // 接続ごとに、送れていない書き込みの数の上限。読まない client の分が server のメモリに溜まり続けないよう、超えたら切る。
-// 切るときは stream を abort し、node の応答の socket も破棄する。socket が残ると、server.close の callback が走らない。
+// 切るときは stream を abort し、Bun の server では要求の timeout を 1 秒にする。abort だけでは読まない client の接続が残り、server.stop が終わらない。
+// 接続が切れるのは timeout を設定した直後ではなく、数秒 (実測で 1 から 5 秒) の後になる。
 // 古いイベントだけを捨てて接続を保つ形は採らない。切った接続に送れていなかったイベントは届かない。client は繋ぎ直して、接続直後の再現を受け取る。
 export const MAX_PENDING_WRITES = 1000;
 
@@ -88,13 +89,14 @@ export function createEventsRoutes(deps: {
           let closed = false;
           // 閉じるときに流し切りを待つため、送れていない書き込みを控える。
           const inflight = new Set<Promise<unknown>>();
-          // 接続を強制的に切る。stream を abort し、node の server では応答の socket も破棄する。
+          // 接続を強制的に切る。stream を abort し、Bun の server では要求の timeout も縮める。
           // 無ければ (app.request 等) abort だけ。AppType に env の型を持ち込まないよう、必要な形だけを狭く読む。
           const forceClose = () => {
             void stream.abort();
             const env = c.env as
-              { outgoing?: { destroy?: () => void } } | undefined;
-            env?.outgoing?.destroy?.();
+              | { timeout?: (request: Request, seconds: number) => void }
+              | undefined;
+            env?.timeout?.(c.req.raw, 1);
           };
           const track = (written: Promise<unknown>) => {
             pending += 1;
