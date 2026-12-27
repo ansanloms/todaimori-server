@@ -60,7 +60,7 @@ const conversations = createConversations({
 });
 const scheduling = createScheduling({ schedulers, events, logger });
 // 保存済みの定義の job を作ってから待ち受ける。
-await scheduling.start();
+scheduling.start();
 const streams = createEventStreams({ logger });
 const app = createApp({
   schedulers,

@@ -16,62 +16,69 @@ const morning: Scheduler = {
 };
 const evening: Scheduler = { ...morning, id: "discord:evening", once: true };
 
-test("put は作成と置き換えで created が変わり、get と list で読める", async () => {
+function thrownBy(run: () => unknown): Error {
+  try {
+    run();
+  } catch (e) {
+    return e as Error;
+  }
+  throw new Error("例外が投げられなかった。");
+}
+
+test("put は作成と置き換えで created が変わり、get と list で読める", () => {
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
 
-  expect(await schedulers.get(morning.id)).toBe(undefined);
-  expect(await schedulers.put(evening.id, evening)).toStrictEqual({
+  expect(schedulers.get(morning.id)).toBe(undefined);
+  expect(schedulers.put(evening.id, evening)).toStrictEqual({
     created: true,
   });
-  expect(await schedulers.put(morning.id, morning)).toStrictEqual({
+  expect(schedulers.put(morning.id, morning)).toStrictEqual({
     created: true,
   });
-  expect(
-    await schedulers.put(morning.id, { ...morning, once: true }),
-  ).toStrictEqual({
+  expect(schedulers.put(morning.id, { ...morning, once: true })).toStrictEqual({
     created: false,
   });
 
-  expect(await schedulers.get(morning.id)).toStrictEqual({
+  expect(schedulers.get(morning.id)).toStrictEqual({
     ...morning,
     once: true,
   });
-  expect(await schedulers.list()).toStrictEqual([
+  expect(schedulers.list()).toStrictEqual([
     evening,
     { ...morning, once: true },
   ]);
 });
 
-test("list は登録の順によらず ID の昇順で返す", async () => {
+test("list は登録の順によらず ID の昇順で返す", () => {
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
   const ids = ["b", "a:1", "B", "a", "a.1"];
   for (const id of ids) {
-    await schedulers.put(id, { ...morning, id });
+    schedulers.put(id, { ...morning, id });
   }
 
-  expect(
-    (await schedulers.list()).map((scheduler) => scheduler.id),
-  ).toStrictEqual([...ids].sort());
+  expect(schedulers.list().map((scheduler) => scheduler.id)).toStrictEqual(
+    [...ids].sort(),
+  );
 });
 
-test("delete は在れば true、無ければ false を返す", async () => {
+test("delete は在れば true、無ければ false を返す", () => {
   const db = openDatabase(":memory:");
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
-  await schedulers.put(morning.id, morning);
+  schedulers.put(morning.id, morning);
 
-  expect(await schedulers.delete(morning.id)).toBe(true);
-  expect(await schedulers.get(morning.id)).toBe(undefined);
-  expect(await schedulers.delete(morning.id)).toBe(false);
+  expect(schedulers.delete(morning.id)).toBe(true);
+  expect(schedulers.get(morning.id)).toBe(undefined);
+  expect(schedulers.delete(morning.id)).toBe(false);
 });
 
-test("ファイルに書いて閉じて開き直しても読める", async () => {
+test("ファイルに書いて閉じて開き直しても読める", () => {
   const dir = mkdtempSync(join(tmpdir(), "todaimori-"));
   try {
     const path = join(dir, "todaimori.sqlite");
     const first = openDatabase(path);
-    await createCollection(first, "schedulers", schedulerSchema).put(
+    createCollection(first, "schedulers", schedulerSchema).put(
       morning.id,
       morning,
     );
@@ -79,14 +86,14 @@ test("ファイルに書いて閉じて開き直しても読める", async () =>
 
     const second = openDatabase(path);
     const schedulers = createCollection(second, "schedulers", schedulerSchema);
-    expect(await schedulers.get(morning.id)).toStrictEqual(morning);
+    expect(schedulers.get(morning.id)).toStrictEqual(morning);
     second.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("body が schema に合わない行を読むと例外になる", async () => {
+test("body が schema に合わない行を読むと例外になる", () => {
   const db = openDatabase(":memory:");
   db.prepare("insert into schedulers (id, body) values (?, ?)").run(
     "broken",
@@ -94,11 +101,11 @@ test("body が schema に合わない行を読むと例外になる", async () =
   );
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
 
-  await expect(schedulers.get("broken")).rejects.toThrow();
-  await expect(schedulers.list()).rejects.toThrow();
+  expect(() => schedulers.get("broken")).toThrow();
+  expect(() => schedulers.list()).toThrow();
 });
 
-test("schema に合わない行の例外は table・id・項目の path を持ち、値を持たない", async () => {
+test("schema に合わない行の例外は table・id・項目の path を持ち、値を持たない", () => {
   const marker = "SECRET-MARKER";
   const db = openDatabase(":memory:");
   db.prepare("insert into schedulers (id, body) values (?, ?)").run(
@@ -108,12 +115,7 @@ test("schema に合わない行の例外は table・id・項目の path を持�
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
 
   for (const run of [() => schedulers.get("broken"), () => schedulers.list()]) {
-    const error = await run().then(
-      () => {
-        throw new Error("例外が投げられなかった。");
-      },
-      (e: unknown) => e as Error,
-    );
+    const error = thrownBy(run);
     expect(error.message).toMatch(/schedulers/);
     expect(error.message).toMatch(/broken/);
     expect(error.message).toMatch(/once/);
@@ -122,7 +124,7 @@ test("schema に合わない行の例外は table・id・項目の path を持�
   }
 });
 
-test("JSON として読めない body の例外は値を持たない", async () => {
+test("JSON として読めない body の例外は値を持たない", () => {
   const marker = "SECRET-MARKER";
   const db = openDatabase(":memory:");
   db.prepare("insert into schedulers (id, body) values (?, ?)").run(
@@ -132,12 +134,7 @@ test("JSON として読めない body の例外は値を持たない", async () 
   const schedulers = createCollection(db, "schedulers", schedulerSchema);
 
   for (const run of [() => schedulers.get("broken"), () => schedulers.list()]) {
-    const error = await run().then(
-      () => {
-        throw new Error("例外が投げられなかった。");
-      },
-      (e: unknown) => e as Error,
-    );
+    const error = thrownBy(run);
     expect(error.message).toMatch(/broken/);
     expect(error.message.includes(marker)).toBeFalsy();
     expect(error.cause).toBe(undefined);

@@ -2,13 +2,11 @@ import type { Database } from "bun:sqlite";
 import * as v from "valibot";
 
 // client が決めた ID をキーにした記録の保存。
-// 戻り値は Promise だが、実体 (SQLite) は同期で動く。呼び出し側には、それに依って競合を避けている箇所がある
-// (conversations の put、saveSessionId、waits の requested の公開など)。非同期の実体に差し替えるときは見直す。
 export interface Collection<T> {
-  get(id: string): Promise<T | undefined>;
-  list(): Promise<T[]>;
-  put(id: string, value: T): Promise<{ created: boolean }>;
-  delete(id: string): Promise<boolean>;
+  get(id: string): T | undefined;
+  list(): T[];
+  put(id: string, value: T): { created: boolean };
+  delete(id: string): boolean;
 }
 
 // SQL に埋める table の名前は、この union の定数だけにする。
@@ -16,8 +14,8 @@ type TableName = "schedulers" | "conversations";
 
 // `body` は JSON の文字列で持つ。読んだ `body` は schema に当て、合わなければ例外を投げる。
 // 例外の文はログに載るので、保存した値は入れない (#167)。
-// put は存在の確認と upsert の間に await を挟まない。1 つの process だけがファイルを使う前提で、
-// 同期の SQLite なので 2 つの文の間に割り込まれない (複数の process が同じファイルを使うと割り込まれうる)。
+// put の存在の確認と upsert は別の文で、1 つの process だけがファイルを使う前提に依る
+// (複数の process が同じファイルを使うと、間に割り込まれうる)。
 export function createCollection<T>(
   db: Database,
   table: TableName,
@@ -59,19 +57,19 @@ export function createCollection<T>(
   };
 
   return {
-    async get(id) {
+    get(id) {
       const row = selectOne.get(id);
       return row === null ? undefined : parse(id, row);
     },
-    async list() {
+    list() {
       return selectAll.all().map((row) => parse(String(row.id), row));
     },
-    async put(id, value) {
+    put(id, value) {
       const created = exists.get(id) === null;
       upsert.run(id, JSON.stringify(value));
       return { created };
     },
-    async delete(id) {
+    delete(id) {
       return Number(remove.run(id).changes) > 0;
     },
   };

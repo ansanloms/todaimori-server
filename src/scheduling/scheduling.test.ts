@@ -54,7 +54,7 @@ function setup(from: number) {
   return { schedulers, events, received, scheduling, logger };
 }
 
-// 30 秒刻みで ms だけ進める。刻みごとに microtask を流して、callback の中の await の続きを走らせる。
+// 30 秒刻みで ms だけ進める。刻みごとに microtask を流して、croner の中の await の続きを走らせる。
 async function advance(ms: number) {
   for (let done = 0; done < ms; done += 30_000) {
     jest.advanceTimersByTime(Math.min(30_000, ms - done));
@@ -89,17 +89,17 @@ test("once が true の定義は、時刻が来ると消えてからイベント
     localMs(2026, 1, 1, 7, 59),
   );
   const once: Scheduler = { ...daily, once: true };
-  await schedulers.put(once.id, once);
+  schedulers.put(once.id, once);
   scheduling.set(once);
   // listener の中で store を引いた結果を控える。
   const seen: Array<Scheduler | undefined> = [];
   events.subscribe(() => {
-    void schedulers.get(once.id).then((found) => seen.push(found));
+    seen.push(schedulers.get(once.id));
   });
 
   await advance(MINUTE);
   expect(received.length).toBe(1);
-  expect(await schedulers.get(once.id)).toBe(undefined);
+  expect(schedulers.get(once.id)).toBe(undefined);
   expect(seen).toStrictEqual([undefined]);
 
   await advance(24 * HOUR);
@@ -111,13 +111,13 @@ test("once の定義が発火した後に、同じ内容で定義を作り直す
     localMs(2026, 1, 1, 7, 59),
   );
   const once: Scheduler = { ...daily, once: true };
-  await schedulers.put(once.id, once);
+  schedulers.put(once.id, once);
   scheduling.set(once);
 
   await advance(MINUTE);
   expect(received.length).toBe(1);
 
-  await schedulers.put(once.id, once);
+  schedulers.put(once.id, once);
   scheduling.set(once);
   await advance(24 * HOUR);
 
@@ -128,13 +128,13 @@ test("once が false の定義は、発火の後も store に残る", async () =
   const { schedulers, received, scheduling } = setup(
     localMs(2026, 1, 1, 7, 59),
   );
-  await schedulers.put(daily.id, daily);
+  schedulers.put(daily.id, daily);
   scheduling.set(daily);
 
   await advance(MINUTE);
 
   expect(received.length).toBe(1);
-  expect(await schedulers.get(daily.id)).toStrictEqual(daily);
+  expect(schedulers.get(daily.id)).toStrictEqual(daily);
 });
 
 test("置き換えると古い schedule の時刻は発火せず、新しい定義で流れる", async () => {
@@ -190,9 +190,9 @@ test("start は保存済みの定義を読んで発火させる", async () => {
   const { schedulers, received, scheduling } = setup(
     localMs(2026, 1, 1, 7, 59),
   );
-  await schedulers.put(daily.id, daily);
+  schedulers.put(daily.id, daily);
 
-  await scheduling.start();
+  scheduling.start();
   await advance(MINUTE);
 
   expect(received.length).toBe(1);
@@ -204,9 +204,9 @@ test("曜日の名前を使った式 (0 8 * * MON) も発火する", async () =>
     localMs(2026, 1, 5, 7, 59),
   );
   const legacy: Scheduler = { ...daily, id: "legacy", schedule: "0 8 * * MON" };
-  await schedulers.put(legacy.id, legacy);
+  schedulers.put(legacy.id, legacy);
 
-  await scheduling.start();
+  scheduling.start();
   await advance(MINUTE);
 
   expect(received).toStrictEqual([
@@ -218,15 +218,15 @@ test("解釈できない式は記録して飛ばし、決して来ない式は�
   const { schedulers, received, scheduling, logger } = setup(
     localMs(2026, 1, 1, 7, 59),
   );
-  await schedulers.put("broken", { ...daily, id: "broken", schedule: "a b c" });
-  await schedulers.put("never", {
+  schedulers.put("broken", { ...daily, id: "broken", schedule: "a b c" });
+  schedulers.put("never", {
     ...daily,
     id: "never",
     schedule: "0 0 31 2 *",
   });
-  await schedulers.put(daily.id, daily);
+  schedulers.put(daily.id, daily);
 
-  await scheduling.start();
+  scheduling.start();
   await advance(MINUTE);
 
   expect(logger.errors().length).toBe(1);
@@ -248,7 +248,7 @@ test("once の削除が失敗すると、流れず、記録され、次の時刻
   let failing = true;
   const flaky: Collection<Scheduler> = {
     ...schedulers,
-    delete: async (id) => {
+    delete: (id) => {
       if (failing) {
         throw new Error("delete failed");
       }
@@ -258,7 +258,7 @@ test("once の削除が失敗すると、流れず、記録され、次の時刻
   const scheduling = createScheduling({ schedulers: flaky, events, logger });
   onTestFinished(() => scheduling.stop());
   const once: Scheduler = { ...daily, once: true };
-  await schedulers.put(once.id, once);
+  schedulers.put(once.id, once);
   scheduling.set(once);
 
   await advance(MINUTE);
@@ -271,13 +271,13 @@ test("once の削除が失敗すると、流れず、記録され、次の時刻
   expect((logger.errors()[0].context.err as Error).message).toBe(
     "delete failed",
   );
-  expect(await schedulers.get(once.id)).toStrictEqual(once);
+  expect(schedulers.get(once.id)).toStrictEqual(once);
 
   failing = false;
   await advance(24 * HOUR);
 
   expect(received.length).toBe(1);
-  expect(await schedulers.get(once.id)).toBe(undefined);
+  expect(schedulers.get(once.id)).toBe(undefined);
 });
 
 test("同じ内容で set し直しても job は作り直されず、発火の直前でもその回が流れる", async () => {
@@ -312,7 +312,7 @@ test("once だけが違う set も作り直され、新しい定義で一度だ�
     localMs(2026, 1, 1, 7, 59),
   );
   const once: Scheduler = { ...daily, once: true };
-  await schedulers.put(once.id, once);
+  schedulers.put(once.id, once);
   scheduling.set(daily);
   scheduling.set(once);
 
@@ -320,7 +320,7 @@ test("once だけが違う set も作り直され、新しい定義で一度だ�
   expect(received).toStrictEqual([
     { type: "scheduler.triggered", scheduler: once, trigger: "schedule" },
   ]);
-  expect(await schedulers.get(once.id)).toBe(undefined);
+  expect(schedulers.get(once.id)).toBe(undefined);
 
   await advance(24 * HOUR);
   expect(received.length).toBe(1);
@@ -332,14 +332,14 @@ test("start は list が失敗しても例外を投げず、記録して job を
   );
   const broken: Collection<Scheduler> = {
     ...schedulers,
-    list: async () => {
+    list: () => {
       throw new Error("list failed");
     },
   };
   const scheduling = createScheduling({ schedulers: broken, events, logger });
   onTestFinished(() => scheduling.stop());
 
-  await scheduling.start();
+  scheduling.start();
   await advance(MINUTE);
 
   expect(logger.errors().length).toBe(1);

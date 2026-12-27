@@ -133,9 +133,9 @@ export function createQuestionsRoutes(deps: {
         description: operationDescription("getQuestions"),
         responses: getQuestionsResponses,
       }),
-      async (c): Promise<ResponsesOf<typeof getQuestionsResponses>> =>
+      (c): ResponsesOf<typeof getQuestionsResponses> =>
         c.json(
-          paginate(await deps.conversations.questions(), c.req.valid("query")),
+          paginate(deps.conversations.questions(), c.req.valid("query")),
           200,
         ),
     )
@@ -160,11 +160,9 @@ export function createQuestionsRoutes(deps: {
         }),
         responses: postQuestionsIdAnswerResponses,
       }),
-      async (
-        c,
-      ): Promise<ResponsesOf<typeof postQuestionsIdAnswerResponses>> => {
+      (c): ResponsesOf<typeof postQuestionsIdAnswerResponses> => {
         const { id } = c.req.valid("param");
-        const result = await deps.conversations.answerQuestion(
+        const result = deps.conversations.answerQuestion(
           id,
           c.req.valid("json"),
         );

@@ -85,10 +85,26 @@ test("server を止めて閉じた切断の行には、その理由を添える"
 test("GET /events は再現が失敗すると、失敗を logger に出し、console.error には出さず、接続を閉じる", async () => {
   const consoleError = spyOn(console, "error").mockImplementation(() => {});
   onTestFinished(() => consoleError.mockRestore());
-  const { app, logger, conversations, subscriptions } = setup();
+  const { app, logger, conversations, streams, subscriptions } = setup();
+  // streams の登録が、後始末で外れるかを数える。
+  let registered = 0;
+  let registrations = 0;
+  const register = streams.register.bind(streams);
+  const registerSpy = spyOn(streams, "register").mockImplementation(
+    (...args) => {
+      const unregister = register(...args);
+      registrations += 1;
+      registered += 1;
+      return () => {
+        registered -= 1;
+        unregister();
+      };
+    },
+  );
+  onTestFinished(() => registerSpy.mockRestore());
   const thrown = new Error("再現に失敗した。");
   // setup の conversations は app と同じ object なので、差し替えが app に届く。
-  conversations.running = async () => {
+  conversations.running = () => {
     throw thrown;
   };
 
@@ -110,41 +126,23 @@ test("GET /events は再現が失敗すると、失敗を logger に出し、con
     "replay-failed",
   );
   expect(subscriptions()).toBe(0);
+  expect(registrations).toBe(1);
+  expect(registered).toBe(0);
 });
 
-test("GET /events は再現の後に想定しない例外が起きても、後始末をして、失敗と切断を 1 行ずつ出し、接続を閉じる", async () => {
+test("GET /events は購読の後に想定しない例外が起きても、後始末をして、失敗と切断を 1 行ずつ出し、接続を閉じる", async () => {
   const consoleError = spyOn(console, "error").mockImplementation(() => {});
   onTestFinished(() => consoleError.mockRestore());
   const clearIntervalMock = spyOn(globalThis, "clearInterval");
   onTestFinished(() => clearIntervalMock.mockRestore());
-  const { app, logger, conversations, events, streams, subscriptions } =
-    setup();
-  // streams の登録が、後始末で外れるかを数える。
-  let registered = 0;
-  const register = streams.register.bind(streams);
-  const registerSpy = spyOn(streams, "register").mockImplementation(
-    (...args) => {
-      const unregister = register(...args);
-      registered += 1;
-      return () => {
-        registered -= 1;
-        unregister();
-      };
-    },
-  );
+  const { app, logger, streams, subscriptions } = setup();
+  // 購読と keep-alive の timer を作った後の登録で投げる。
+  const registerSpy = spyOn(streams, "register").mockImplementation(() => {
+    throw new TypeError("登録に失敗した。");
+  });
   onTestFinished(() => registerSpy.mockRestore());
-  // 再現を止めておき、その間に JSON にできない event を流す。再現の後に溜めた分を書くときに投げる。
-  const { promise: gate, resolve: open } = Promise.withResolvers<void>();
-  conversations.running = async () => {
-    await gate;
-    return [];
-  };
 
   const { reader } = await connect(app);
-  await until(() => subscriptions() === 1);
-  expect(registered).toBe(1);
-  events.publish({ bad: 1n } as never);
-  open();
   // 接続が閉じれば、body は終わる。
   expect((await reader.read()).done).toBe(true);
   await until(() => logger.errors().length > 0);
@@ -169,14 +167,7 @@ test("GET /events は再現の後に想定しない例外が起きても、後�
       logger.lines.indexOf(logger.errors()[0]!),
   ).toBe(true);
   expect(subscriptions()).toBe(0);
-  expect(registered).toBe(0);
   expect(clearIntervalMock.mock.calls.length).toBeGreaterThanOrEqual(1);
-  // 登録が外れているので、closeAll は何も閉じず、切断の行も増えない。
-  await streams.closeAll();
-  expect(
-    logger.lines.filter((line) => line.msg === "イベントの購読が切れた。")
-      .length,
-  ).toBe(1);
 });
 
 test("HEAD /events は 200 と text/event-stream を返し、購読も timer も残さない", async () => {
@@ -224,7 +215,7 @@ test("切断すると keep-alive の timer を止める", async () => {
 
 test("切断すると購読が外れ、残った接続には発火が届く", async () => {
   const { app, schedulers, subscriptions } = setup();
-  await schedulers.put(scheduler.id, scheduler);
+  schedulers.put(scheduler.id, scheduler);
   const a = await connect(app);
   const b = await connect(app);
   expect(subscriptions()).toBe(2);
@@ -512,8 +503,8 @@ test("再現で書けた分の数を debug で出す", async () => {
   const { app, logger, gate, conversations } = setup();
   await putConversation(app, "a", { config });
   gate.wait = new Promise(() => {});
-  await conversations.input("a", "x");
-  await conversations.input("a", "y");
+  conversations.input("a", "x");
+  conversations.input("a", "y");
   const { reader } = await connect(app);
   const replay = logger
     .linesOf("debug")

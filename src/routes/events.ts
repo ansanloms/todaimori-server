@@ -42,7 +42,7 @@ export function createEventsRoutes(deps: {
   // Last-Event-ID は読まない。event・id・retry は使わず、data だけを流す。
   // 接続直後に、答えを待っていない実行中の会話の conversation.running と、待っている承認・質問の requested を流す。
   // scheduler.triggered は再現に含めない。
-  // 再現と購読の間でイベントを取りこぼさないよう、先に購読して再現を書き終えるまで溜め、その後に溜めた分を流す。
+  // 再現は購読の後に同期で書き終えるので、取りこぼしも、後のイベントとの順序の入れ替わりも起きない。
   // Hono は HEAD を GET の handler で処理して body を捨てる。stream は cancel されず
   // onAbort も呼ばれないので、HEAD では購読も timer も作らず body 無しで返す。
   return new Hono().get(
@@ -128,14 +128,7 @@ export function createEventsRoutes(deps: {
             track(stream.writeSSE({ data: JSON.stringify(event) }));
             return true;
           };
-          let buffered: ServerEvent[] | undefined = [];
-          const unsubscribe = deps.events.subscribe((event) => {
-            if (buffered === undefined) {
-              write(event);
-            } else {
-              buffered.push(event);
-            }
-          });
+          const unsubscribe = deps.events.subscribe(write);
           const timer = setInterval(() => {
             if (!closed) {
               track(stream.write(": keep-alive\n\n"));
@@ -195,7 +188,7 @@ export function createEventsRoutes(deps: {
 
           try {
             let replayCount = 0;
-            for (const run of await deps.conversations.running()) {
+            for (const run of deps.conversations.running()) {
               // correlationId は、設定されているときだけ足す。
               const { correlationId } = run;
               const event: ServerEvent = {
@@ -207,12 +200,12 @@ export function createEventsRoutes(deps: {
                 replayCount += 1;
               }
             }
-            for (const approval of await deps.conversations.approvals()) {
+            for (const approval of deps.conversations.approvals()) {
               if (write({ type: "approval.requested", approval })) {
                 replayCount += 1;
               }
             }
-            for (const question of await deps.conversations.questions()) {
+            for (const question of deps.conversations.questions()) {
               if (write({ type: "question.requested", question })) {
                 replayCount += 1;
               }
@@ -228,11 +221,6 @@ export function createEventsRoutes(deps: {
               err,
             });
             return;
-          }
-          const replayed = buffered;
-          buffered = undefined;
-          for (const event of replayed) {
-            write(event);
           }
           await aborted;
         } catch (err) {

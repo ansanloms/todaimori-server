@@ -265,13 +265,10 @@ export function createConversationsRoutes(deps: {
         }),
         responses: putConversationsIdResponses,
       }),
-      async (c): Promise<ResponsesOf<typeof putConversationsIdResponses>> => {
+      (c): ResponsesOf<typeof putConversationsIdResponses> => {
         const { id } = c.req.valid("param");
         const { config } = c.req.valid("json");
-        const { conversation, created } = await deps.conversations.put(
-          id,
-          config,
-        );
+        const { conversation, created } = deps.conversations.put(id, config);
         return created ? c.json(conversation, 201) : c.json(conversation, 200);
       },
     )
@@ -285,9 +282,9 @@ export function createConversationsRoutes(deps: {
         description: operationDescription("getConversationsId"),
         responses: getConversationsIdResponses,
       }),
-      async (c): Promise<ResponsesOf<typeof getConversationsIdResponses>> => {
+      (c): ResponsesOf<typeof getConversationsIdResponses> => {
         const { id } = c.req.valid("param");
-        const found = await deps.conversations.get(id);
+        const found = deps.conversations.get(id);
         if (found === undefined) {
           return problem(c, 404, ResponseFailure_conversationNotFound.detail);
         }
@@ -315,12 +312,10 @@ export function createConversationsRoutes(deps: {
         }),
         responses: postConversationsIdInputsResponses,
       }),
-      async (
-        c,
-      ): Promise<ResponsesOf<typeof postConversationsIdInputsResponses>> => {
+      (c): ResponsesOf<typeof postConversationsIdInputsResponses> => {
         const { id } = c.req.valid("param");
         const { text, files, correlationId, synthetic } = c.req.valid("json");
-        const result = await deps.conversations.input(
+        const result = deps.conversations.input(
           id,
           text,
           files,
@@ -351,12 +346,10 @@ export function createConversationsRoutes(deps: {
         }),
         responses: postConversationsIdMessagesResponses,
       }),
-      async (
-        c,
-      ): Promise<ResponsesOf<typeof postConversationsIdMessagesResponses>> => {
+      (c): ResponsesOf<typeof postConversationsIdMessagesResponses> => {
         const { id } = c.req.valid("param");
         const { text } = c.req.valid("json");
-        if (!(await deps.conversations.post(id, text))) {
+        if (!deps.conversations.post(id, text)) {
           return problem(c, 404, ResponseFailure_conversationNotFound.detail);
         }
         return c.body(null, 204);

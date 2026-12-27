@@ -120,32 +120,32 @@ const idles = (events: ServerEvent[]) =>
 test("put は新規で created を返し、イベントを流さない", async () => {
   const { conversations, store, events } = setup();
 
-  const result = await conversations.put("chat:1", config);
+  const result = conversations.put("chat:1", config);
 
   expect(result).toStrictEqual({
     conversation: { id: "chat:1", config },
     created: true,
   });
-  expect(await store.get("chat:1")).toStrictEqual({ config });
+  expect(store.get("chat:1")).toStrictEqual({ config });
   expect(events).toStrictEqual([]);
 });
 
 test("get は在る会話の id と config を返し、無い会話には undefined を返す", async () => {
   const { conversations } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  expect(await conversations.get("chat:1")).toStrictEqual({
+  expect(conversations.get("chat:1")).toStrictEqual({
     id: "chat:1",
     config,
   });
-  expect(await conversations.get("chat:2")).toBe(undefined);
+  expect(conversations.get("chat:2")).toBe(undefined);
 });
 
 test("put は同じ内容なら何も変えず、イベントを流さない", async () => {
   const { conversations, events } = setup();
-  await conversations.put("chat:1", { ...config, systemPrompt: "丁寧に。" });
+  conversations.put("chat:1", { ...config, systemPrompt: "丁寧に。" });
 
-  const result = await conversations.put("chat:1", {
+  const result = conversations.put("chat:1", {
     ...config,
     systemPrompt: "丁寧に。",
   });
@@ -156,20 +156,20 @@ test("put は同じ内容なら何も変えず、イベントを流さない", a
 
 test("put は内容が違えば config を丸ごと置き換え、sessionId を残して conversation.updated を流す", async () => {
   const { conversations, store, events } = setup();
-  await conversations.put("chat:1", { ...config, systemPrompt: "丁寧に。" });
-  await store.put("chat:1", {
+  conversations.put("chat:1", { ...config, systemPrompt: "丁寧に。" });
+  store.put("chat:1", {
     config: { ...config, systemPrompt: "丁寧に。" },
     sessionId: "session-1",
   });
 
   const next = { model: "haiku", effort: "high" };
-  const result = await conversations.put("chat:1", next);
+  const result = conversations.put("chat:1", next);
 
   expect(result).toStrictEqual({
     conversation: { id: "chat:1", config: next },
     created: false,
   });
-  expect(await store.get("chat:1")).toStrictEqual({
+  expect(store.get("chat:1")).toStrictEqual({
     config: next,
     sessionId: "session-1",
   });
@@ -183,16 +183,16 @@ test("put は内容が違えば config を丸ごと置き換え、sessionId を�
 
 test("put は permissionMode だけが違えば置き換え、conversation.updated を流す", async () => {
   const { conversations, store, events } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
   const next: ConversationConfig = { ...config, permissionMode: "plan" };
-  const result = await conversations.put("chat:1", next);
+  const result = conversations.put("chat:1", next);
 
   expect(result).toStrictEqual({
     conversation: { id: "chat:1", config: next },
     created: false,
   });
-  expect(await store.get("chat:1")).toStrictEqual({ config: next });
+  expect(store.get("chat:1")).toStrictEqual({ config: next });
   expect(events).toStrictEqual([
     {
       type: "conversation.updated",
@@ -204,20 +204,20 @@ test("put は permissionMode だけが違えば置き換え、conversation.updat
 test("put は同じ permissionMode なら何も変えず、イベントを流さない", async () => {
   const { conversations, store, events } = setup();
   const withMode: ConversationConfig = { ...config, permissionMode: "plan" };
-  await conversations.put("chat:1", withMode);
+  conversations.put("chat:1", withMode);
 
-  const result = await conversations.put("chat:1", { ...withMode });
+  const result = conversations.put("chat:1", { ...withMode });
 
   expect(result.created).toBe(false);
-  expect(await store.get("chat:1")).toStrictEqual({ config: withMode });
+  expect(store.get("chat:1")).toStrictEqual({ config: withMode });
   expect(events).toStrictEqual([]);
 });
 
 test("permissionMode が無いまま保存された会話を読め、実行の config にも permissionMode が無い", async () => {
   const { conversations, store, events, calls } = setup();
-  await store.put("chat:1", { config });
+  store.put("chat:1", { config });
 
-  await conversations.input("chat:1", "1");
+  conversations.input("chat:1", "1");
   await until(() => idles(events) === 1);
 
   expect(calls[0].config).toStrictEqual(config);
@@ -227,7 +227,7 @@ test("permissionMode が無いまま保存された会話を読め、実行の c
 test("input は会話が無ければ notFound を返し、実行しない", async () => {
   const { conversations, events, calls } = setup();
 
-  expect(await conversations.input("chat:1", "こんにちは")).toBe("notFound");
+  expect(conversations.input("chat:1", "こんにちは")).toBe("notFound");
 
   expect(events).toStrictEqual([]);
   expect(calls).toStrictEqual([]);
@@ -235,10 +235,10 @@ test("input は会話が無ければ notFound を返し、実行しない", asyn
 
 test("input は running、message.created、idle の順にイベントを流す", async () => {
   const { conversations, events } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
   const conversation = { id: "chat:1", config };
 
-  expect(await conversations.input("chat:1", "こんにちは")).toBe("accepted");
+  expect(conversations.input("chat:1", "こんにちは")).toBe("accepted");
   await until(() => idles(events) === 1);
 
   expect(types(events)).toStrictEqual([
@@ -258,13 +258,13 @@ test("input は running、message.created、idle の順にイベントを流す"
 
 test("input の files は engine に渡り、待たせた入力でも入力ごとに保たれる", async () => {
   const { conversations, events, calls } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
   const png = [{ mediaType: "image/png", data: "AAAA" }];
   const pdf = [{ mediaType: "application/pdf", data: "BBBB" }];
 
-  await conversations.input("chat:1", "1", png);
-  await conversations.input("chat:1", "2");
-  await conversations.input("chat:1", "3", pdf);
+  conversations.input("chat:1", "1", png);
+  conversations.input("chat:1", "2");
+  conversations.input("chat:1", "3", pdf);
   await until(() => idles(events) === 3);
 
   expect(calls.map((call) => [call.text, call.files])).toStrictEqual([
@@ -276,11 +276,11 @@ test("input の files は engine に渡り、待たせた入力でも入力ご�
 
 test("input の synthetic は engine に渡り、待たせた入力でも入力ごとに保たれる", async () => {
   const { conversations, events, calls } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  await conversations.input("chat:1", "1", [], undefined, true);
-  await conversations.input("chat:1", "2");
-  await conversations.input("chat:1", "3", [], undefined, true);
+  conversations.input("chat:1", "1", [], undefined, true);
+  conversations.input("chat:1", "2");
+  conversations.input("chat:1", "3", [], undefined, true);
   await until(() => idles(events) === 3);
 
   expect(calls.map((call) => [call.text, call.synthetic])).toStrictEqual([
@@ -295,9 +295,9 @@ test("text は 1 件ごとに message.created になり、id が異なる", asyn
     yield { type: "text", messageId: "m1", text: "1 つ目" };
     yield { type: "text", messageId: "m2", text: "2 つ目" };
   });
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  await conversations.input("chat:1", "こんにちは");
+  conversations.input("chat:1", "こんにちは");
   await until(() => idles(events) === 1);
 
   const created = events.filter((event) => event.type === "message.created");
@@ -314,9 +314,9 @@ test("delta は message.delta として流れ、続く message.created と messa
     yield { type: "delta", messageId: "m1", text: "にちは" };
     yield { type: "text", messageId: "m1", text: "こんにちは" };
   });
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  await conversations.input("chat:1", "やあ", [], "corr-1");
+  conversations.input("chat:1", "やあ", [], "corr-1");
   await until(() => idles(events) === 1);
 
   expect(types(events)).toStrictEqual([
@@ -348,11 +348,11 @@ test("delta は message.delta として流れ、続く message.created と messa
 
 test("複数の入力は 1 件ずつ直列に実行し、idle の後に次の running が流れる", async () => {
   const { conversations, events, calls } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  await conversations.input("chat:1", "1");
-  await conversations.input("chat:1", "2");
-  await conversations.input("chat:1", "3");
+  conversations.input("chat:1", "1");
+  conversations.input("chat:1", "2");
+  conversations.input("chat:1", "3");
   await until(() => idles(events) === 3);
 
   expect(calls.map((call) => call.text)).toStrictEqual(["1", "2", "3"]);
@@ -373,10 +373,10 @@ test("失敗すると failure、idle の順に流し、原因の文と ID を載
       yield { type: "text", messageId: "m1", text: "ok" };
     },
   );
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  await conversations.input("chat:1", "1");
-  await conversations.input("chat:1", "2");
+  conversations.input("chat:1", "1");
+  conversations.input("chat:1", "2");
   await until(() => idles(events) === 2);
   expect(logger.errors().length).toBe(1);
   expect(logger.errors()[0].msg).toBe("会話の実行に失敗した。");
@@ -414,8 +414,8 @@ async function failWith(thrown: unknown) {
     yield* [] as EngineEvent[];
     throw thrown;
   });
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "1");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "1");
   await until(() => idles(events) === 1);
   return failureOf(events[1]);
 }
@@ -492,16 +492,16 @@ test("session を保存し、次の実行へ渡す", async () => {
     yield { type: "session", sessionId: "session-1" };
     yield { type: "text", messageId: "m1", text: "ok" };
   });
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  await conversations.input("chat:1", "1");
+  conversations.input("chat:1", "1");
   await until(() => idles(events) === 1);
-  await conversations.input("chat:1", "2");
+  conversations.input("chat:1", "2");
   await until(() => idles(events) === 2);
 
   expect(calls[0].sessionId).toBe(undefined);
   expect(calls[1].sessionId).toBe("session-1");
-  expect(await store.get("chat:1")).toStrictEqual({
+  expect(store.get("chat:1")).toStrictEqual({
     config,
     sessionId: "session-1",
   });
@@ -518,13 +518,13 @@ test("実行中の put は、その実行を元の設定のまま続け、次の
     }
     yield { type: "text", messageId: "m1", text: "ok" };
   });
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "1");
-  await conversations.input("chat:1", "2");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "1");
+  conversations.input("chat:1", "2");
   await until(() => events.length === 1);
 
   const next = { model: "sonnet", effort: "high" };
-  await conversations.put("chat:1", next);
+  conversations.put("chat:1", next);
   open();
   await until(() => idles(events) === 2);
 
@@ -550,18 +550,18 @@ test("running は実行中の会話だけを返す", async () => {
     await gate;
     yield { type: "text", messageId: "m1", text: "ok" };
   });
-  await conversations.put("chat:1", config);
-  await conversations.put("chat:2", config);
+  conversations.put("chat:1", config);
+  conversations.put("chat:2", config);
 
-  expect(await conversations.running()).toStrictEqual([]);
-  await conversations.input("chat:1", "1");
-  expect(await conversations.running()).toStrictEqual([
+  expect(conversations.running()).toStrictEqual([]);
+  conversations.input("chat:1", "1");
+  expect(conversations.running()).toStrictEqual([
     { conversation: { id: "chat:1", config } },
   ]);
 
   open();
   await until(() => idles(events) === 1);
-  expect(await conversations.running()).toStrictEqual([]);
+  expect(conversations.running()).toStrictEqual([]);
 });
 
 test("会話ごとに並んで動く", async () => {
@@ -575,11 +575,11 @@ test("会話ごとに並んで動く", async () => {
     }
     yield { type: "text", messageId: "m1", text: "ok" };
   });
-  await conversations.put("chat:1", config);
-  await conversations.put("chat:2", config);
+  conversations.put("chat:1", config);
+  conversations.put("chat:2", config);
 
-  await conversations.input("chat:1", "slow");
-  await conversations.input("chat:2", "fast");
+  conversations.input("chat:1", "slow");
+  conversations.input("chat:2", "fast");
   await until(() => idles(events) === 1);
 
   const [idle] = events.filter((event) => event.type === "conversation.idle");
@@ -590,8 +590,8 @@ test("会話ごとに並んで動く", async () => {
 
 test("stop は実行中の実行を中断し、failure を流さず idle を流し終えてから true を返す", async () => {
   const { conversations, events, calls } = setup(untilAborted);
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "1");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
 
   expect(await conversations.stop("chat:1")).toBe(true);
@@ -600,7 +600,7 @@ test("stop は実行中の実行を中断し、failure を流さず idle を流�
     "conversation.running",
     "conversation.idle",
   ]);
-  expect(await conversations.running()).toStrictEqual([]);
+  expect(conversations.running()).toStrictEqual([]);
 });
 
 test("stop は中断した後に engine が例外を投げても、failure を流さない", async () => {
@@ -611,8 +611,8 @@ test("stop は中断した後に engine が例外を投げても、failure を�
       throw new Error("中断の後の失敗");
     },
   );
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "1");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
 
   expect(await conversations.stop("chat:1")).toBe(true);
@@ -626,10 +626,10 @@ test("stop は中断した後に engine が例外を投げても、failure を�
 
 test("stop は待たせた入力を捨て、実行しない", async () => {
   const { conversations, events, calls } = setup(untilAborted);
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "1");
-  await conversations.input("chat:1", "2");
-  await conversations.input("chat:1", "3");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "1");
+  conversations.input("chat:1", "2");
+  conversations.input("chat:1", "3");
   await until(() => calls.length === 1);
 
   await conversations.stop("chat:1");
@@ -641,7 +641,7 @@ test("stop は待たせた入力を捨て、実行しない", async () => {
 
 test("stop は idle の会話では何も流さずに true を返す", async () => {
   const { conversations, events } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
   expect(await conversations.stop("chat:1")).toBe(true);
 
@@ -651,7 +651,7 @@ test("stop は idle の会話では何も流さずに true を返す", async () 
 test("post は会話が無ければ false を返し、何も流さない", async () => {
   const { conversations, events, calls } = setup();
 
-  expect(await conversations.post("chat:1", "こんにちは")).toBe(false);
+  expect(conversations.post("chat:1", "こんにちは")).toBe(false);
 
   expect(events).toStrictEqual([]);
   expect(calls).toStrictEqual([]);
@@ -659,9 +659,9 @@ test("post は会話が無ければ false を返し、何も流さない", async
 
 test("post は在れば true を返し、message.posted を 1 件流して engine を呼ばない", async () => {
   const { conversations, events, calls } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  expect(await conversations.post("chat:1", "こんにちは")).toBe(true);
+  expect(conversations.post("chat:1", "こんにちは")).toBe(true);
 
   expect(events.length).toBe(1);
   const posted = events[0] as Extract<ServerEvent, { type: "message.posted" }>;
@@ -674,10 +674,10 @@ test("post は在れば true を返し、message.posted を 1 件流して engin
 
 test("post は close の後でも true を返して流す", async () => {
   const { conversations, events } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
   await conversations.close();
 
-  expect(await conversations.post("chat:1", "こんにちは")).toBe(true);
+  expect(conversations.post("chat:1", "こんにちは")).toBe(true);
 
   expect(types(events)).toStrictEqual(["message.posted"]);
 });
@@ -692,8 +692,8 @@ test("stop は会話が無ければ false を返す", async () => {
 
 test("stop を続けて 2 回呼んでも、idle は 1 回だけ流れる", async () => {
   const { conversations, events, calls } = setup(untilAborted);
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "1");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
 
   const results = await Promise.all([
@@ -710,9 +710,9 @@ test("stop を続けて 2 回呼んでも、idle は 1 回だけ流れる", asyn
 
 test("実行を始める前に stop が来たら、engine を呼ばずに running、idle を流す", async () => {
   const { conversations, events, calls } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  await conversations.input("chat:1", "1");
+  conversations.input("chat:1", "1");
   await conversations.stop("chat:1");
 
   expect(calls).toStrictEqual([]);
@@ -731,18 +731,18 @@ test("stop の後の入力は実行され、sessionId を引き継ぐ", async ()
     }
     yield { type: "text", messageId: "m1", text: "ok" };
   });
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "1");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
   await tick();
 
   await conversations.stop("chat:1");
-  await conversations.input("chat:1", "2");
+  conversations.input("chat:1", "2");
   await until(() => idles(events) === 2);
 
   expect(calls[1].sessionId).toBe("session-1");
   expect(calls[1].signal.aborted).toBe(false);
-  expect(await store.get("chat:1")).toStrictEqual({
+  expect(store.get("chat:1")).toStrictEqual({
     config,
     sessionId: "session-1",
   });
@@ -751,17 +751,17 @@ test("stop の後の入力は実行され、sessionId を引き継ぐ", async ()
 
 test("delete は実行中の会話を中断し、idle・failure を流さず、記録を消す", async () => {
   const { conversations, store, events, calls, logger } = setup(untilAborted);
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "1");
-  await conversations.input("chat:1", "2");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "1");
+  conversations.input("chat:1", "2");
   await until(() => calls.length === 1);
 
   expect(await conversations.delete("chat:1")).toBe(true);
 
   expect(types(events)).toStrictEqual(["conversation.running"]);
   expect(calls.length).toBe(1);
-  expect(await store.get("chat:1")).toBe(undefined);
-  expect(await conversations.running()).toStrictEqual([]);
+  expect(store.get("chat:1")).toBe(undefined);
+  expect(conversations.running()).toStrictEqual([]);
   expect(logger.errors()).toStrictEqual([]);
 });
 
@@ -772,9 +772,9 @@ test("delete は記録の sessionId と、中断した実行が受け取った s
       yield { type: "session", sessionId: "session-2" };
     },
   );
-  await conversations.put("chat:1", config);
-  await store.put("chat:1", { config, sessionId: "session-1" });
-  await conversations.input("chat:1", "1");
+  conversations.put("chat:1", config);
+  store.put("chat:1", { config, sessionId: "session-1" });
+  conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
   await tick();
 
@@ -785,7 +785,7 @@ test("delete は記録の sessionId と、中断した実行が受け取った s
 
 test("delete は sessionId が無ければ forget を呼ばない", async () => {
   const { conversations, forgotten } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
   expect(await conversations.delete("chat:1")).toBe(true);
 
@@ -794,8 +794,8 @@ test("delete は sessionId が無ければ forget を呼ばない", async () => 
 
 test("forget が失敗しても delete は true を返す", async () => {
   const { conversations, store, forgotten, forget, logger } = setup();
-  await conversations.put("chat:1", config);
-  await store.put("chat:1", { config, sessionId: "session-1" });
+  conversations.put("chat:1", config);
+  store.put("chat:1", { config, sessionId: "session-1" });
   forget.fail = true;
 
   expect(await conversations.delete("chat:1")).toBe(true);
@@ -806,15 +806,15 @@ test("forget が失敗しても delete は true を返す", async () => {
   );
 
   expect(forgotten).toStrictEqual(["session-1"]);
-  expect(await store.get("chat:1")).toBe(undefined);
+  expect(store.get("chat:1")).toBe(undefined);
 });
 
 test("delete の後の入力は notFound を、stop と delete は false を返す", async () => {
   const { conversations, calls } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
   await conversations.delete("chat:1");
 
-  expect(await conversations.input("chat:1", "1")).toBe("notFound");
+  expect(conversations.input("chat:1", "1")).toBe("notFound");
   expect(await conversations.stop("chat:1")).toBe(false);
   expect(await conversations.delete("chat:1")).toBe(false);
   expect(calls).toStrictEqual([]);
@@ -831,24 +831,24 @@ test("delete の後に同じ ID で作り直した会話は、sessionId 無し�
     }
     yield { type: "text", messageId: "m1", text: "ok" };
   });
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "old");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "old");
   await until(() => calls.length === 1);
   await tick();
 
   const deleting = conversations.delete("chat:1");
   // 削除が記録を消して実行を中断するまで待つ。
   await until(() => calls[0].signal.aborted);
-  const created = await conversations.put("chat:1", config);
+  const created = conversations.put("chat:1", config);
   expect(created.created).toBe(true);
-  await conversations.input("chat:1", "new");
+  conversations.input("chat:1", "new");
   await deleting;
   await until(() => calls.length === 2);
   await until(() => idles(events) === 1);
 
   expect(calls[1].text).toBe("new");
   expect(calls[1].sessionId).toBe(undefined);
-  expect(await store.get("chat:1")).toStrictEqual({ config });
+  expect(store.get("chat:1")).toStrictEqual({ config });
   expect(types(events)).toStrictEqual([
     "conversation.running",
     "conversation.running",
@@ -859,10 +859,10 @@ test("delete の後に同じ ID で作り直した会話は、sessionId 無し�
 
 test("store の削除が失敗したら、実行を中断せず、例外を呼び出し元へ出す", async () => {
   const { conversations, store, events, calls } = setup(untilAborted);
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "1");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
-  const failing = spyOn(store, "delete").mockImplementation(async () => {
+  const failing = spyOn(store, "delete").mockImplementation(() => {
     throw new Error("削除の失敗");
   });
 
@@ -873,17 +873,17 @@ test("store の削除が失敗したら、実行を中断せず、例外を呼�
   }
 
   expect(calls[0].signal.aborted).toBe(false);
-  expect(await conversations.running()).toStrictEqual([
+  expect(conversations.running()).toStrictEqual([
     { conversation: { id: "chat:1", config } },
   ]);
   expect(types(events)).toStrictEqual(["conversation.running"]);
-  expect(await store.get("chat:1")).toStrictEqual({ config });
+  expect(store.get("chat:1")).toStrictEqual({ config });
 });
 
 test("stop の完了を待たずに delete を呼んでも、両方 true を返し、failure を流さず、記録が消える", async () => {
   const { conversations, store, events, calls } = setup(untilAborted);
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "1");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
 
   const [stopped, deleted] = await Promise.all([
@@ -894,38 +894,21 @@ test("stop の完了を待たずに delete を呼んでも、両方 true を返�
   expect(stopped).toBe(true);
   expect(deleted).toBe(true);
   expect(events.some((event) => event.type === "failure")).toBe(false);
-  expect(await store.get("chat:1")).toBe(undefined);
-  expect(await conversations.running()).toStrictEqual([]);
+  expect(store.get("chat:1")).toBe(undefined);
+  expect(conversations.running()).toStrictEqual([]);
 });
 
 test("実行を始める前に delete が来たら、engine を呼ばず、何も流さない", async () => {
   const { conversations, store, events, calls, logger } = setup();
-  await conversations.put("chat:1", config);
-  // 実行の最初の publish (store.get の 2 回目) を止め、その間に delete を通す。
-  const original = store.get.bind(store);
-  let gets = 0;
-  let release: () => void = () => {};
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const getSpy = spyOn(store, "get").mockImplementation(async (id: string) => {
-    gets += 1;
-    if (gets === 2) {
-      await gate;
-    }
-    return original(id);
-  });
-  onTestFinished(() => getSpy.mockRestore());
+  conversations.put("chat:1", config);
 
-  await conversations.input("chat:1", "1");
-  const deleting = conversations.delete("chat:1");
+  conversations.input("chat:1", "1");
+  expect(await conversations.delete("chat:1")).toBe(true);
   await tick();
-  release();
 
-  expect(await deleting).toBe(true);
   expect(calls).toStrictEqual([]);
   expect(types(events)).toStrictEqual([]);
-  expect(await original("chat:1")).toBe(undefined);
+  expect(store.get("chat:1")).toBe(undefined);
   expect(logger.errors()).toStrictEqual([]);
 });
 
@@ -997,14 +980,14 @@ async function startWaiting(
     options.answerTimeoutMs,
     options.now,
   );
-  await s.conversations.put("chat:1", config);
-  await s.conversations.input("chat:1", "1", [], options.correlationId);
+  s.conversations.put("chat:1", config);
+  s.conversations.input("chat:1", "1", [], options.correlationId);
   await until(() => requestedCount(s.events) >= (options.requested ?? 1));
   return s;
 }
 
-const approvalIds = async (c: ReturnType<typeof setup>["conversations"]) =>
-  (await c.approvals()).map((approval) => approval.id);
+const approvalIds = (c: ReturnType<typeof setup>["conversations"]) =>
+  c.approvals().map((approval) => approval.id);
 
 test("承認を求めると approval.requested を流し、答え待ちの会話は running に含めない", async () => {
   const answers: ApprovalAnswer[] = [];
@@ -1014,20 +997,20 @@ test("承認を求めると approval.requested を流し、答え待ちの会話
     "conversation.running",
     "approval.requested",
   ]);
-  const [approval] = await conversations.approvals();
+  const [approval] = conversations.approvals();
   expect(approval.toolName).toBe("Bash");
   expect(approval.rules).toStrictEqual(["Bash(ls)"]);
   expect(approval.description).toBe(undefined);
   expect(approval.conversation).toStrictEqual({ id: "chat:1", config });
   expect(events[1]).toStrictEqual({ type: "approval.requested", approval });
-  expect(await conversations.running()).toStrictEqual([]);
+  expect(conversations.running()).toStrictEqual([]);
   expect(answers).toStrictEqual([]);
 });
 
 test("allow は approval.resolved、conversation.running の順に流し、engine に許可を返す", async () => {
   const answers: ApprovalAnswer[] = [];
   const { conversations, events } = await startWaiting(askApproval(answers));
-  const [id] = await approvalIds(conversations);
+  const [id] = approvalIds(conversations);
 
   expect(
     await conversations.answerApproval(id, { answer: "allow" }),
@@ -1045,13 +1028,13 @@ test("allow は approval.resolved、conversation.running の順に流し、engin
     "conversation.idle",
   ]);
   expect(answers).toStrictEqual([{ answer: "allow" }]);
-  expect(await conversations.approvals()).toStrictEqual([]);
+  expect(conversations.approvals()).toStrictEqual([]);
 });
 
 test("allowAlways は engine に allowAlways を返す", async () => {
   const answers: ApprovalAnswer[] = [];
   const { conversations, events } = await startWaiting(askApproval(answers));
-  const [id] = await approvalIds(conversations);
+  const [id] = approvalIds(conversations);
 
   await conversations.answerApproval(id, { answer: "allowAlways" });
   await until(() => idles(events) === 1);
@@ -1064,12 +1047,12 @@ test("rules の無い承認への allowAlways は rulesMissing を返し、承�
     await call.ask.approval({ toolName: "Write", input: {} });
     yield* [] as EngineEvent[];
   });
-  const [id] = await approvalIds(conversations);
+  const [id] = approvalIds(conversations);
 
   expect(
     await conversations.answerApproval(id, { answer: "allowAlways" }),
   ).toStrictEqual({ status: "rulesMissing" });
-  expect(await approvalIds(conversations)).toStrictEqual([id]);
+  expect(approvalIds(conversations)).toStrictEqual([id]);
   expect(kinds(events)).toStrictEqual([
     "conversation.running",
     "approval.requested",
@@ -1085,7 +1068,7 @@ test("rules の無い承認への allowAlways は rulesMissing を返し、承�
 test("comment 付きの deny は approval.rejected (declined・comment 付き)、conversation.running の順に流し、理由を engine に返す", async () => {
   const answers: ApprovalAnswer[] = [];
   const { conversations, events } = await startWaiting(askApproval(answers));
-  const [id] = await approvalIds(conversations);
+  const [id] = approvalIds(conversations);
 
   await conversations.answerApproval(id, { answer: "deny", comment: "だめ" });
   await until(() => idles(events) === 1);
@@ -1119,8 +1102,8 @@ test("comment の無い deny は実行を終え、ほかの待ちを cancelled �
     },
     { requested: 3 },
   );
-  await conversations.input("chat:1", "2");
-  const [first] = await approvalIds(conversations);
+  conversations.input("chat:1", "2");
+  const [first] = approvalIds(conversations);
 
   expect(
     await conversations.answerApproval(first, { answer: "deny" }),
@@ -1140,8 +1123,8 @@ test("comment の無い deny は実行を終え、ほかの待ちを cancelled �
   expect("approval" in rejected && rejected.approval.id).toBe(first);
   expect("comment" in rejected).toBe(false);
   expect(calls.map((call) => call.text)).toStrictEqual(["1", "2"]);
-  expect(await conversations.approvals()).toStrictEqual([]);
-  expect(await conversations.questions()).toStrictEqual([]);
+  expect(conversations.approvals()).toStrictEqual([]);
+  expect(conversations.questions()).toStrictEqual([]);
 });
 
 test("待ちが残っていれば答えの後に conversation.running を流さず、最後の答えの後に流す", async () => {
@@ -1152,11 +1135,11 @@ test("待ちが残っていれば答えの後に conversation.running を流さ�
     },
     { requested: 2 },
   );
-  const [a, b] = await approvalIds(conversations);
+  const [a, b] = approvalIds(conversations);
 
   await conversations.answerApproval(a, { answer: "allow" });
   expect(kinds(events).slice(3)).toStrictEqual(["approval.resolved"]);
-  expect(await conversations.running()).toStrictEqual([]);
+  expect(conversations.running()).toStrictEqual([]);
 
   await conversations.answerApproval(b, { answer: "allow" });
   expect(kinds(events).slice(3)).toStrictEqual([
@@ -1165,12 +1148,12 @@ test("待ちが残っていれば答えの後に conversation.running を流さ�
     "conversation.running",
   ]);
   await until(() => idles(events) === 1);
-  expect((await conversations.running()).length).toStrictEqual(0);
+  expect(conversations.running().length).toStrictEqual(0);
 });
 
 test("同じ承認への 2 つ目の答えと、無い ID への答えは notFound を返す", async () => {
   const { conversations, events } = await startWaiting(askApproval([]));
-  const [id] = await approvalIds(conversations);
+  const [id] = approvalIds(conversations);
 
   const [first, second] = await Promise.all([
     conversations.answerApproval(id, { answer: "allow" }),
@@ -1186,11 +1169,11 @@ test("同じ承認への 2 つ目の答えと、無い ID への答えは notFou
   ).toStrictEqual({
     status: "notFound",
   });
-  expect(
-    await conversations.answerQuestion(id, { answer: "decline" }),
-  ).toStrictEqual({
-    status: "notFound",
-  });
+  expect(conversations.answerQuestion(id, { answer: "decline" })).toStrictEqual(
+    {
+      status: "notFound",
+    },
+  );
   await until(() => idles(events) === 1);
   expect(kinds(events).filter((k) => k === "approval.resolved").length).toBe(1);
 });
@@ -1201,7 +1184,7 @@ test("期限が切れると approval.rejected (expired)、idle の順に流し�
     answerTimeoutMs: 1000,
     now: clock.now,
   });
-  const [approval] = await conversations.approvals();
+  const [approval] = conversations.approvals();
   expect(approval.requestedAt).toBe(
     Temporal.Instant.fromEpochMilliseconds(1_000_000).toString({
       smallestUnit: "millisecond",
@@ -1226,7 +1209,7 @@ test("期限が切れると approval.rejected (expired)、idle の順に流し�
     "approval.rejected:expired",
     "conversation.idle",
   ]);
-  expect(await conversations.approvals()).toStrictEqual([]);
+  expect(conversations.approvals()).toStrictEqual([]);
 });
 
 test("answerTimeoutMs が整数でなくても承認を求められ、expiresAt は ms に切り捨てる", async () => {
@@ -1235,7 +1218,7 @@ test("answerTimeoutMs が整数でなくても承認を求められ、expiresAt 
     answerTimeoutMs: 1000.9999999999999,
     now: clock.now,
   });
-  const [approval] = await conversations.approvals();
+  const [approval] = conversations.approvals();
   expect(approval.expiresAt).toBe(
     Temporal.Instant.fromEpochMilliseconds(1_001_000).toString({
       smallestUnit: "millisecond",
@@ -1257,7 +1240,7 @@ test("期限切れで、ほかの待ちは cancelled で打ち切られ、待た
     },
     { requested: 2, answerTimeoutMs: 1000, now: clock.now },
   );
-  await conversations.input("chat:1", "2");
+  conversations.input("chat:1", "2");
 
   clock.tick(1000);
   await until(() => idles(events) === 2);
@@ -1279,7 +1262,7 @@ test("答えた承認の timer は消え、期限が過ぎても何も流れな�
     answerTimeoutMs: 1000,
     now: clock.now,
   });
-  const [id] = await approvalIds(conversations);
+  const [id] = approvalIds(conversations);
   await conversations.answerApproval(id, { answer: "allow" });
   await until(() => idles(events) === 1);
   const before = events.length;
@@ -1297,7 +1280,7 @@ test("答えと期限切れが重なっても、先に確定した方だけが�
     answerTimeoutMs: 1000,
     now: clock.now,
   });
-  const [id] = await approvalIds(conversations);
+  const [id] = approvalIds(conversations);
 
   const answering = conversations.answerApproval(id, { answer: "allow" });
   clock.tick(1000);
@@ -1321,12 +1304,12 @@ test("質問への reply は question.resolved (answers 付き)、conversation.r
     replies.push(await call.ask.question({ questions: [item, multiItem] }));
     yield { type: "text", messageId: "m1", text: "done" };
   });
-  const [question] = await conversations.questions();
+  const [question] = conversations.questions();
   expect(events[1]).toStrictEqual({ type: "question.requested", question });
   const answers = [{ labels: ["a"] }, { labels: ["a", "b"], text: "他" }];
 
   expect(
-    await conversations.answerQuestion(question.id, {
+    conversations.answerQuestion(question.id, {
       answer: "reply",
       answers,
     }),
@@ -1349,7 +1332,7 @@ test("reply の中身が合わなければ種別を返し、質問を消さな�
     await call.ask.question({ questions: [item, multiItem] });
     yield* [] as EngineEvent[];
   });
-  const [{ id }] = await conversations.questions();
+  const [{ id }] = conversations.questions();
   const reply = (answers: { labels?: string[]; text?: string }[]) =>
     conversations.answerQuestion(id, { answer: "reply", answers });
 
@@ -1377,7 +1360,7 @@ test("reply の中身が合わなければ種別を返し、質問を消さな�
     status: "invalid",
     reason: "selectionInvalid",
   });
-  expect((await conversations.questions()).length).toBe(1);
+  expect(conversations.questions().length).toBe(1);
   expect(
     await reply([{ text: "t" }, { labels: ["a"], text: "t" }]),
   ).toStrictEqual({
@@ -1391,9 +1374,9 @@ test("decline は question.rejected (declined・comment 付き) を流し、実�
     replies.push(await call.ask.question({ questions: [item] }));
     yield { type: "text", messageId: "m1", text: "done" };
   });
-  const [{ id }] = await conversations.questions();
+  const [{ id }] = conversations.questions();
 
-  await conversations.answerQuestion(id, {
+  conversations.answerQuestion(id, {
     answer: "decline",
     comment: "不要",
   });
@@ -1415,9 +1398,9 @@ test("comment の無い decline は comment を載せない", async () => {
     await call.ask.question({ questions: [item] });
     yield* [] as EngineEvent[];
   });
-  const [{ id }] = await conversations.questions();
+  const [{ id }] = conversations.questions();
 
-  await conversations.answerQuestion(id, { answer: "decline" });
+  conversations.answerQuestion(id, { answer: "decline" });
   await until(() => idles(events) === 1);
 
   expect("comment" in events[2]).toBe(false);
@@ -1453,7 +1436,7 @@ test("stop は待ちを cancelled で打ち切ってから idle を流し、待�
     },
     { requested: 2 },
   );
-  await conversations.input("chat:1", "2");
+  conversations.input("chat:1", "2");
 
   expect(await conversations.stop("chat:1")).toBe(true);
 
@@ -1463,13 +1446,13 @@ test("stop は待ちを cancelled で打ち切ってから idle を流し、待�
     "conversation.idle",
   ]);
   expect(calls.length).toBe(1);
-  expect(await conversations.approvals()).toStrictEqual([]);
-  expect(await conversations.questions()).toStrictEqual([]);
+  expect(conversations.approvals()).toStrictEqual([]);
+  expect(conversations.questions()).toStrictEqual([]);
 });
 
 test("stop が待ちを打ち切った後の答えは notFound を返す", async () => {
   const { conversations, events } = await startWaiting(askApproval([]));
-  const [id] = await approvalIds(conversations);
+  const [id] = approvalIds(conversations);
 
   const stopping = conversations.stop("chat:1");
   await until(() => kinds(events).includes("approval.rejected:cancelled"));
@@ -1502,7 +1485,7 @@ test("stop の後に engine が承認を求めても、何も流れず、答え�
 
   expect(settled).toBe(false);
   expect(events.length).toBe(before);
-  expect(await conversations.approvals()).toStrictEqual([]);
+  expect(conversations.approvals()).toStrictEqual([]);
 });
 
 test("delete は待ちを cancelled で打ち切り、消す前の会話を載せ、idle を流さない", async () => {
@@ -1531,9 +1514,9 @@ test("delete は待ちを cancelled で打ち切り、消す前の会話を載�
     config,
   });
   expect(idles(events)).toBe(0);
-  expect(await store.get("chat:1")).toBe(undefined);
-  expect(await conversations.approvals()).toStrictEqual([]);
-  expect(await conversations.questions()).toStrictEqual([]);
+  expect(store.get("chat:1")).toBe(undefined);
+  expect(conversations.approvals()).toStrictEqual([]);
+  expect(conversations.questions()).toStrictEqual([]);
 });
 
 test("待ちが在る間に実行が失敗すると、failure、cancelled、idle の順に流す", async () => {
@@ -1576,16 +1559,16 @@ test("approvals と questions は全会話の待ちを requestedAt の古い順�
     clock.now,
   );
   for (const id of ["chat:1", "chat:2", "chat:3"]) {
-    await conversations.put(id, config);
+    conversations.put(id, config);
   }
-  await conversations.input("chat:1", "x");
+  conversations.input("chat:1", "x");
   await until(() => requestedCount(events) === 1);
   clock.tick(10);
-  await conversations.input("chat:2", "x");
-  await conversations.input("chat:3", "x");
+  conversations.input("chat:2", "x");
+  conversations.input("chat:3", "x");
   await until(() => requestedCount(events) === 3);
 
-  const list = await conversations.approvals();
+  const list = conversations.approvals();
   const times = list.map((approval) => approval.requestedAt);
   expect(list[0].conversation.id).toBe("chat:1");
   expect(times).toStrictEqual([...times].sort());
@@ -1595,15 +1578,15 @@ test("approvals と questions は全会話の待ちを requestedAt の古い順�
       Buffer.compare(Buffer.from(a), Buffer.from(b)),
     ),
   );
-  expect(await conversations.questions()).toStrictEqual([]);
+  expect(conversations.questions()).toStrictEqual([]);
 });
 
 test("一覧の conversation は返す時点の内容で、config を置き換えると変わる", async () => {
   const { conversations } = await startWaiting(askApproval([]));
 
-  await conversations.put("chat:1", { ...config, effort: "high" });
+  conversations.put("chat:1", { ...config, effort: "high" });
 
-  const [approval] = await conversations.approvals();
+  const [approval] = conversations.approvals();
   expect(approval.conversation.config.effort).toBe("high");
 });
 
@@ -1613,8 +1596,8 @@ test("答えを適用した後にイベントの発行が失敗しても、answe
     const { conversations, store, logger } = await startWaiting(
       askApproval(answers),
     );
-    const [id] = await approvalIds(conversations);
-    spyOn(store, "get").mockImplementation(async () => {
+    const [id] = approvalIds(conversations);
+    spyOn(store, "get").mockImplementation(() => {
       throw new Error("読み取りの失敗");
     });
 
@@ -1643,8 +1626,8 @@ test("理由の無い拒否は、発行が失敗しても、実行を中断し�
     const { conversations, store, calls, logger } = await startWaiting(
       askApproval([]),
     );
-    const [id] = await approvalIds(conversations);
-    spyOn(store, "get").mockImplementation(async () => {
+    const [id] = approvalIds(conversations);
+    spyOn(store, "get").mockImplementation(() => {
       throw new Error("読み取りの失敗");
     });
 
@@ -1694,8 +1677,8 @@ test("質問が待っている間の delete は question.rejected を cancelled 
     },
     { requested: 2 },
   );
-  const [approvalId] = await approvalIds(conversations);
-  const [question] = await conversations.questions();
+  const [approvalId] = approvalIds(conversations);
+  const [question] = conversations.questions();
 
   await conversations.delete("chat:1");
 
@@ -1708,7 +1691,7 @@ test("質問が待っている間の delete は question.rejected を cancelled 
     await conversations.answerApproval(approvalId, { answer: "allow" }),
   ).toStrictEqual({ status: "notFound" });
   expect(
-    await conversations.answerQuestion(question.id, { answer: "decline" }),
+    conversations.answerQuestion(question.id, { answer: "decline" }),
   ).toStrictEqual({ status: "notFound" });
 });
 
@@ -1735,11 +1718,11 @@ test("質問が待っている間に実行が失敗すると、failure、questio
 
 test("close の後の input は closing を返し、実行を始めない", async () => {
   const { conversations, events, calls } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
   await conversations.close();
 
-  expect(await conversations.input("chat:1", "1")).toBe("closing");
-  expect(await conversations.input("chat:2", "1")).toBe("notFound");
+  expect(conversations.input("chat:1", "1")).toBe("closing");
+  expect(conversations.input("chat:2", "1")).toBe("notFound");
 
   expect(events).toStrictEqual([]);
   expect(calls).toStrictEqual([]);
@@ -1747,7 +1730,7 @@ test("close の後の input は closing を返し、実行を始めない", asyn
 
 test("close は実行中が無ければすぐ解決し、2 回呼んでもよい", async () => {
   const { conversations } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
   await conversations.close();
   await conversations.close();
@@ -1762,9 +1745,9 @@ test("close は待たせた入力を捨て、実行中の実行が終わって�
     await gate;
     yield { type: "text", messageId: "m1", text: `echo: ${call.text}` };
   });
-  await conversations.put("chat:1", config);
-  await conversations.input("chat:1", "1");
-  await conversations.input("chat:1", "2");
+  conversations.put("chat:1", config);
+  conversations.input("chat:1", "1");
+  conversations.input("chat:1", "2");
   await until(() => calls.length === 1);
 
   let closed = false;
@@ -1780,13 +1763,13 @@ test("close は待たせた入力を捨て、実行中の実行が終わって�
   expect(closed).toBe(true);
   expect(calls.map((call) => call.text)).toStrictEqual(["1"]);
   expect(idles(events)).toBe(1);
-  expect(await conversations.running()).toStrictEqual([]);
+  expect(conversations.running()).toStrictEqual([]);
 });
 
 test("close の間も、承認に答えられ、実行が続いて終わる", async () => {
   const answers: ApprovalAnswer[] = [];
   const { conversations, events } = await startWaiting(askApproval(answers));
-  const [id] = await approvalIds(conversations);
+  const [id] = approvalIds(conversations);
 
   let closed = false;
   const closing = conversations.close().then(() => {
@@ -1794,7 +1777,7 @@ test("close の間も、承認に答えられ、実行が続いて終わる", as
   });
   await tick();
   expect(closed).toBe(false);
-  expect(await approvalIds(conversations)).toStrictEqual([id]);
+  expect(approvalIds(conversations)).toStrictEqual([id]);
 
   expect(
     await conversations.answerApproval(id, { answer: "allow" }),
@@ -1814,18 +1797,18 @@ test("close の間も、承認に答えられ、実行が続いて終わる", as
 test("stopAll は全会話の実行を中断し、idle を流し終えてから解決する", async () => {
   const { conversations, events, calls } = setup(untilAborted);
   for (const id of ["chat:1", "chat:2", "chat:3"]) {
-    await conversations.put(id, config);
+    conversations.put(id, config);
   }
-  await conversations.input("chat:1", "1");
-  await conversations.input("chat:1", "2");
-  await conversations.input("chat:2", "1");
+  conversations.input("chat:1", "1");
+  conversations.input("chat:1", "2");
+  conversations.input("chat:2", "1");
   await until(() => calls.length === 2);
 
   await conversations.stopAll();
 
   expect(idles(events)).toBe(2);
   expect(calls.length).toBe(2);
-  expect(await conversations.running()).toStrictEqual([]);
+  expect(conversations.running()).toStrictEqual([]);
 });
 
 test("correlationId は入力ごとに、running・message.created・failure・idle に載り、engine には渡らない", async () => {
@@ -1835,11 +1818,11 @@ test("correlationId は入力ごとに、running・message.created・failure・i
     }
     yield { type: "text", messageId: "m1", text: "ok" };
   });
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  await conversations.input("chat:1", "a", [], "id-a");
-  await conversations.input("chat:1", "bad", [], "id-bad");
-  await conversations.input("chat:1", "c");
+  conversations.input("chat:1", "a", [], "id-a");
+  conversations.input("chat:1", "bad", [], "id-bad");
+  conversations.input("chat:1", "c");
   await until(() => idles(events) === 3);
 
   expect(
@@ -1876,10 +1859,10 @@ test("running は実行中の入力の correlationId を返す", async () => {
     await gate;
     yield { type: "text", messageId: "m1", text: "ok" };
   });
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  await conversations.input("chat:1", "1", [], "id-1");
-  expect(await conversations.running()).toStrictEqual([
+  conversations.input("chat:1", "1", [], "id-1");
+  expect(conversations.running()).toStrictEqual([
     { conversation: { id: "chat:1", config }, correlationId: "id-1" },
   ]);
 
@@ -1892,7 +1875,7 @@ test("承認からの再開の conversation.running に correlationId が載り�
   const { conversations, events } = await startWaiting(askApproval(answers), {
     correlationId: "id-1",
   });
-  const [id] = await approvalIds(conversations);
+  const [id] = approvalIds(conversations);
 
   await conversations.answerApproval(id, { answer: "allow" });
   await until(() => idles(events) === 1);
@@ -1920,9 +1903,9 @@ test("質問からの再開の conversation.running に correlationId が載る"
     },
     { correlationId: "id-q" },
   );
-  const [question] = await conversations.questions();
+  const [question] = conversations.questions();
 
-  await conversations.answerQuestion(question.id, {
+  conversations.answerQuestion(question.id, {
     answer: "reply",
     answers: [{ labels: ["a"] }],
   });
@@ -1939,10 +1922,10 @@ test("質問からの再開の conversation.running に correlationId が載る"
 
 test("input は correlationId を info の「入力を受け付けた。」に載せ、無ければ載せない", async () => {
   const { conversations, events, logger } = setup();
-  await conversations.put("chat:1", config);
+  conversations.put("chat:1", config);
 
-  await conversations.input("chat:1", "1", [], "id-1");
-  await conversations.input("chat:1", "2");
+  conversations.input("chat:1", "1", [], "id-1");
+  conversations.input("chat:1", "2");
   await until(() => idles(events) === 2);
 
   const accepted = logger

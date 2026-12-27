@@ -30,7 +30,7 @@ type PublishAll = (
   id: string,
   run: Run,
   make: (conversation: Conversation) => ServerEvent[],
-) => Promise<void>;
+) => void;
 
 // reply の中身が質問に合うか。合わなければ理由を返す。
 function checkReply(
@@ -110,24 +110,25 @@ export function createWaits(deps: {
   // その実行の待ちを全部消し、cancelled の拒否を流す。発行の失敗は記録するだけで、呼び出し側へ出さない。
   // 待ちが無ければ何も流さない。待ちの settle は呼ばない。engine 側の問い合わせは、SDK が close の後に
   // options.signal を abort して打ち切る (canUseTool.ts)。
-  // 待ちが無ければ undefined を返す。呼び出し側は await を挟まずに先へ進める (stop の中断が 1 tick も遅れない)。
-  function cancelAll(id: string, run: Run): Promise<void> | undefined {
+  function cancelAll(id: string, run: Run): void {
     const cancelled = detachAll(run);
     if (cancelled.length === 0) {
-      return undefined;
+      return;
     }
     logger.debug("実行の待ちを打ち切った。", {
       "todaimori.conversation.id": id,
       "todaimori.wait.cancelled_count": cancelled.length,
     });
-    return publishAll(id, run, (conversation) =>
-      cancelledEvents(cancelled, conversation),
-    ).catch((err: unknown) =>
+    try {
+      publishAll(id, run, (conversation) =>
+        cancelledEvents(cancelled, conversation),
+      );
+    } catch (err) {
       logger.error("実行の待ち全部の打ち切りのイベントを流すのに失敗した。", {
         "todaimori.conversation.id": id,
         err,
-      }),
-    );
+      });
+    }
   }
 
   // 実行を終える。その待ちを reason で、同じ会話のほかの待ちを cancelled で打ち切り、実行を中断する。
@@ -145,10 +146,8 @@ export function createWaits(deps: {
       "todaimori.wait.reject_reason": reason,
       "todaimori.wait.cancelled_count": others.length,
     });
-    // 公開の await の間に次の実行へ進んでも、この実行だけを中断するよう先に控える。
-    const { abort, current } = run;
     try {
-      await publishAll(entry.conversationId, run, (conversation) => [
+      publishAll(entry.conversationId, run, (conversation) => [
         rejectedEvent(entry, conversation, reason),
         ...cancelledEvents(others, conversation),
       ]);
@@ -159,23 +158,23 @@ export function createWaits(deps: {
         { ...idsOf(entry), err },
       );
     } finally {
-      abort.abort();
+      run.abort.abort();
     }
-    await current;
+    await run.current;
   }
 
   // 実行が続く答え。待ちを消し、答えのイベントを流し、その会話に待ちが残っていなければ conversation.running を続ける。
   // イベントを流し終えてから、engine に答えを返す。
-  async function continueRun(
+  function continueRun(
     entry: Entry,
     event: (conversation: Conversation) => ServerEvent,
     settle: () => void,
-  ): Promise<void> {
+  ): void {
     const { run } = entry;
     detach(entry);
     const resumed = run.pending.size === 0;
     try {
-      await publishAll(entry.conversationId, run, (conversation) => [
+      publishAll(entry.conversationId, run, (conversation) => [
         event(conversation),
         ...(resumed ? [runningEvent(conversation, run.correlationId)] : []),
       ]);
@@ -259,15 +258,16 @@ export function createWaits(deps: {
         });
       }
     }
-    // 公開は待たない。store は同期で動く前提で、この requested は後続の答えや打ち切りのイベントより先に流れる。
-    publishAll(id, run, (conversation) => [
-      requestedEvent(entry, conversation),
-    ]).catch((err: unknown) =>
+    try {
+      publishAll(id, run, (conversation) => [
+        requestedEvent(entry, conversation),
+      ]);
+    } catch (err) {
       logger.error("承認・質問の要求のイベントを流すのに失敗した。", {
         ...idsOf(entry),
         err,
-      }),
-    );
+      });
+    }
   }
 
   function askOf(id: string, run: Run, signal: AbortSignal): Ask {
@@ -296,13 +296,13 @@ export function createWaits(deps: {
   }
 
   // 種別が kind の待ちを、古い順に API の形で返す。
-  async function pendingOf<K extends Entry["kind"], T>(
+  function pendingOf<K extends Entry["kind"], T>(
     kind: K,
     toApi: (
       entry: Extract<Entry, { kind: K }>,
       conversation: Conversation,
     ) => T,
-  ): Promise<T[]> {
+  ): T[] {
     const list = [...entries.values()]
       .filter(
         (entry): entry is Extract<Entry, { kind: K }> => entry.kind === kind,
@@ -310,9 +310,8 @@ export function createWaits(deps: {
       .sort(byRequest);
     const found: T[] = [];
     for (const entry of list) {
-      const record = await deps.store.get(entry.conversationId);
-      // 取得の間に消えた待ちは含めない。
-      if (record !== undefined && entries.get(entry.id) === entry) {
+      const record = deps.store.get(entry.conversationId);
+      if (record !== undefined) {
         found.push(
           toApi(entry, { id: entry.conversationId, config: record.config }),
         );
@@ -321,10 +320,8 @@ export function createWaits(deps: {
     return found;
   }
 
-  const approvals = (): Promise<Approval[]> =>
-    pendingOf("approval", approvalOf);
-  const questions = (): Promise<Question[]> =>
-    pendingOf("question", questionOf);
+  const approvals = (): Approval[] => pendingOf("approval", approvalOf);
+  const questions = (): Question[] => pendingOf("question", questionOf);
 
   async function answerApproval(
     id: string,
@@ -362,7 +359,7 @@ export function createWaits(deps: {
       if (comment === undefined) {
         await endRun(entry, "declined");
       } else {
-        await continueRun(
+        continueRun(
           entry,
           (conversation) =>
             rejectedEvent(entry, conversation, "declined", comment),
@@ -370,7 +367,7 @@ export function createWaits(deps: {
         );
       }
     } else {
-      await continueRun(
+      continueRun(
         entry,
         (conversation) => ({
           type: "approval.resolved",
@@ -408,10 +405,10 @@ export function createWaits(deps: {
     }
   }
 
-  async function answerQuestion(
+  function answerQuestion(
     id: string,
     answer: QuestionAnswerInput,
-  ): Promise<AnswerQuestionResult> {
+  ): AnswerQuestionResult {
     const entry = entries.get(id);
     if (entry === undefined || entry.kind !== "question") {
       logger.debug("質問が無いので答えを断った。", {
@@ -433,7 +430,7 @@ export function createWaits(deps: {
         return { status: "invalid", reason };
       }
       logAnswered(entry, "reply", { answers });
-      await continueRun(
+      continueRun(
         entry,
         (conversation) => ({
           type: "question.resolved",
@@ -445,7 +442,7 @@ export function createWaits(deps: {
     } else {
       const { comment } = answer;
       logAnswered(entry, "decline", { comment });
-      await continueRun(
+      continueRun(
         entry,
         (conversation) =>
           rejectedEvent(entry, conversation, "declined", comment),
