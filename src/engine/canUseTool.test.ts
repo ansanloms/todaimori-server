@@ -9,6 +9,7 @@ import {
 import type { QuestionItem } from "../schemas/QuestionItem.ts";
 import { recordingLogger } from "../testing/logger.ts";
 import type { Ask } from "./engine.ts";
+import { tick } from "../testing/tick.ts";
 
 const bashSuggestions: PermissionUpdate[] = [
   {
@@ -400,7 +401,7 @@ test("createCanUseTool: signal が abort されたら、答えを待たずに de
   process.on("unhandledRejection", onUnhandled);
   try {
     reject(new Error("遅れた失敗"));
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
   } finally {
     process.off("unhandledRejection", onUnhandled);
   }

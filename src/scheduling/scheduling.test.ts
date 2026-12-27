@@ -8,6 +8,7 @@ import { createCollection } from "../store/collection.ts";
 import type { Collection } from "../store/collection.ts";
 import { openDatabase } from "../store/database.ts";
 import { recordingLogger } from "../testing/logger.ts";
+import { tick } from "../testing/tick.ts";
 
 const daily: Scheduler = {
   id: "daily",
@@ -62,7 +63,7 @@ async function advance(ms: number) {
     }
   }
   // mock していない setImmediate で、残りの microtask を流し切る。
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
 }
 
 const MINUTE = 60_000;

@@ -10,7 +10,7 @@ import { createEventHub } from "./events/events.ts";
 import { recordingLogger } from "./testing/logger.ts";
 import type { Scheduler } from "./schemas/Scheduler.ts";
 import type { Collection } from "./store/collection.ts";
-import { assertProblem, setup } from "./testing/app.ts";
+import { assertProblem, sendJson, setup } from "./testing/app.ts";
 
 const unusedConversations: Conversations = {
   put: async () => {
@@ -338,11 +338,7 @@ test("定義に無い path (404) でも要求の行を出す", async () => {
 test("不正な body (400) でも要求の行を出す", async () => {
   const { app, logger } = setup();
 
-  const res = await app.request("/schedulers/a", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: "{}",
-  });
+  const res = await sendJson(app, "PUT", "/schedulers/a", "{}");
 
   expect(res.status).toBe(400);
   expect(logger.errors().length).toBe(0);

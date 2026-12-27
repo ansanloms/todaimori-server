@@ -2,6 +2,7 @@ import { describe, it, jest, onTestFinished, expect } from "bun:test";
 import { createShutdown } from "./shutdown.ts";
 import { listenWithStalledClient, scheduler, until } from "./testing/app.ts";
 import { recordingLogger } from "./testing/logger.ts";
+import { tick } from "./testing/tick.ts";
 
 function setup(
   overrides: {
@@ -122,14 +123,14 @@ describe("createShutdown", () => {
       connectionsCloseTimeoutMs: 30,
     });
     const done = shutdown();
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
 
     jest.advanceTimersByTime(29);
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     expect(calls.includes("server.stop(true)")).toBeFalsy();
 
     jest.advanceTimersByTime(1);
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     expect(calls.includes("server.stop(true)")).toBeTruthy();
 
     finishStop();
@@ -143,14 +144,14 @@ describe("createShutdown", () => {
       serverStops: false,
     });
     const done = shutdown();
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
 
     jest.advanceTimersByTime(4_999);
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     expect(calls.includes("server.stop(true)")).toBeFalsy();
 
     jest.advanceTimersByTime(1);
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     expect(calls.includes("server.stop(true)")).toBeTruthy();
 
     finishStop();
@@ -165,10 +166,10 @@ describe("createShutdown", () => {
       connectionsCloseTimeoutMs: 30,
     });
     const done = shutdown();
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
 
     jest.advanceTimersByTime(30);
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     expect(calls.includes("server.stop(true)")).toBeTruthy();
     expect(exits).toStrictEqual([]);
 
@@ -183,7 +184,7 @@ describe("createShutdown", () => {
       connectionsCloseTimeoutMs: 60_000,
     });
     void shutdown();
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     expect(exits).toStrictEqual([]);
 
     await shutdown();
@@ -197,7 +198,7 @@ describe("createShutdown", () => {
   it("signal の受け口から shutdown が動く", async () => {
     const { calls, exits, listeners } = setup();
     listeners.get("SIGTERM")!();
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     expect(calls.includes("streams.closeAll")).toBeTruthy();
     expect(exits).toStrictEqual([0]);
   });
@@ -206,7 +207,7 @@ describe("createShutdown", () => {
     const gate = Promise.withResolvers<void>();
     const { calls, exits, shutdown } = setup({ close: () => gate.promise });
     const done = shutdown();
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     expect(calls).toStrictEqual(["scheduling.stop", "conversations.close"]);
     expect(exits).toStrictEqual([]);
     gate.resolve();
@@ -221,7 +222,7 @@ describe("createShutdown", () => {
       serverStops: false,
     });
     void shutdown();
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     expect(exits).toStrictEqual([]);
 
     await shutdown();
@@ -257,9 +258,9 @@ describe("createShutdown", () => {
       stopAll: () => new Promise<void>(() => {}),
     });
     void shutdown();
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     void shutdown();
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     expect(exits).toStrictEqual([]);
     const before = [...calls];
 
@@ -374,7 +375,7 @@ describe("createShutdown と実際の server", () => {
           scheduler: big,
           trigger: "manual",
         });
-        await new Promise((resolve) => setImmediate(resolve));
+        await tick();
       }
       await shutdown();
 
@@ -422,7 +423,7 @@ describe("createShutdown と実際の server", () => {
         scheduler: { ...scheduler, input: "LAST-EVENT" },
         trigger: "manual",
       });
-      await new Promise((resolve) => setImmediate(resolve));
+      await tick();
 
       const done = shutdown();
       // 遅いが読んでいる client。shutdown が始まった後で読み始める。
@@ -450,7 +451,7 @@ describe("createShutdown のログ", () => {
   it("合図を受けたら info で合図の名前と回数を出し、止めたら終了コードを出す", async () => {
     const { listeners, errors } = setup();
     listeners.get("SIGTERM")?.();
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     const infos = errors.filter((line) => line.level === "info");
     expect(infos.map((line) => [line.msg, line.context])).toStrictEqual([
       [
@@ -473,7 +474,7 @@ describe("createShutdown のログ", () => {
     listeners.get("SIGINT")?.();
     listeners.get("SIGINT")?.();
     listeners.get("SIGINT")?.();
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     const warns = errors.filter((line) => line.level === "warn");
     expect(warns.map((line) => [line.msg, line.context])).toStrictEqual([
       [

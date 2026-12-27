@@ -11,9 +11,12 @@ import {
   putConversation,
   setup,
   scheduler,
+  sendJson,
+  startRun,
   trigger,
   until,
 } from "./testing/app.ts";
+import { aborted } from "./testing/engine.ts";
 import type { LoggedLine } from "./testing/logger.ts";
 
 // 機微な値。debug 以外の行には、この文字列そのものが載ってはならない。
@@ -191,8 +194,7 @@ test("承認を求めて答えを受けると、水準・本文・属性を出�
     expect(answered.answer).toBe("deny");
     yield* [] as EngineEvent[];
   };
-  await putConversation(app, "chat:1", { config });
-  await postInput(app, "chat:1", { text: "go" });
+  await startRun(app);
   await until(() => found(logger.lines, "info", "承認を求めた。").length === 1);
 
   const requested = one(logger.lines, "info", "承認を求めた。");
@@ -204,21 +206,16 @@ test("承認を求めて答えを受けると、水準・本文・属性を出�
   ]);
   const id = String(requested.context["todaimori.approval.id"]);
 
-  await app.request(`/approvals/${id}/answer`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ answer: "deny", comment: SECRET_COMMENT }),
+  await sendJson(app, "POST", `/approvals/${id}/answer`, {
+    answer: "deny",
+    comment: SECRET_COMMENT,
   });
   const answered = one(logger.lines, "info", "承認に答えが出た。");
   expect(answered.context["todaimori.approval.answer"]).toBe("deny");
   expect("todaimori.approval.comment" in answered.context).toBeFalsy();
 
   // 存在しない承認への答えは、debug で断る。
-  await app.request(`/approvals/${id}/answer`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ answer: "allow" }),
-  });
+  await sendJson(app, "POST", `/approvals/${id}/answer`, { answer: "allow" });
   one(logger.lines, "debug", "承認が無いので答えを断った。");
 
   assertNoSecretOutsideDebug(logger.lines);
@@ -242,8 +239,7 @@ test("質問を求めて答えを受けると、水準・本文・属性を出�
     await call.ask.question({ questions: [item] });
     yield* [] as EngineEvent[];
   };
-  await putConversation(app, "chat:1", { config });
-  await postInput(app, "chat:1", { text: "go" });
+  await startRun(app);
   await until(() => found(logger.lines, "info", "質問を求めた。").length === 1);
 
   const requested = one(logger.lines, "info", "質問を求めた。");
@@ -254,11 +250,7 @@ test("質問を求めて答えを受けると、水準・本文・属性を出�
   ]);
   const id = String(requested.context["todaimori.question.id"]);
   const post = (body: unknown) =>
-    app.request(`/questions/${id}/answer`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    sendJson(app, "POST", `/questions/${id}/answer`, body);
 
   // 質問に合わない答えは、debug で断る。質問は残る。
   await post({ answer: "reply", answers: [{ labels: [SECRET_ANSWER] }] });
@@ -298,8 +290,7 @@ test("質問を断ると、断る理由は debug にだけ載せる", async () =
     });
     yield* [] as EngineEvent[];
   };
-  await putConversation(app, "chat:1", { config });
-  await postInput(app, "chat:1", { text: "go" });
+  await startRun(app);
   await until(() => found(logger.lines, "info", "質問を求めた。").length === 1);
   const id = String(
     one(logger.lines, "info", "質問を求めた。").context[
@@ -307,10 +298,9 @@ test("質問を断ると、断る理由は debug にだけ載せる", async () =
     ],
   );
 
-  await app.request(`/questions/${id}/answer`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ answer: "decline", comment: SECRET_REJECT }),
+  await sendJson(app, "POST", `/questions/${id}/answer`, {
+    answer: "decline",
+    comment: SECRET_REJECT,
   });
 
   expect(
@@ -324,14 +314,10 @@ test("質問を断ると、断る理由は debug にだけ載せる", async () =
 
 test("定期実行の手での発火は info で出し、定義の置き換えと削除は debug で出す", async () => {
   const { app, logger } = setup();
-  await app.request(`/schedulers/${scheduler.id}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      input: scheduler.input,
-      schedule: scheduler.schedule,
-      once: scheduler.once,
-    }),
+  await sendJson(app, "PUT", `/schedulers/${scheduler.id}`, {
+    input: scheduler.input,
+    schedule: scheduler.schedule,
+    once: scheduler.once,
   });
   one(logger.lines, "debug", "定期実行の定義を置いた。");
 
@@ -369,12 +355,9 @@ async function* askUntilAborted(call: {
     }): Promise<unknown>;
   };
 }): AsyncGenerator<EngineEvent> {
-  const aborted = new Promise<void>((resolve) =>
-    call.signal.addEventListener("abort", () => resolve(), { once: true }),
-  );
   await Promise.race([
     call.ask.approval({ toolName: "Bash", input: { command: "ls" } }),
-    aborted,
+    aborted(call.signal),
   ]);
   yield* [] as EngineEvent[];
 }
@@ -383,8 +366,7 @@ test("承認を拒否で終えても、期限切れで終えても、waits の�
   // 理由なしの拒否。
   const declined = setup();
   declined.script.run = askUntilAborted;
-  await putConversation(declined.app, "chat:1", { config });
-  await postInput(declined.app, "chat:1", { text: "go" });
+  await startRun(declined.app);
   await until(
     () => found(declined.logger.lines, "info", "承認を求めた。").length === 1,
   );
@@ -393,10 +375,8 @@ test("承認を拒否で終えても、期限切れで終えても、waits の�
       "todaimori.approval.id"
     ],
   );
-  await declined.app.request(`/approvals/${id}/answer`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ answer: "deny" }),
+  await sendJson(declined.app, "POST", `/approvals/${id}/answer`, {
+    answer: "deny",
   });
   await until(
     () => found(declined.logger.lines, "info", "実行を終えた。").length === 1,
@@ -416,8 +396,7 @@ test("承認を拒否で終えても、期限切れで終えても、waits の�
   // 期限切れ。
   const expired = setup(10);
   expired.script.run = askUntilAborted;
-  await putConversation(expired.app, "chat:1", { config });
-  await postInput(expired.app, "chat:1", { text: "go" });
+  await startRun(expired.app);
   await until(
     () => found(expired.logger.lines, "info", "実行を終えた。").length === 1,
   );
@@ -452,8 +431,7 @@ test("debug が出ない水準では、承認の入力と質問の中身を文�
       await call.ask.approval({ toolName: "Bash", input });
       yield* [] as EngineEvent[];
     };
-    await putConversation(app, "chat:1", { config });
-    await postInput(app, "chat:1", { text: "go" });
+    await startRun(app);
     await until(
       () => found(logger.lines, "info", "承認を求めた。").length === 1,
     );
@@ -482,19 +460,14 @@ test("質問を断ったときの debug は、答えのキーを持たない", a
     });
     yield* [] as EngineEvent[];
   };
-  await putConversation(app, "chat:1", { config });
-  await postInput(app, "chat:1", { text: "go" });
+  await startRun(app);
   await until(() => found(logger.lines, "info", "質問を求めた。").length === 1);
   const id = String(
     one(logger.lines, "info", "質問を求めた。").context[
       "todaimori.question.id"
     ],
   );
-  await app.request(`/questions/${id}/answer`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ answer: "decline" }),
-  });
+  await sendJson(app, "POST", `/questions/${id}/answer`, { answer: "decline" });
   const debug = logger
     .linesOf("debug")
     .find((line) => line.msg === "質問に答えが出た。");

@@ -6,7 +6,9 @@ import {
   conversationRecordSchema,
 } from "../conversations/conversations.ts";
 import type { Engine, EngineEvent } from "../engine/engine.ts";
+import { aborted, fakeEngine } from "./engine.ts";
 import { recordingLogger } from "./logger.ts";
+import { tick } from "./tick.ts";
 import type { LogLevel } from "../logLevel.ts";
 import { createEventStreams } from "../events/streams.ts";
 import { createEventHub } from "../events/events.ts";
@@ -62,24 +64,16 @@ export function setup(
   const script: {
     run?: (input: Parameters<Engine["run"]>[0]) => AsyncIterable<EngineEvent>;
   } = {};
-  // engine に届いた入力。test が text・files を読む。
-  const runs: Parameters<Engine["run"]>[0][] = [];
-  const engine: Engine = {
-    run(input) {
-      runs.push(input);
-      return script.run === undefined ? echo(input) : script.run(input);
-    },
-    forget: async () => {},
-  };
+  // runs は engine に届いた入力。test が text・files を読む。
+  const { engine, runs } = fakeEngine((input) =>
+    script.run === undefined ? echo(input) : script.run(input),
+  );
   async function* echo({
     text,
     signal,
   }: Parameters<Engine["run"]>[0]): AsyncGenerator<EngineEvent> {
     // 中断されたら、gate を待たずに列を終える。
-    const aborted = new Promise((resolve) =>
-      signal.addEventListener("abort", resolve, { once: true }),
-    );
-    await Promise.race([gate.wait, aborted]);
+    await Promise.race([gate.wait, aborted(signal)]);
     if (signal.aborted) {
       return;
     }
@@ -212,6 +206,12 @@ export function postMessage(
   return sendJson(app, "POST", `/conversations/${id}/messages`, body);
 }
 
+// 会話 chat:1 を作り、入力を 1 件送って実行を始める。
+export async function startRun(app: ReturnType<typeof createApp>) {
+  await putConversation(app, "chat:1", { config });
+  await postInput(app, "chat:1", { text: "go" });
+}
+
 // 条件が満たされるまで、event loop を回して待つ。1000 回まわし、かつ 1 秒経ったら打ち切る。
 // 回数だけだと、速い runtime では短い期限が切れる前に回り切る。
 export async function until(
@@ -224,7 +224,7 @@ export async function until(
     !condition() && (i < 1000 || performance.now() < deadline);
     i += 1
   ) {
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
   }
   expect(condition(), message).toBeTruthy();
 }
@@ -243,7 +243,7 @@ export async function itemsOf<T>(
     if (items.length >= n) {
       return items;
     }
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
   }
   throw new Error(message);
 }
