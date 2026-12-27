@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { deleteSession, query } from "@anthropic-ai/claude-agent-sdk";
 import type {
   EffortLevel,
@@ -107,7 +106,7 @@ export async function* toEngineEvents(
         event.type === "content_block_start" &&
         event.content_block.type === "text"
       ) {
-        const id = randomUUID();
+        const id = crypto.randomUUID();
         pendingIds.push(id);
         blockIds.set(event.index, id);
       } else if (
@@ -132,7 +131,7 @@ export async function* toEngineEvents(
           continue;
         }
         // 空の text block も ID を 1 つ取って捨てる。
-        const messageId = pendingIds.shift() ?? randomUUID();
+        const messageId = pendingIds.shift() ?? crypto.randomUUID();
         if (block.text !== "") {
           yield { type: "text", messageId, text: block.text };
         }
