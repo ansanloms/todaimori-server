@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { Engine } from "../engine/engine.ts";
 import type { EventHub } from "../events/events.ts";
 import type { Logger } from "../logging/logging.ts";
@@ -502,7 +501,7 @@ export function createConversations(deps: {
       deps.events.publish({
         type: "message.posted",
         conversation: { id, config: record.config },
-        message: { id: randomUUID(), text },
+        message: { id: crypto.randomUUID(), text },
       });
       deps.logger.info("文を流した。", {
         "todaimori.conversation.id": id,

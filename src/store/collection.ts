@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { Database } from "bun:sqlite";
 import * as v from "valibot";
 
 // client が決めた ID をキーにした記録の保存。
@@ -19,12 +19,16 @@ type TableName = "schedulers" | "conversations";
 // put は存在の確認と upsert の間に await を挟まない。1 つの process だけがファイルを使う前提で、
 // 同期の SQLite なので 2 つの文の間に割り込まれない (複数の process が同じファイルを使うと割り込まれうる)。
 export function createCollection<T>(
-  db: DatabaseSync,
+  db: Database,
   table: TableName,
   schema: v.GenericSchema<unknown, T>,
 ): Collection<T> {
-  const selectOne = db.prepare(`select body from ${table} where id = ?`);
-  const selectAll = db.prepare(`select id, body from ${table} order by id`);
+  const selectOne = db.prepare<Record<string, unknown>, [string]>(
+    `select body from ${table} where id = ?`,
+  );
+  const selectAll = db.prepare<Record<string, unknown>, []>(
+    `select id, body from ${table} order by id`,
+  );
   const exists = db.prepare(`select 1 from ${table} where id = ?`);
   const upsert = db.prepare(
     `insert into ${table} (id, body) values (?, ?) on conflict (id) do update set body = excluded.body`,
@@ -57,13 +61,13 @@ export function createCollection<T>(
   return {
     async get(id) {
       const row = selectOne.get(id);
-      return row === undefined ? undefined : parse(id, row);
+      return row === null ? undefined : parse(id, row);
     },
     async list() {
       return selectAll.all().map((row) => parse(String(row.id), row));
     },
     async put(id, value) {
-      const created = exists.get(id) === undefined;
+      const created = exists.get(id) === null;
       upsert.run(id, JSON.stringify(value));
       return { created };
     },

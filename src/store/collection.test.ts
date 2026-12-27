@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { Database } from "bun:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect } from "bun:test";
@@ -148,8 +148,8 @@ test("user_version が 2 より大きいファイルを開くと例外になる"
   const dir = mkdtempSync(join(tmpdir(), "todaimori-"));
   try {
     const path = join(dir, "todaimori.sqlite");
-    const raw = new DatabaseSync(path);
-    raw.exec("pragma user_version = 3");
+    const raw = new Database(path);
+    raw.run("pragma user_version = 3");
     raw.close();
 
     expect(() => openDatabase(path)).toThrow();
@@ -162,16 +162,20 @@ test("table の作成に失敗したら user_version を 0 のまま残す", () 
   const dir = mkdtempSync(join(tmpdir(), "todaimori-"));
   try {
     const path = join(dir, "todaimori.sqlite");
-    const raw = new DatabaseSync(path);
-    raw.exec("create table schedulers (id text)");
+    const raw = new Database(path);
+    raw.run("create table schedulers (id text)");
     raw.close();
 
     expect(() => openDatabase(path)).toThrow(/already exists/);
 
-    const check = new DatabaseSync(path);
+    const check = new Database(path);
     try {
       expect(
-        Number(check.prepare("pragma user_version").get()?.user_version),
+        Number(
+          check
+            .prepare<{ user_version: unknown }, []>("pragma user_version")
+            .get()?.user_version,
+        ),
       ).toBe(0);
     } finally {
       check.close();
@@ -185,8 +189,8 @@ test("負の版のファイルを開くと schedulers と conversations の両�
   const dir = mkdtempSync(join(tmpdir(), "todaimori-"));
   try {
     const path = join(dir, "todaimori.sqlite");
-    const raw = new DatabaseSync(path);
-    raw.exec("pragma user_version = -1");
+    const raw = new Database(path);
+    raw.run("pragma user_version = -1");
     raw.close();
 
     const db = openDatabase(path);
@@ -194,7 +198,10 @@ test("負の版のファイルを開くと schedulers と conversations の両�
       expect(db.prepare("select * from schedulers").all()).toStrictEqual([]);
       expect(db.prepare("select * from conversations").all()).toStrictEqual([]);
       expect(
-        Number(db.prepare("pragma user_version").get()?.user_version),
+        Number(
+          db.prepare<{ user_version: unknown }, []>("pragma user_version").get()
+            ?.user_version,
+        ),
       ).toBe(2);
     } finally {
       db.close();

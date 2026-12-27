@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { Ask } from "../engine/engine.ts";
 import type { Logger } from "../logging/logging.ts";
 import type { Approval } from "../schemas/Approval.ts";
@@ -214,7 +213,7 @@ export function createWaits(deps: {
     const now = deps.now();
     const entry: E = make(
       {
-        id: randomUUID(),
+        id: crypto.randomUUID(),
         conversationId: id,
         run,
         requestedAt: now,

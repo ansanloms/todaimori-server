@@ -3,15 +3,12 @@ import type { Hono } from "hono";
 import type { OpenAPIV3_1 } from "openapi-types";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
+// 版の正本は package.json である。
+import pkg from "../../package.json" with { type: "json" };
 import { responseGetEventsSchema } from "../schemas/ResponseGetEvents.ts";
 import { serverEventSchema } from "../schemas/ServerEvent.ts";
 import { createApp } from "../app.ts";
 import { silentLogger } from "../logging/logging.ts";
-
-// 版の正本は package.json である。
-const { version }: { version: string } = JSON.parse(
-  readFileSync(path.join(import.meta.dirname, "../../package.json"), "utf8"),
-);
 
 // app の route から OpenAPI の定義を作る。
 export async function generateDefinition(app: Hono) {
@@ -29,7 +26,7 @@ export async function generateDefinition(app: Hono) {
     documentation: {
       openapi: "3.2.1",
       info: {
-        version,
+        version: pkg.version,
         title: "todaimori API",
         description: readFileSync(
           path.join(import.meta.dirname, "openapi.md"),
