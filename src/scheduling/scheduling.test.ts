@@ -350,6 +350,34 @@ test("start は list が失敗しても例外を投げず、記録して job を
   expect(received).toStrictEqual([]);
 });
 
+test("発火の処理が例外で終わると error で 1 行出し、次の時刻でも発火する", async () => {
+  const { schedulers, logger } = setup(localMs(2026, 1, 1, 7, 59));
+  const scheduling = createScheduling({
+    schedulers,
+    events: {
+      ...createEventHub({ logger }),
+      publish: () => {
+        throw new Error("publish failed");
+      },
+    },
+    logger,
+  });
+  onTestFinished(() => scheduling.stop());
+  scheduling.set(daily);
+
+  await advance(MINUTE);
+  expect(logger.errors().map((l) => l.msg)).toStrictEqual([
+    "定期実行の発火の処理に失敗した。",
+  ]);
+  expect(logger.errors()[0]?.context["todaimori.scheduler.id"]).toBe("daily");
+  expect((logger.errors()[0]?.context.err as Error).message).toBe(
+    "publish failed",
+  );
+
+  await advance(24 * HOUR);
+  expect(logger.errors().length).toBe(2);
+});
+
 test("普通の式を受け付ける", () => {
   for (const schedule of ["0 8 * * *", "*/5 * * * *", "0,30 8-18 * * 1-5"]) {
     expect(isValidSchedule(schedule), schedule).toBe(true);

@@ -2,8 +2,7 @@ import * as v from "valibot";
 import { sd, nonBlank } from "./common.ts";
 import { enumApprovalAnswerSchema } from "./EnumApprovalAnswer.ts";
 
-// 現行: type: object / required: [answer] / properties.answer: $ref enumApprovalAnswerSchema に oneOf を並べる。
-// valibot では object と variant の intersect にする (allOf になる)。
+// answer の共通の定義と answer の値ごとの形は、object と variant の intersect にする (JSON Schema では allOf になる)。
 export const requestPostApprovalsIdAnswerSchema = v.pipe(
   v.intersect([
     v.object({ answer: enumApprovalAnswerSchema }),

@@ -1,8 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import {
-  MAX_ANSWER_TIMEOUT_SECONDS,
-  readAnswerTimeoutSeconds,
-} from "./answerTimeout.ts";
+import { readAnswerTimeoutSeconds } from "./answerTimeout.ts";
 
 describe("readAnswerTimeoutSeconds", () => {
   it("未設定と空文字は既定の 600 秒になる", () => {
@@ -21,15 +18,11 @@ describe("readAnswerTimeoutSeconds", () => {
   });
 
   it("上限ちょうどは受け付ける", () => {
-    expect(readAnswerTimeoutSeconds(String(MAX_ANSWER_TIMEOUT_SECONDS))).toBe(
-      MAX_ANSWER_TIMEOUT_SECONDS,
-    );
+    expect(readAnswerTimeoutSeconds("2147483")).toBe(2_147_483);
   });
 
   it("上限を超える値は例外にする", () => {
-    expect(() =>
-      readAnswerTimeoutSeconds(String(MAX_ANSWER_TIMEOUT_SECONDS + 1)),
-    ).toThrow(/2147483 以下/);
+    expect(() => readAnswerTimeoutSeconds("2147484")).toThrow(/2147483 以下/);
   });
 
   it("0・負の数・数でない値・無限大は例外にする", () => {
