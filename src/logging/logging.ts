@@ -104,27 +104,11 @@ function truncate(value: string, max: number): string {
     : value;
 }
 
-// 例外を投げずに文字列にする。
-function safeString(value: unknown): string {
-  try {
-    return String(value);
-  } catch {
-    return "[文字列にできない値]";
-  }
-}
-
-// primitive 以外の値を、util.inspect で文字列にする。投げない。
+// primitive 以外の値を、util.inspect で文字列にする。
 // 循環は [Circular]、getter は呼ばずに [Getter]、深さの上限より深い object は [Object] になる。
-// util.inspect が投げる値 ([util.inspect.custom] が投げるなど) は、その値だけを置き換えの文字列にする。
 // 結果が MAX_TEXT_LENGTH を超えたら切り、切った文字数を末尾に付ける。
 function text(value: unknown): string {
-  let result: string;
-  try {
-    result = inspect(value, INSPECT_OPTIONS);
-  } catch (err) {
-    return `[表示できない値: ${safeString(err)}]`;
-  }
-  return truncate(result, MAX_TEXT_LENGTH);
+  return truncate(inspect(value, INSPECT_OPTIONS), MAX_TEXT_LENGTH);
 }
 
 // 属性の値 1 つを写す。
@@ -153,20 +137,10 @@ function simple(value: unknown): Primitive | undefined {
   return text(value);
 }
 
-// source[key] を読んで simple にする。読み取りが投げたら、その値だけを置き換えの文字列にする。
-function read(source: object, key: string): Primitive | undefined {
-  try {
-    return simple((source as Record<string, unknown>)[key]);
-  } catch (err) {
-    return `[読めない値: ${safeString(err)}]`;
-  }
-}
-
 // 値を String で文字列にする。Error でない cause・errors の要素・err の値と、段数を超えた Error と、err 以外の key の Error に使う。
-// util.inspect では開かないので、object の中身 (headers や body など) は出ない。
-// String が投げる値 (toString が壊れた object、prototype の無い object など) は、置き換えの文字列にする。MAX_STRING_LENGTH で切る。
+// util.inspect では開かないので、object の中身 (headers や body など) は出ない。MAX_STRING_LENGTH で切る。
 function stringOf(value: unknown): string {
-  return truncate(safeString(value), MAX_STRING_LENGTH);
+  return truncate(String(value), MAX_STRING_LENGTH);
 }
 
 // map と同じ形を、継承した名前 (__proto__・constructor など) と重ならない prototype の無い object で作る。
@@ -178,33 +152,24 @@ function dict(): Record<string, Value> {
 const PROPERTY_KEYS = ["code", "status", "errno", "syscall", "method"] as const;
 
 // Error 自身の列挙可能な property のうち、PROPERTY_KEYS の名前で、値が文字列か有限の数値のものの map。
-// それ以外の名前と値 (object・真偽値・bigint・NaN・Infinity など) は載せない。読み取りが投げた property も載せない。
+// それ以外の名前と値 (object・真偽値・bigint・NaN・Infinity など) は載せない。
 // property が 1 つも無ければ undefined。
 function properties(err: Error): Record<string, Value> | undefined {
-  let own: string[] = [];
-  try {
-    own = Object.keys(err);
-  } catch {
-    // key を列挙できない Error は、property 無しにする。
-  }
+  const own = Object.keys(err);
   const result = dict();
   let count = 0;
   for (const key of PROPERTY_KEYS) {
     if (!own.includes(key)) {
       continue;
     }
-    try {
-      const value = (err as unknown as Record<string, unknown>)[key];
-      if (
-        typeof value === "string" ||
-        (typeof value === "number" && Number.isFinite(value))
-      ) {
-        // 文字列は切り、安全な整数の範囲を超える整数は文字列にする (simple の扱い)。
-        result[key] = simple(value) as Primitive;
-        count += 1;
-      }
-    } catch {
-      // 読み取りが投げた property は載せない。
+    const value = (err as unknown as Record<string, unknown>)[key];
+    if (
+      typeof value === "string" ||
+      (typeof value === "number" && Number.isFinite(value))
+    ) {
+      // 文字列は切り、安全な整数の範囲を超える整数は文字列にする (simple の扱い)。
+      result[key] = simple(value) as Primitive;
+      count += 1;
     }
   }
   return count > 0 ? result : undefined;
@@ -214,9 +179,9 @@ function properties(err: Error): Record<string, Value> | undefined {
 // depth は err が cause の何段目か (文脈に直接在る Error は 0)。cause と errors の Error は depth が MAX_CAUSE_DEPTH より小さい間だけ開く。
 function errorParts(err: Error, depth: number): Record<string, Value> {
   const result = dict();
-  const type = read(err, "name");
-  const message = read(err, "message");
-  const stacktrace = read(err, "stack");
+  const type = simple(err.name);
+  const message = simple(err.message);
+  const stacktrace = simple(err.stack);
   if (type !== undefined) {
     result.type = type;
   }
@@ -235,10 +200,7 @@ function errorParts(err: Error, depth: number): Record<string, Value> {
     result.cause = cause;
   }
   if (err instanceof AggregateError) {
-    const errors = aggregated(err, depth);
-    if (errors !== undefined) {
-      result.errors = errors;
-    }
+    result.errors = aggregated(err, depth);
   }
   return result;
 }
@@ -250,39 +212,27 @@ function open(value: unknown, depth: number): Value {
     : stringOf(value);
 }
 
-// err の cause。cause が無ければ undefined。
+// err の cause。
+// cause が無い Error と、cause が undefined の Error は、属性を出さない。null は文字列 "null" で残す。
 function causeOf(err: Error, depth: number): Value | undefined {
-  try {
-    // cause が無い Error と、cause が undefined の Error は、属性を出さない。null は文字列 "null" で残す。
-    if (!("cause" in err)) {
-      return undefined;
-    }
-    // getter でも 1 回だけ読み、判定した値をそのまま出す。
-    const cause = err.cause;
-    return cause === undefined ? undefined : open(cause, depth);
-  } catch (thrown) {
-    return `[読めない値: ${safeString(thrown)}]`;
-  }
+  const { cause } = err;
+  return cause === undefined ? undefined : open(cause, depth);
 }
 
 // AggregateError の errors。要素が Error なら開き、MAX_AGGREGATED_ERRORS 個まで。
 // cause の undefined は属性を出さないが、errors の undefined の要素は、配列の位置を保つために文字列で残す。この違いは意図したもの。
-function aggregated(err: AggregateError, depth: number): Value | undefined {
-  try {
-    const { errors } = err;
-    if (!Array.isArray(errors)) {
-      return stringOf(errors);
-    }
-    const items: Value[] = errors
-      .slice(0, MAX_AGGREGATED_ERRORS)
-      .map((item: unknown) => open(item, depth));
-    if (errors.length > MAX_AGGREGATED_ERRORS) {
-      items.push(`... ${errors.length - MAX_AGGREGATED_ERRORS} more errors`);
-    }
-    return items;
-  } catch (thrown) {
-    return `[読めない値: ${safeString(thrown)}]`;
+function aggregated(err: AggregateError, depth: number): Value {
+  const { errors } = err;
+  if (!Array.isArray(errors)) {
+    return stringOf(errors);
   }
+  const items: Value[] = errors
+    .slice(0, MAX_AGGREGATED_ERRORS)
+    .map((item: unknown) => open(item, depth));
+  if (errors.length > MAX_AGGREGATED_ERRORS) {
+    items.push(`... ${errors.length - MAX_AGGREGATED_ERRORS} more errors`);
+  }
+  return items;
 }
 
 // err から作る属性の名前。文脈に同じ名前の key が在っても、err の側が勝つ (文脈の側を捨てる)。
@@ -321,8 +271,7 @@ function exceptionAttributes(value: unknown): Record<string, Value> {
   return result;
 }
 
-// 文脈を属性の map にする。投げない。
-// 文脈の key を列挙できなければ、属性無しにする。key ごとに独立で、ほかの key の値がどうでも落ちない。
+// 文脈を属性の map にする。
 // exception.* と todaimori.exception.* に開くのは、key が err の値だけ。ほかの key の値そのものが Error なら、その key の下に String の文字列で載せる。
 // 値が object や配列なら util.inspect の文字列になり、中に在る Error も開かれる (property も含む)。
 // err という key が在れば、文脈の exception.* と todaimori.exception.* の key は捨て、err から作った属性を出す。
@@ -330,36 +279,16 @@ function attributesOf(
   context: Record<string, unknown> | undefined,
 ): Record<string, Value> {
   const attributes = dict();
-  if (context === undefined) {
-    return attributes;
-  }
-  let keys: string[] = [];
-  try {
-    keys = Object.keys(context);
-  } catch {
-    // 文脈の key を列挙できない。
-  }
   let exception: Record<string, Value> | undefined;
-  for (const key of keys) {
-    try {
-      const value = context[key];
-      if (key === "err") {
-        exception = exceptionAttributes(value);
-      } else if (value instanceof Error) {
-        attributes[key] = stringOf(value);
-      } else {
-        const simpleValue = simple(value);
-        if (simpleValue !== undefined) {
-          attributes[key] = simpleValue;
-        }
-      }
-    } catch (thrown) {
-      const replaced = `[読めない値: ${safeString(thrown)}]`;
-      if (key === "err") {
-        exception = dict();
-        exception["exception.message"] = replaced;
-      } else {
-        attributes[key] = replaced;
+  for (const [key, value] of Object.entries(context ?? {})) {
+    if (key === "err") {
+      exception = exceptionAttributes(value);
+    } else if (value instanceof Error) {
+      attributes[key] = stringOf(value);
+    } else {
+      const simpleValue = simple(value);
+      if (simpleValue !== undefined) {
+        attributes[key] = simpleValue;
       }
     }
   }
@@ -424,6 +353,7 @@ function timeOf(now: () => Temporal.Instant): [number, number] | undefined {
 // out は出力先。level はログの水準の下限で、既定は INFO。これより低い水準は出さない。serviceName は resource の service.name の既定 (環境変数 OTEL_SERVICE_NAME が優先) と scope の名前。now は時刻の取り方 (Temporal.Instant を返す) で、テストから固定できるようにする。
 // 出力の失敗で、呼び出し元も process も落とさない。
 // - SDK・serializer・write・now・文脈の読み取りが同期に投げた失敗は、ここで握りつぶす。
+//   文脈の読み取りと文字列化が投げた行は、属性を付けずに msg と水準だけで出す。
 // - 非同期に届く失敗 (EPIPE など) は stream の error event になる。出力が on を持てば、error の listener を 1 度だけ付けて捨てる。
 //   出力の失敗は出力へ書けないので、記録しない。
 export function createLogger(deps: {
@@ -461,20 +391,24 @@ export function createLogger(deps: {
     if (!isLevelEnabled(minLevel, level)) {
       return;
     }
-    const severityNumber = SEVERITY_NUMBERS[level];
+    const time = timeOf(now);
+    const record = {
+      severityNumber: SEVERITY_NUMBERS[level],
+      severityText: level,
+      body: msg,
+      ...(time === undefined
+        ? {}
+        : { timestamp: time, observedTimestamp: time }),
+    };
     try {
-      const time = timeOf(now);
-      sdkLogger?.emit({
-        severityNumber,
-        severityText: level,
-        body: msg,
-        attributes: attributesOf(context),
-        ...(time === undefined
-          ? {}
-          : { timestamp: time, observedTimestamp: time }),
-      });
+      sdkLogger?.emit({ ...record, attributes: attributesOf(context) });
     } catch {
-      // 出力の失敗を、出力する先が無い。呼び出し元の処理を止めない。
+      // 文脈の読み取りか文字列化が失敗しても、失敗が起きた事実は残すため、属性を付けずに出し直す。
+      try {
+        sdkLogger?.emit(record);
+      } catch {
+        // 出力の失敗を、出力する先が無い。呼び出し元の処理を止めない。
+      }
     }
   }
   return {

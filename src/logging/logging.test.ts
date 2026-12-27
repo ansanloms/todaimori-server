@@ -348,20 +348,6 @@ test("err が無ければ、文脈の exception.message はそのまま出る", 
   });
 });
 
-test("err の getter が投げたら、置き換えの文字列を exception.message に入れ、err という属性は出さない", () => {
-  const { out, logger } = setup();
-  logger.error("失敗した。", {
-    get err(): string {
-      throw new Error("boom");
-    },
-    id: "s1",
-  });
-  const { attributes } = parse(out[0]);
-  expect(String(attributes["exception.message"])).toMatch(/読めない値.*boom/);
-  expect("err" in attributes).toBe(false);
-  expect(attributes.id).toBe("s1");
-});
-
 test("安全な整数の範囲を超える整数は文字列、範囲の内は intValue", () => {
   const { out, logger } = setup();
   logger.info("a", { big: 1e21, huge: 2 ** 70, max: 2 ** 53 - 1 });
@@ -481,24 +467,6 @@ test("許可した名前でも、値が object・真偽値・bigint・NaN・Infi
     parse(out[1]).attributes["todaimori.exception.properties"],
   ).toStrictEqual({
     status: 404,
-  });
-});
-
-test("許可した名前の読み取りが投げても、logger は投げず、その property だけを載せない", () => {
-  const { out, logger } = setup();
-  const failure = new Error("上");
-  Object.defineProperty(failure, "code", {
-    enumerable: true,
-    get() {
-      throw new Error("boom");
-    },
-  });
-  Object.defineProperty(failure, "status", { enumerable: true, value: 500 });
-  logger.error("失敗した。", { err: failure });
-  expect(
-    parse(out[0]).attributes["todaimori.exception.properties"],
-  ).toStrictEqual({
-    status: 500,
   });
 });
 
@@ -823,14 +791,6 @@ test("err に数値を渡すと、exception.message が文字列で出る", () =
   ).toStrictEqual({ stringValue: "42" });
 });
 
-test("String が投げる値を err に渡しても、logger は投げず、置き換えの文字列が出る", () => {
-  const { out, logger } = setup();
-  logger.error("a", { err: Object.create(null) });
-  expect(String(parse(out[0]).attributes["exception.message"])).toMatch(
-    /文字列にできない値/,
-  );
-});
-
 test("object や配列の中の Error は、文字列にして載せる", () => {
   const { out, logger } = setup();
   logger.error("失敗した。", { results: [{ reason: new Error("中") }] });
@@ -891,56 +851,60 @@ test("getter が投げる object は、getter を呼ばずに文字列にする"
   expect(attributes.id).toBe("s1");
 });
 
-test("文脈の getter が投げても、その key だけを置き換え、ほかの key は出る", () => {
+test("文脈の読み取りか文字列化が投げたら、属性の無い行を出し、logger は投げず、次の行は出る", () => {
   const { out, logger } = setup();
-  logger.error("失敗した。", {
-    before: "a",
-    get id(): string {
-      throw new Error("読めない");
-    },
-    after: "b",
-  });
-  const { attributes } = parse(out[0]);
-  expect(attributes.before).toBe("a");
-  expect(String(attributes.id)).toMatch(/読めない/);
-  expect(attributes.after).toBe("b");
-});
-
-test("util.inspect.custom が投げる object は、その値だけを置き換え、ほかの key は出る", () => {
-  const { out, logger } = setup();
-  logger.error("失敗した。", {
-    value: {
-      [inspect.custom]() {
-        throw new Error("表示できない");
-      },
-    },
-    id: "s1",
-  });
-  const { attributes } = parse(out[0]);
-  expect(String(attributes.value)).toMatch(/表示できない値.*表示できない/);
-  expect(attributes.id).toBe("s1");
-});
-
-test("Proxy が投げても、ほかの key は出る", () => {
-  const { out, logger } = setup();
-  const hostile = new Proxy(
+  const fail = (): never => {
+    throw new Error("読めない");
+  };
+  const proxy = new Proxy(
     {},
+    { get: fail, ownKeys: fail, getPrototypeOf: fail },
+  );
+  const failure = Object.defineProperty(new Error("上"), "code", {
+    enumerable: true,
+    get: fail,
+  });
+  const contexts: Record<string, unknown>[] = [
     {
-      get() {
-        throw new Error("get");
-      },
-      ownKeys() {
-        throw new Error("ownKeys");
-      },
-      getPrototypeOf() {
-        throw new Error("getPrototypeOf");
+      get id(): string {
+        return fail();
       },
     },
-  );
-  logger.error("失敗した。", { hostile, id: "s1" });
-  const { attributes } = parse(out[0]);
-  expect(typeof attributes.hostile).toBe("string");
-  expect(attributes.id).toBe("s1");
+    proxy as Record<string, unknown>,
+    { value: proxy },
+    { value: { [inspect.custom]: fail } },
+    { err: Object.create(null) },
+    { err: failure },
+  ];
+  for (const context of contexts) {
+    expect(() => logger.error("失敗した。", context)).not.toThrow();
+  }
+  logger.error("続けた。", { id: "s1" });
+  expect(out.length).toBe(contexts.length + 1);
+  for (const line of out.slice(0, -1)) {
+    const { record } = parse(line);
+    expect(record.severityText).toBe("ERROR");
+    expect(record.body.stringValue).toBe("失敗した。");
+    expect(record.attributes).toStrictEqual([]);
+  }
+  expect(parse(out.at(-1)).attributes).toStrictEqual({ id: "s1" });
+});
+
+test("出し直した行の write が失敗しても、呼び出し元へ投げない", () => {
+  let writes = 0;
+  const logger = createLogger({
+    out: {
+      write() {
+        writes += 1;
+        throw new Error("out");
+      },
+    },
+    now: fixed,
+  });
+  expect(() =>
+    logger.error("失敗した。", { err: Object.create(null) }),
+  ).not.toThrow();
+  expect(writes).toBe(1);
 });
 
 test("大きな object の後ろに在る id の key も、そのまま出る", () => {
@@ -1035,24 +999,6 @@ test("now が投げても、呼び出し元へ投げず、1 行は出る", () =>
   });
   expect(() => logger.error("失敗した。")).not.toThrow();
   expect(parse(out[0]).record.body.stringValue).toBe("失敗した。");
-});
-
-test("文脈の key を列挙できなければ、属性の無い 1 行を出す", () => {
-  const { out, logger } = setup();
-  const context = new Proxy(
-    {},
-    {
-      ownKeys() {
-        throw new Error("列挙できない");
-      },
-    },
-  );
-  expect(() =>
-    logger.error("失敗した。", context as Record<string, unknown>),
-  ).not.toThrow();
-  const { record } = parse(out[0]);
-  expect(record.body.stringValue).toBe("失敗した。");
-  expect(record.attributes).toStrictEqual([]);
 });
 
 test("出力が error event を出しても、未捕捉の例外にならない", () => {
