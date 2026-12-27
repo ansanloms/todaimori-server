@@ -117,10 +117,8 @@ export function approvalOf(
     conversation,
     toolName: request.toolName,
     input: request.input,
-    ...(request.description === undefined
-      ? {}
-      : { description: request.description }),
-    ...(request.rules === undefined ? {} : { rules: request.rules }),
+    description: request.description,
+    rules: request.rules,
     requestedAt: iso(entry.requestedAt),
     expiresAt: iso(entry.expiresAt),
   };

@@ -503,8 +503,8 @@ test("再現で書けた分の数を debug で出す", async () => {
   const { app, logger, gate, conversations } = setup();
   await putConversation(app, "a", { config });
   gate.wait = new Promise(() => {});
-  conversations.input("a", "x");
-  conversations.input("a", "y");
+  conversations.input("a", { text: "x" });
+  conversations.input("a", { text: "y" });
   const { reader } = await connect(app);
   const replay = logger
     .linesOf("debug")

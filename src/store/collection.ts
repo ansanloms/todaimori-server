@@ -21,10 +21,10 @@ export function createCollection<T>(
   table: TableName,
   schema: v.GenericSchema<unknown, T>,
 ): Collection<T> {
-  const selectOne = db.prepare<Record<string, unknown>, [string]>(
+  const selectOne = db.prepare<{ body: string }, [string]>(
     `select body from ${table} where id = ?`,
   );
-  const selectAll = db.prepare<Record<string, unknown>, []>(
+  const selectAll = db.prepare<{ id: string; body: string }, []>(
     `select id, body from ${table} order by id`,
   );
   const exists = db.prepare(`select 1 from ${table} where id = ?`);
@@ -33,11 +33,7 @@ export function createCollection<T>(
   );
   const remove = db.prepare(`delete from ${table} where id = ?`);
 
-  const parse = (id: string, row: Record<string, unknown>): T => {
-    const body = row.body;
-    if (typeof body !== "string") {
-      throw new Error(`${table} の body が文字列でない。`);
-    }
+  const parse = (id: string, body: string): T => {
     let json: unknown;
     try {
       json = JSON.parse(body);
@@ -59,10 +55,10 @@ export function createCollection<T>(
   return {
     get(id) {
       const row = selectOne.get(id);
-      return row === null ? undefined : parse(id, row);
+      return row === null ? undefined : parse(id, row.body);
     },
     list() {
-      return selectAll.all().map((row) => parse(String(row.id), row));
+      return selectAll.all().map((row) => parse(row.id, row.body));
     },
     put(id, value) {
       const created = exists.get(id) === null;

@@ -36,24 +36,12 @@ import {
 import { paginate } from "./page.ts";
 import { problem } from "./problem.ts";
 import {
+  logRejected,
   requireJson,
   validateBody,
   validateId,
   validatePageWith,
 } from "./validate.ts";
-
-const validateSchedulerId = (logger: Logger) =>
-  validateId(schedulerIdSchema, logger);
-const validateSchedulerBody = (logger: Logger) =>
-  validateBody(
-    requestPutSchedulersIdSchema,
-    ResponseFailure_schedulerInvalidBody.detail,
-    (body) =>
-      isValidSchedule(body.schedule)
-        ? undefined
-        : ResponseFailure_schedulerInvalidSchedule.detail,
-    logger,
-  );
 
 const notFound = problemResponse(
   "定期実行が存在しない場合。ID の形が不正な場合は、定期実行の有無を調べずに 400 を返す。",
@@ -118,6 +106,8 @@ export function createSchedulersRoutes(deps: {
   events: EventHub;
   logger: Logger;
 }) {
+  const validateSchedulerId = validateId(schedulerIdSchema, deps.logger);
+
   return new Hono()
     .get(
       "/schedulers",
@@ -138,7 +128,7 @@ export function createSchedulersRoutes(deps: {
     )
     .get(
       "/schedulers/:id",
-      validateSchedulerId(deps.logger),
+      validateSchedulerId,
       describeRoute({
         operationId: "getSchedulersId",
         summary: "定期実行の取得。",
@@ -157,9 +147,13 @@ export function createSchedulersRoutes(deps: {
     )
     .put(
       "/schedulers/:id",
-      validateSchedulerId(deps.logger),
-      requireJson,
-      validateSchedulerBody(deps.logger),
+      validateSchedulerId,
+      requireJson(deps.logger),
+      validateBody(
+        requestPutSchedulersIdSchema,
+        ResponseFailure_schedulerInvalidBody.detail,
+        deps.logger,
+      ),
       describeRoute({
         operationId: "putSchedulersId",
         summary: "定期実行の登録と置き換え。",
@@ -173,6 +167,11 @@ export function createSchedulersRoutes(deps: {
       (c): ResponsesOf<typeof putSchedulersIdResponses> => {
         const { id } = c.req.valid("param");
         const body = c.req.valid("json");
+        if (!isValidSchedule(body.schedule)) {
+          const detail = ResponseFailure_schedulerInvalidSchedule.detail;
+          logRejected(deps.logger, c, detail);
+          return problem(c, 400, detail);
+        }
         const scheduler: Scheduler = { id, ...body };
         const { created } = deps.schedulers.put(id, scheduler);
         deps.scheduling.set(scheduler);
@@ -186,7 +185,7 @@ export function createSchedulersRoutes(deps: {
     )
     .delete(
       "/schedulers/:id",
-      validateSchedulerId(deps.logger),
+      validateSchedulerId,
       describeRoute({
         operationId: "deleteSchedulersId",
         summary: "定期実行の削除。",
@@ -208,7 +207,7 @@ export function createSchedulersRoutes(deps: {
     )
     .post(
       "/schedulers/:id/trigger",
-      validateSchedulerId(deps.logger),
+      validateSchedulerId,
       describeRoute({
         operationId: "postSchedulersIdTrigger",
         summary: "定期実行の手での発火。",

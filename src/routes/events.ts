@@ -189,14 +189,7 @@ export function createEventsRoutes(deps: {
           try {
             let replayCount = 0;
             for (const run of deps.conversations.running()) {
-              // correlationId は、設定されているときだけ足す。
-              const { correlationId } = run;
-              const event: ServerEvent = {
-                type: "conversation.running",
-                conversation: run.conversation,
-                ...(correlationId === undefined ? {} : { correlationId }),
-              };
-              if (write(event)) {
+              if (write({ type: "conversation.running", ...run })) {
                 replayCount += 1;
               }
             }

@@ -28,7 +28,6 @@ const MAX_FAILURE_DETAIL_LENGTH = 1000;
 
 // 例外の文を detail にする。上限を超えたら切り、切った印 `…` を末尾に付ける。
 // 空文字なら undefined を返す。文字列にできない値が投げられたときや、文を文字列として取り出せないときも undefined を返す。
-// サロゲートペアの途中では切らない。
 function failureDetail(err: unknown): string | undefined {
   let text: unknown;
   try {
@@ -42,12 +41,8 @@ function failureDetail(err: unknown): string | undefined {
   if (text.length <= MAX_FAILURE_DETAIL_LENGTH) {
     return text === "" ? undefined : text;
   }
-  let end = MAX_FAILURE_DETAIL_LENGTH - 1;
-  const last = text.charCodeAt(end - 1);
-  if (last >= 0xd800 && last <= 0xdbff) {
-    end -= 1;
-  }
-  return `${text.slice(0, end)}…`;
+  // 切った位置がサロゲートペアの途中だと片割れが残り、厳格な JSON parser がイベントごと拒否する。
+  return `${text.slice(0, MAX_FAILURE_DETAIL_LENGTH - 1).toWellFormed()}…`;
 }
 
 // 記録が無ければ例外を投げる。
@@ -82,10 +77,12 @@ export interface Conversations {
   // それ以外は待ち行列に積んで "accepted" を返し、実行の完了は待たない。
   input(
     id: string,
-    text: string,
-    files?: InputFile[],
-    correlationId?: string,
-    synthetic?: boolean,
+    input: {
+      text: string;
+      files?: InputFile[];
+      correlationId?: string;
+      synthetic?: boolean;
+    },
   ): "accepted" | "notFound" | "closing";
   // 会話が無ければ false。在れば message.posted を流して true を返す。実行中かどうかは見ず、実行にも待ち行列にも触らない。
   post(id: string, text: string): boolean;
@@ -386,7 +383,7 @@ export function createConversations(deps: {
       const record = deps.store.get(id);
       return record === undefined ? undefined : { id, config: record.config };
     },
-    input(id, text, files = [], correlationId, synthetic) {
+    input(id, { text, files = [], correlationId, synthetic }) {
       // 本文は機微になりうるので、debug にだけ載せる。
       deps.logger.debug("入力を受け取った。", {
         "todaimori.conversation.id": id,
@@ -412,12 +409,7 @@ export function createConversations(deps: {
           ? {}
           : { "todaimori.input.correlation_id": correlationId }),
       };
-      const queued = {
-        text,
-        files,
-        ...correlationIdOf(correlationId),
-        ...(synthetic === undefined ? {} : { synthetic }),
-      };
+      const queued = { text, files, correlationId, synthetic };
       const run = runs.get(id);
       if (run !== undefined) {
         run.queue.push(queued);

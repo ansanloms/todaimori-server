@@ -68,16 +68,6 @@ function invalidAnswerDetail(input: unknown): string | undefined {
   return undefined;
 }
 
-const validateQuestionId = (logger: Logger) =>
-  validateIssuedId(questionIdSchema, logger);
-const validateAnswerBody = (logger: Logger) =>
-  validateBody(
-    requestPostQuestionsIdAnswerSchema,
-    invalidAnswerDetail,
-    undefined,
-    logger,
-  );
-
 const getQuestionsResponses = {
   200: json("処理に成功した場合。", responseGetQuestionsSchema, {
     default: ex(ResponseGetQuestions_default),
@@ -141,9 +131,13 @@ export function createQuestionsRoutes(deps: {
     )
     .post(
       "/questions/:id/answer",
-      validateQuestionId(deps.logger),
-      requireJson,
-      validateAnswerBody(deps.logger),
+      validateIssuedId(questionIdSchema, deps.logger),
+      requireJson(deps.logger),
+      validateBody(
+        requestPostQuestionsIdAnswerSchema,
+        invalidAnswerDetail,
+        deps.logger,
+      ),
       describeRoute({
         operationId: "postQuestionsIdAnswer",
         summary: "質問への答え。",

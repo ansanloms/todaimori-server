@@ -235,10 +235,13 @@ test("POST /conversations/{id}/inputs は correlationId 付きで 202 を返し�
     correlationId: "msg-1",
   });
   expect(res.status).toBe(202);
-  expect(received[0]![3]).toBe("msg-1");
+  expect(received[0]![1]).toStrictEqual({
+    text: "こんにちは",
+    correlationId: "msg-1",
+  });
 
   await postInput(app, "chat:1", { text: "こんにちは" });
-  expect(received[1]![3]).toBe(undefined);
+  expect(received[1]![1]).toStrictEqual({ text: "こんにちは" });
 });
 
 test("POST /conversations/{id}/inputs は correlationId が文字列でなければ 400 と correlationId の detail を返す", async () => {
@@ -269,10 +272,13 @@ test("POST /conversations/{id}/inputs は synthetic 付きで 202 を返し、in
     synthetic: true,
   });
   expect(res.status).toBe(202);
-  expect(received[0]![4]).toBe(true);
+  expect(received[0]![1]).toStrictEqual({
+    text: "こんにちは",
+    synthetic: true,
+  });
 
   await postInput(app, "chat:1", { text: "こんにちは" });
-  expect(received[1]![4]).toBe(undefined);
+  expect(received[1]![1]).toStrictEqual({ text: "こんにちは" });
 });
 
 test("POST /conversations/{id}/inputs は synthetic が真偽値でなければ 400 と synthetic の detail を返す", async () => {
