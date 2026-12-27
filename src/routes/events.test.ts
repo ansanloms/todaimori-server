@@ -428,45 +428,10 @@ const STOP_WITHIN_MS = 7_000;
 const STALLED_TEST_TIMEOUT_MS = 10_000;
 
 test(
-  "実際の server でも、読まずに buffer を埋めた client が居て、closeAll の後に server.stop が上限内に終わる",
-  async () => {
-    const closeTimeoutMs = 200;
-    const { events, streams, dispose, closesWithin } =
-      await listenWithStalledClient({ closeTimeoutMs });
-    try {
-      // socket の buffer に収まらない量を流し、closeAll の時点で stream の未送信を残す。
-      const big = { ...scheduler, input: "x".repeat(FILL_BYTES) };
-      for (let i = 0; i < FILL_COUNT; i += 1) {
-        events.publish({
-          type: "scheduler.triggered",
-          scheduler: big,
-          trigger: "manual",
-        });
-      }
-
-      for (let i = 0; i < 5; i += 1) {
-        await tick();
-      }
-      // 前提として、close が上限まで掛かった (上限の経路を通った) ことを確かめる。
-      const started = performance.now();
-      await streams.closeAll();
-      expect(performance.now() - started).toBeGreaterThanOrEqual(
-        closeTimeoutMs - 10,
-      );
-
-      expect(await closesWithin(STOP_WITHIN_MS)).toBe("closed");
-    } finally {
-      await dispose();
-    }
-  },
-  STALLED_TEST_TIMEOUT_MS,
-);
-
-test(
   "実際の server で、読まない client の未送信が上限を超えて切られた後も、closeAll と server.stop が終わる",
   async () => {
     const { events, streams, subscriptions, dispose, closesWithin } =
-      await listenWithStalledClient({ closeTimeoutMs: 200 });
+      await listenWithStalledClient();
     try {
       // 先に大きい event で socket を詰まらせる。
       // これが無いと、上限を超えて abort しただけで応答が終わり、接続を切る処理を入れなくても通ってしまう。

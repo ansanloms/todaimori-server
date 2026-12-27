@@ -27,67 +27,73 @@ try {
   );
   process.exit(1);
 }
-const { dataDir, workspaceDir, claudeConfigDir, answerTimeoutMs } = config;
-
-mkdirSync(dataDir, { recursive: true });
-mkdirSync(workspaceDir, { recursive: true });
-mkdirSync(claudeConfigDir, { recursive: true });
-
-const db = openDatabase(join(dataDir, "todaimori.sqlite"));
-const schedulers = createCollection(db, "schedulers", schedulerSchema);
-const conversationStore = createCollection(
-  db,
-  "conversations",
-  conversationRecordSchema,
-);
 // 出力の出口。1 つ作って配る。
 const logger = createLogger({ out: process.stdout, level: config.logLevel });
-const events = createEventHub({ logger });
-const conversations = createConversations({
-  store: conversationStore,
-  events,
-  engine: createClaudeEngine({
-    cwd: workspaceDir,
-    configDir: claudeConfigDir,
+
+try {
+  const { dataDir, workspaceDir, claudeConfigDir, answerTimeoutMs } = config;
+
+  mkdirSync(dataDir, { recursive: true });
+  mkdirSync(workspaceDir, { recursive: true });
+  mkdirSync(claudeConfigDir, { recursive: true });
+
+  const db = openDatabase(join(dataDir, "todaimori.sqlite"));
+  const schedulers = createCollection(db, "schedulers", schedulerSchema);
+  const conversationStore = createCollection(
+    db,
+    "conversations",
+    conversationRecordSchema,
+  );
+  const events = createEventHub({ logger });
+  const conversations = createConversations({
+    store: conversationStore,
+    events,
+    engine: createClaudeEngine({
+      cwd: workspaceDir,
+      configDir: claudeConfigDir,
+      logger,
+    }),
+    answerTimeoutMs,
     logger,
-  }),
-  answerTimeoutMs,
-  logger,
-});
-const scheduling = createScheduling({ schedulers, events, logger });
-// 保存済みの定義の job を作ってから待ち受ける。
-scheduling.start();
-const streams = createEventStreams({ logger });
-const app = createApp({
-  schedulers,
-  events,
-  scheduling,
-  conversations,
-  streams,
-  logger,
-});
+  });
+  const scheduling = createScheduling({ schedulers, events, logger });
+  // 保存済みの定義の job を作ってから待ち受ける。
+  scheduling.start();
+  const streams = createEventStreams({ logger });
+  const app = createApp({
+    schedulers,
+    events,
+    scheduling,
+    conversations,
+    streams,
+    logger,
+  });
 
-// idle timeout は全接続で外す。既定の 10 秒は /events の keep-alive (15 秒おき) より短く、実行の終了を待つ handler (会話の stop・DELETE) も応答の前に切られる。
-// 代償として、送りかけの要求の接続と使われない接続は、相手が閉じるまで残る。
-const server = Bun.serve({
-  fetch: app.fetch,
-  port: config.port,
-  hostname: config.hostname,
-  idleTimeout: 0,
-});
-logger.info("待ち受けを始めた。", {
-  "server.address": server.hostname,
-  "server.port": server.port,
-  "todaimori.answer_timeout_ms": answerTimeoutMs,
-});
+  // idle timeout は全接続で外す。既定の 10 秒は /events の keep-alive (15 秒おき) より短く、実行の終了を待つ handler (会話の stop・DELETE) も応答の前に切られる。
+  // 代償として、送りかけの要求の接続と使われない接続は、相手が閉じるまで残る。
+  const server = Bun.serve({
+    fetch: app.fetch,
+    port: config.port,
+    hostname: config.hostname,
+    idleTimeout: 0,
+  });
+  logger.info("待ち受けを始めた。", {
+    "server.address": server.hostname,
+    "server.port": server.port,
+    "todaimori.answer_timeout_ms": answerTimeoutMs,
+  });
 
-// signal の受け口と段階的な停止は createShutdown が持つ。
-createShutdown({
-  server,
-  scheduling,
-  conversations,
-  streams,
-  exit: (code) => process.exit(code),
-  on: (signal, listener) => process.on(signal, listener),
-  logger,
-});
+  // signal の受け口と段階的な停止は createShutdown が持つ。
+  createShutdown({
+    server,
+    scheduling,
+    conversations,
+    streams,
+    exit: (code) => process.exit(code),
+    on: (signal, listener) => process.on(signal, listener),
+    logger,
+  });
+} catch (error) {
+  logger.error("server の起動に失敗した。", { err: error });
+  process.exit(1);
+}

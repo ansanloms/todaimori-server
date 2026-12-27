@@ -426,7 +426,7 @@ test("debug が出ない水準では、承認の入力と質問の中身を文�
     ["DEBUG", 1],
   ] as const) {
     stringified = 0;
-    const { app, logger, script } = setup(undefined, {}, level);
+    const { app, logger, script } = setup(undefined, level);
     script.run = async function* (call) {
       await call.ask.approval({ toolName: "Bash", input });
       yield* [] as EngineEvent[];

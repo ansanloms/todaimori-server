@@ -168,23 +168,16 @@ export function createEventsRoutes(deps: {
             release();
           });
           // server が止まるときの閉じ方。溜まった書き込みを流し切ってから閉じる。
-          // 読まない client のせいで終わらないときは、上限を超えた時点で abort で打ち切る。
-          unregister = deps.streams.register(
-            async () => {
-              cleanup("server-close");
-              try {
-                await Promise.allSettled(inflight);
-                await stream.close();
-              } finally {
-                release();
-              }
-            },
-            () => {
-              cleanup("server-close");
-              forceClose();
+          // 読まない client のせいで終わらないときは、shutdown の上限で接続ごと閉じられる。
+          unregister = deps.streams.register(async () => {
+            cleanup("server-close");
+            try {
+              await Promise.allSettled(inflight);
+              await stream.close();
+            } finally {
               release();
-            },
-          );
+            }
+          });
 
           try {
             let replayCount = 0;
