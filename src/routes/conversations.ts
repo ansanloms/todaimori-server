@@ -51,85 +51,22 @@ import {
 import { problem } from "./problem.ts";
 import { asRecord, requireJson, validateBody, validateId } from "./validate.ts";
 
-const validateConversationId = (logger: Logger) =>
-  validateId(conversationIdSchema, logger);
-const validateConversationBody = (logger: Logger) =>
-  validateBody(
-    requestPutConversationsIdSchema,
-    ResponseFailure_conversationInvalidConfig.detail,
-    undefined,
-    logger,
-  );
 // 入力の body の上限。files を base64 で載せるので大きく取る。
 const INPUT_BODY_MAX_BYTES = 32 * 1024 * 1024;
 // 超えたら 413 の HTTPException を投げ、app の onError が problem+json に直す。
 const limitInputBody = bodyLimit({ maxSize: INPUT_BODY_MAX_BYTES });
-// text が不正なら text の detail、files を持ち、その形が不正なら files の detail、correlationId を持ち、文字列でなければ correlationId の detail、synthetic を持ち、真偽値でなければ synthetic の detail を返す。どれでもなければ detail 無し。
-const validateInputBody = (logger: Logger) =>
-  validateBody(
-    requestPostConversationsIdInputsSchema,
-    (input) => {
-      const body = asRecord(input) ?? {};
-      if (
-        !v.safeParse(
-          requestPostConversationsIdInputsSchema.entries.text,
-          body.text,
-        ).success
-      ) {
-        return ResponseFailure_conversationInvalidInputText.detail;
-      }
-      if (
-        "files" in body &&
-        !v.safeParse(
-          requestPostConversationsIdInputsSchema.entries.files,
-          body.files,
-        ).success
-      ) {
-        return ResponseFailure_conversationInvalidInputFiles.detail;
-      }
-      if (
-        "correlationId" in body &&
-        !v.safeParse(
-          requestPostConversationsIdInputsSchema.entries.correlationId,
-          body.correlationId,
-        ).success
-      ) {
-        return ResponseFailure_conversationInvalidInputCorrelationId.detail;
-      }
-      if (
-        "synthetic" in body &&
-        !v.safeParse(
-          requestPostConversationsIdInputsSchema.entries.synthetic,
-          body.synthetic,
-        ).success
-      ) {
-        return ResponseFailure_conversationInvalidInputSynthetic.detail;
-      }
-      return undefined;
-    },
-    undefined,
-    logger,
-  );
-
-// text が不正なら text の detail、それ以外は detail 無し。
-const validateMessageBody = (logger: Logger) =>
-  validateBody(
-    requestPostConversationsIdMessagesSchema,
-    (input) => {
-      const body = asRecord(input) ?? {};
-      if (
-        !v.safeParse(
-          requestPostConversationsIdMessagesSchema.entries.text,
-          body.text,
-        ).success
-      ) {
-        return ResponseFailure_conversationInvalidInputText.detail;
-      }
-      return undefined;
-    },
-    undefined,
-    logger,
-  );
+// 不正な field のうち、details の並びで最初のものの detail を返す。どれでもなければ detail 無し。
+const detailByField =
+  <E extends v.ObjectEntries>(
+    entries: E,
+    details: Partial<Record<keyof E, string>>,
+  ) =>
+  (input: unknown): string | undefined => {
+    const body = asRecord(input) ?? {};
+    return Object.entries<string | undefined>(details).find(
+      ([key]) => !v.is(entries[key], body[key]),
+    )?.[1];
+  };
 
 const payloadTooLarge = ex(ResponseFailure_payloadTooLarge);
 const conversationNotFound = ex(ResponseFailure_conversationNotFound);
@@ -248,12 +185,18 @@ export function createConversationsRoutes(deps: {
   conversations: Conversations;
   logger: Logger;
 }) {
+  const validateConversationId = validateId(conversationIdSchema, deps.logger);
+
   return new Hono()
     .put(
       "/conversations/:id",
-      validateConversationId(deps.logger),
-      requireJson,
-      validateConversationBody(deps.logger),
+      validateConversationId,
+      requireJson(deps.logger),
+      validateBody(
+        requestPutConversationsIdSchema,
+        ResponseFailure_conversationInvalidConfig.detail,
+        deps.logger,
+      ),
       describeRoute({
         operationId: "putConversationsId",
         summary: "会話の作成または設定の置き換え。",
@@ -274,7 +217,7 @@ export function createConversationsRoutes(deps: {
     )
     .get(
       "/conversations/:id",
-      validateConversationId(deps.logger),
+      validateConversationId,
       describeRoute({
         operationId: "getConversationsId",
         summary: "会話の取得。",
@@ -293,10 +236,20 @@ export function createConversationsRoutes(deps: {
     )
     .post(
       "/conversations/:id/inputs",
-      validateConversationId(deps.logger),
-      requireJson,
+      validateConversationId,
+      requireJson(deps.logger),
       limitInputBody,
-      validateInputBody(deps.logger),
+      validateBody(
+        requestPostConversationsIdInputsSchema,
+        detailByField(requestPostConversationsIdInputsSchema.entries, {
+          text: ResponseFailure_conversationInvalidInputText.detail,
+          files: ResponseFailure_conversationInvalidInputFiles.detail,
+          correlationId:
+            ResponseFailure_conversationInvalidInputCorrelationId.detail,
+          synthetic: ResponseFailure_conversationInvalidInputSynthetic.detail,
+        }),
+        deps.logger,
+      ),
       describeRoute({
         operationId: "postConversationsIdInputs",
         summary: "入力の送信。",
@@ -314,14 +267,7 @@ export function createConversationsRoutes(deps: {
       }),
       (c): ResponsesOf<typeof postConversationsIdInputsResponses> => {
         const { id } = c.req.valid("param");
-        const { text, files, correlationId, synthetic } = c.req.valid("json");
-        const result = deps.conversations.input(
-          id,
-          text,
-          files,
-          correlationId,
-          synthetic,
-        );
+        const result = deps.conversations.input(id, c.req.valid("json"));
         if (result === "notFound") {
           return problem(c, 404, ResponseFailure_conversationNotFound.detail);
         }
@@ -333,9 +279,15 @@ export function createConversationsRoutes(deps: {
     )
     .post(
       "/conversations/:id/messages",
-      validateConversationId(deps.logger),
-      requireJson,
-      validateMessageBody(deps.logger),
+      validateConversationId,
+      requireJson(deps.logger),
+      validateBody(
+        requestPostConversationsIdMessagesSchema,
+        detailByField(requestPostConversationsIdMessagesSchema.entries, {
+          text: ResponseFailure_conversationInvalidInputText.detail,
+        }),
+        deps.logger,
+      ),
       describeRoute({
         operationId: "postConversationsIdMessages",
         summary: "文の送信。",
@@ -357,7 +309,7 @@ export function createConversationsRoutes(deps: {
     )
     .delete(
       "/conversations/:id",
-      validateConversationId(deps.logger),
+      validateConversationId,
       describeRoute({
         operationId: "deleteConversationsId",
         summary: "会話の削除。",
@@ -377,7 +329,7 @@ export function createConversationsRoutes(deps: {
     )
     .post(
       "/conversations/:id/stop",
-      validateConversationId(deps.logger),
+      validateConversationId,
       describeRoute({
         operationId: "postConversationsIdStop",
         summary: "実行の停止。",

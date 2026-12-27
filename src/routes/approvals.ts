@@ -58,16 +58,6 @@ function invalidAnswerDetail(input: unknown): string | undefined {
   return ResponseFailure_approvalInvalidAnswer.detail;
 }
 
-const validateApprovalId = (logger: Logger) =>
-  validateIssuedId(approvalIdSchema, logger);
-const validateAnswerBody = (logger: Logger) =>
-  validateBody(
-    requestPostApprovalsIdAnswerSchema,
-    invalidAnswerDetail,
-    undefined,
-    logger,
-  );
-
 const getApprovalsResponses = {
   200: json("処理に成功した場合。", responseGetApprovalsSchema, {
     default: ex(ResponseGetApprovals_default),
@@ -119,9 +109,13 @@ export function createApprovalsRoutes(deps: {
     )
     .post(
       "/approvals/:id/answer",
-      validateApprovalId(deps.logger),
-      requireJson,
-      validateAnswerBody(deps.logger),
+      validateIssuedId(approvalIdSchema, deps.logger),
+      requireJson(deps.logger),
+      validateBody(
+        requestPostApprovalsIdAnswerSchema,
+        invalidAnswerDetail,
+        deps.logger,
+      ),
       describeRoute({
         operationId: "postApprovalsIdAnswer",
         summary: "承認への答え。",

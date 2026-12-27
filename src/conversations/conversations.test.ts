@@ -217,7 +217,7 @@ test("permissionMode が無いまま保存された会話を読め、実行の c
   const { conversations, store, events, calls } = setup();
   store.put("chat:1", { config });
 
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   await until(() => idles(events) === 1);
 
   expect(calls[0].config).toStrictEqual(config);
@@ -227,7 +227,9 @@ test("permissionMode が無いまま保存された会話を読め、実行の c
 test("input は会話が無ければ notFound を返し、実行しない", async () => {
   const { conversations, events, calls } = setup();
 
-  expect(conversations.input("chat:1", "こんにちは")).toBe("notFound");
+  expect(conversations.input("chat:1", { text: "こんにちは" })).toBe(
+    "notFound",
+  );
 
   expect(events).toStrictEqual([]);
   expect(calls).toStrictEqual([]);
@@ -238,7 +240,9 @@ test("input は running、message.created、idle の順にイベントを流す"
   conversations.put("chat:1", config);
   const conversation = { id: "chat:1", config };
 
-  expect(conversations.input("chat:1", "こんにちは")).toBe("accepted");
+  expect(conversations.input("chat:1", { text: "こんにちは" })).toBe(
+    "accepted",
+  );
   await until(() => idles(events) === 1);
 
   expect(types(events)).toStrictEqual([
@@ -262,9 +266,9 @@ test("input の files は engine に渡り、待たせた入力でも入力ご�
   const png = [{ mediaType: "image/png", data: "AAAA" }];
   const pdf = [{ mediaType: "application/pdf", data: "BBBB" }];
 
-  conversations.input("chat:1", "1", png);
-  conversations.input("chat:1", "2");
-  conversations.input("chat:1", "3", pdf);
+  conversations.input("chat:1", { text: "1", files: png });
+  conversations.input("chat:1", { text: "2" });
+  conversations.input("chat:1", { text: "3", files: pdf });
   await until(() => idles(events) === 3);
 
   expect(calls.map((call) => [call.text, call.files])).toStrictEqual([
@@ -278,9 +282,9 @@ test("input の synthetic は engine に渡り、待たせた入力でも入力�
   const { conversations, events, calls } = setup();
   conversations.put("chat:1", config);
 
-  conversations.input("chat:1", "1", [], undefined, true);
-  conversations.input("chat:1", "2");
-  conversations.input("chat:1", "3", [], undefined, true);
+  conversations.input("chat:1", { text: "1", synthetic: true });
+  conversations.input("chat:1", { text: "2" });
+  conversations.input("chat:1", { text: "3", synthetic: true });
   await until(() => idles(events) === 3);
 
   expect(calls.map((call) => [call.text, call.synthetic])).toStrictEqual([
@@ -297,7 +301,7 @@ test("text は 1 件ごとに message.created になり、id が異なる", asyn
   });
   conversations.put("chat:1", config);
 
-  conversations.input("chat:1", "こんにちは");
+  conversations.input("chat:1", { text: "こんにちは" });
   await until(() => idles(events) === 1);
 
   const created = events.filter((event) => event.type === "message.created");
@@ -316,7 +320,7 @@ test("delta は message.delta として流れ、続く message.created と messa
   });
   conversations.put("chat:1", config);
 
-  conversations.input("chat:1", "やあ", [], "corr-1");
+  conversations.input("chat:1", { text: "やあ", correlationId: "corr-1" });
   await until(() => idles(events) === 1);
 
   expect(types(events)).toStrictEqual([
@@ -350,9 +354,9 @@ test("複数の入力は 1 件ずつ直列に実行し、idle の後に次の ru
   const { conversations, events, calls } = setup();
   conversations.put("chat:1", config);
 
-  conversations.input("chat:1", "1");
-  conversations.input("chat:1", "2");
-  conversations.input("chat:1", "3");
+  conversations.input("chat:1", { text: "1" });
+  conversations.input("chat:1", { text: "2" });
+  conversations.input("chat:1", { text: "3" });
   await until(() => idles(events) === 3);
 
   expect(calls.map((call) => call.text)).toStrictEqual(["1", "2", "3"]);
@@ -375,8 +379,8 @@ test("失敗すると failure、idle の順に流し、原因の文と ID を載
   );
   conversations.put("chat:1", config);
 
-  conversations.input("chat:1", "1");
-  conversations.input("chat:1", "2");
+  conversations.input("chat:1", { text: "1" });
+  conversations.input("chat:1", { text: "2" });
   await until(() => idles(events) === 2);
   expect(logger.errors().length).toBe(1);
   expect(logger.errors()[0].msg).toBe("会話の実行に失敗した。");
@@ -415,7 +419,7 @@ async function failWith(thrown: unknown) {
     throw thrown;
   });
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   await until(() => idles(events) === 1);
   return failureOf(events[1]);
 }
@@ -431,12 +435,12 @@ test("failure の detail は 1000 文字ちょうどなら切らない", async (
   expect(failure.detail).toBe("a".repeat(1000));
 });
 
-test("failure の detail は、サロゲートペアの途中で切らない", async () => {
+test("failure の detail は、切る位置がサロゲートペアの途中なら、末尾が U+FFFD になる", async () => {
   // 998 文字の後に絵文字 (2 code unit) が 999 番目と 1000 番目に掛かる。
   const failure = await failWith(
     new Error(`${"a".repeat(998)}😀${"b".repeat(10)}`),
   );
-  expect(failure.detail).toBe(`${"a".repeat(998)}…`);
+  expect(failure.detail).toBe(`${"a".repeat(998)}\ufffd…`);
   expect(failure.detail?.isWellFormed()).toBe(true);
 });
 
@@ -494,9 +498,9 @@ test("session を保存し、次の実行へ渡す", async () => {
   });
   conversations.put("chat:1", config);
 
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   await until(() => idles(events) === 1);
-  conversations.input("chat:1", "2");
+  conversations.input("chat:1", { text: "2" });
   await until(() => idles(events) === 2);
 
   expect(calls[0].sessionId).toBe(undefined);
@@ -519,8 +523,8 @@ test("実行中の put は、その実行を元の設定のまま続け、次の
     yield { type: "text", messageId: "m1", text: "ok" };
   });
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "1");
-  conversations.input("chat:1", "2");
+  conversations.input("chat:1", { text: "1" });
+  conversations.input("chat:1", { text: "2" });
   await until(() => events.length === 1);
 
   const next = { model: "sonnet", effort: "high" };
@@ -554,7 +558,7 @@ test("running は実行中の会話だけを返す", async () => {
   conversations.put("chat:2", config);
 
   expect(conversations.running()).toStrictEqual([]);
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   expect(conversations.running()).toStrictEqual([
     { conversation: { id: "chat:1", config } },
   ]);
@@ -578,8 +582,8 @@ test("会話ごとに並んで動く", async () => {
   conversations.put("chat:1", config);
   conversations.put("chat:2", config);
 
-  conversations.input("chat:1", "slow");
-  conversations.input("chat:2", "fast");
+  conversations.input("chat:1", { text: "slow" });
+  conversations.input("chat:2", { text: "fast" });
   await until(() => idles(events) === 1);
 
   const [idle] = events.filter((event) => event.type === "conversation.idle");
@@ -591,7 +595,7 @@ test("会話ごとに並んで動く", async () => {
 test("stop は実行中の実行を中断し、failure を流さず idle を流し終えてから true を返す", async () => {
   const { conversations, events, calls } = setup(untilAborted);
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   await until(() => calls.length === 1);
 
   expect(await conversations.stop("chat:1")).toBe(true);
@@ -612,7 +616,7 @@ test("stop は中断した後に engine が例外を投げても、failure を�
     },
   );
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   await until(() => calls.length === 1);
 
   expect(await conversations.stop("chat:1")).toBe(true);
@@ -627,9 +631,9 @@ test("stop は中断した後に engine が例外を投げても、failure を�
 test("stop は待たせた入力を捨て、実行しない", async () => {
   const { conversations, events, calls } = setup(untilAborted);
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "1");
-  conversations.input("chat:1", "2");
-  conversations.input("chat:1", "3");
+  conversations.input("chat:1", { text: "1" });
+  conversations.input("chat:1", { text: "2" });
+  conversations.input("chat:1", { text: "3" });
   await until(() => calls.length === 1);
 
   await conversations.stop("chat:1");
@@ -693,7 +697,7 @@ test("stop は会話が無ければ false を返す", async () => {
 test("stop を続けて 2 回呼んでも、idle は 1 回だけ流れる", async () => {
   const { conversations, events, calls } = setup(untilAborted);
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   await until(() => calls.length === 1);
 
   const results = await Promise.all([
@@ -712,7 +716,7 @@ test("実行を始める前に stop が来たら、engine を呼ばずに runnin
   const { conversations, events, calls } = setup();
   conversations.put("chat:1", config);
 
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   await conversations.stop("chat:1");
 
   expect(calls).toStrictEqual([]);
@@ -732,12 +736,12 @@ test("stop の後の入力は実行され、sessionId を引き継ぐ", async ()
     yield { type: "text", messageId: "m1", text: "ok" };
   });
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   await until(() => calls.length === 1);
   await tick();
 
   await conversations.stop("chat:1");
-  conversations.input("chat:1", "2");
+  conversations.input("chat:1", { text: "2" });
   await until(() => idles(events) === 2);
 
   expect(calls[1].sessionId).toBe("session-1");
@@ -752,8 +756,8 @@ test("stop の後の入力は実行され、sessionId を引き継ぐ", async ()
 test("delete は実行中の会話を中断し、idle・failure を流さず、記録を消す", async () => {
   const { conversations, store, events, calls, logger } = setup(untilAborted);
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "1");
-  conversations.input("chat:1", "2");
+  conversations.input("chat:1", { text: "1" });
+  conversations.input("chat:1", { text: "2" });
   await until(() => calls.length === 1);
 
   expect(await conversations.delete("chat:1")).toBe(true);
@@ -774,7 +778,7 @@ test("delete は記録の sessionId と、中断した実行が受け取った s
   );
   conversations.put("chat:1", config);
   store.put("chat:1", { config, sessionId: "session-1" });
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   await until(() => calls.length === 1);
   await tick();
 
@@ -814,7 +818,7 @@ test("delete の後の入力は notFound を、stop と delete は false を返�
   conversations.put("chat:1", config);
   await conversations.delete("chat:1");
 
-  expect(conversations.input("chat:1", "1")).toBe("notFound");
+  expect(conversations.input("chat:1", { text: "1" })).toBe("notFound");
   expect(await conversations.stop("chat:1")).toBe(false);
   expect(await conversations.delete("chat:1")).toBe(false);
   expect(calls).toStrictEqual([]);
@@ -832,7 +836,7 @@ test("delete の後に同じ ID で作り直した会話は、sessionId 無し�
     yield { type: "text", messageId: "m1", text: "ok" };
   });
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "old");
+  conversations.input("chat:1", { text: "old" });
   await until(() => calls.length === 1);
   await tick();
 
@@ -841,7 +845,7 @@ test("delete の後に同じ ID で作り直した会話は、sessionId 無し�
   await until(() => calls[0].signal.aborted);
   const created = conversations.put("chat:1", config);
   expect(created.created).toBe(true);
-  conversations.input("chat:1", "new");
+  conversations.input("chat:1", { text: "new" });
   await deleting;
   await until(() => calls.length === 2);
   await until(() => idles(events) === 1);
@@ -860,7 +864,7 @@ test("delete の後に同じ ID で作り直した会話は、sessionId 無し�
 test("store の削除が失敗したら、実行を中断せず、例外を呼び出し元へ出す", async () => {
   const { conversations, store, events, calls } = setup(untilAborted);
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   await until(() => calls.length === 1);
   const failing = spyOn(store, "delete").mockImplementation(() => {
     throw new Error("削除の失敗");
@@ -883,7 +887,7 @@ test("store の削除が失敗したら、実行を中断せず、例外を呼�
 test("stop の完了を待たずに delete を呼んでも、両方 true を返し、failure を流さず、記録が消える", async () => {
   const { conversations, store, events, calls } = setup(untilAborted);
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   await until(() => calls.length === 1);
 
   const [stopped, deleted] = await Promise.all([
@@ -902,7 +906,7 @@ test("実行を始める前に delete が来たら、engine を呼ばず、何�
   const { conversations, store, events, calls, logger } = setup();
   conversations.put("chat:1", config);
 
-  conversations.input("chat:1", "1");
+  conversations.input("chat:1", { text: "1" });
   expect(await conversations.delete("chat:1")).toBe(true);
   await tick();
 
@@ -981,7 +985,10 @@ async function startWaiting(
     options.now,
   );
   s.conversations.put("chat:1", config);
-  s.conversations.input("chat:1", "1", [], options.correlationId);
+  s.conversations.input("chat:1", {
+    text: "1",
+    correlationId: options.correlationId,
+  });
   await until(() => requestedCount(s.events) >= (options.requested ?? 1));
   return s;
 }
@@ -1102,7 +1109,7 @@ test("comment の無い deny は実行を終え、ほかの待ちを cancelled �
     },
     { requested: 3 },
   );
-  conversations.input("chat:1", "2");
+  conversations.input("chat:1", { text: "2" });
   const [first] = approvalIds(conversations);
 
   expect(
@@ -1240,7 +1247,7 @@ test("期限切れで、ほかの待ちは cancelled で打ち切られ、待た
     },
     { requested: 2, answerTimeoutMs: 1000, now: clock.now },
   );
-  conversations.input("chat:1", "2");
+  conversations.input("chat:1", { text: "2" });
 
   clock.tick(1000);
   await until(() => idles(events) === 2);
@@ -1436,7 +1443,7 @@ test("stop は待ちを cancelled で打ち切ってから idle を流し、待�
     },
     { requested: 2 },
   );
-  conversations.input("chat:1", "2");
+  conversations.input("chat:1", { text: "2" });
 
   expect(await conversations.stop("chat:1")).toBe(true);
 
@@ -1561,11 +1568,11 @@ test("approvals と questions は全会話の待ちを requestedAt の古い順�
   for (const id of ["chat:1", "chat:2", "chat:3"]) {
     conversations.put(id, config);
   }
-  conversations.input("chat:1", "x");
+  conversations.input("chat:1", { text: "x" });
   await until(() => requestedCount(events) === 1);
   clock.tick(10);
-  conversations.input("chat:2", "x");
-  conversations.input("chat:3", "x");
+  conversations.input("chat:2", { text: "x" });
+  conversations.input("chat:3", { text: "x" });
   await until(() => requestedCount(events) === 3);
 
   const list = conversations.approvals();
@@ -1721,8 +1728,8 @@ test("close の後の input は closing を返し、実行を始めない", asyn
   conversations.put("chat:1", config);
   await conversations.close();
 
-  expect(conversations.input("chat:1", "1")).toBe("closing");
-  expect(conversations.input("chat:2", "1")).toBe("notFound");
+  expect(conversations.input("chat:1", { text: "1" })).toBe("closing");
+  expect(conversations.input("chat:2", { text: "1" })).toBe("notFound");
 
   expect(events).toStrictEqual([]);
   expect(calls).toStrictEqual([]);
@@ -1746,8 +1753,8 @@ test("close は待たせた入力を捨て、実行中の実行が終わって�
     yield { type: "text", messageId: "m1", text: `echo: ${call.text}` };
   });
   conversations.put("chat:1", config);
-  conversations.input("chat:1", "1");
-  conversations.input("chat:1", "2");
+  conversations.input("chat:1", { text: "1" });
+  conversations.input("chat:1", { text: "2" });
   await until(() => calls.length === 1);
 
   let closed = false;
@@ -1799,9 +1806,9 @@ test("stopAll は全会話の実行を中断し、idle を流し終えてから�
   for (const id of ["chat:1", "chat:2", "chat:3"]) {
     conversations.put(id, config);
   }
-  conversations.input("chat:1", "1");
-  conversations.input("chat:1", "2");
-  conversations.input("chat:2", "1");
+  conversations.input("chat:1", { text: "1" });
+  conversations.input("chat:1", { text: "2" });
+  conversations.input("chat:2", { text: "1" });
   await until(() => calls.length === 2);
 
   await conversations.stopAll();
@@ -1820,9 +1827,9 @@ test("correlationId は入力ごとに、running・message.created・failure・i
   });
   conversations.put("chat:1", config);
 
-  conversations.input("chat:1", "a", [], "id-a");
-  conversations.input("chat:1", "bad", [], "id-bad");
-  conversations.input("chat:1", "c");
+  conversations.input("chat:1", { text: "a", correlationId: "id-a" });
+  conversations.input("chat:1", { text: "bad", correlationId: "id-bad" });
+  conversations.input("chat:1", { text: "c" });
   await until(() => idles(events) === 3);
 
   expect(
@@ -1861,7 +1868,7 @@ test("running は実行中の入力の correlationId を返す", async () => {
   });
   conversations.put("chat:1", config);
 
-  conversations.input("chat:1", "1", [], "id-1");
+  conversations.input("chat:1", { text: "1", correlationId: "id-1" });
   expect(conversations.running()).toStrictEqual([
     { conversation: { id: "chat:1", config }, correlationId: "id-1" },
   ]);
@@ -1924,8 +1931,8 @@ test("input は correlationId を info の「入力を受け付けた。」に�
   const { conversations, events, logger } = setup();
   conversations.put("chat:1", config);
 
-  conversations.input("chat:1", "1", [], "id-1");
-  conversations.input("chat:1", "2");
+  conversations.input("chat:1", { text: "1", correlationId: "id-1" });
+  conversations.input("chat:1", { text: "2" });
   await until(() => idles(events) === 2);
 
   const accepted = logger

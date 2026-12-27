@@ -24,8 +24,12 @@ describe("readLogLevel", () => {
     expect(readLogLevel(" debug ")).toBe("DEBUG");
   });
 
+  it("大文字にすると値に一致する非 ASCII の文字も受け付ける", () => {
+    expect(readLogLevel("ınfo")).toBe("INFO");
+  });
+
   it("不正な値は変数名と受け取った値を含む例外にする", () => {
-    for (const raw of ["x", "trace", "ınfo", "INFO!"]) {
+    for (const raw of ["x", "trace", "INFO!"]) {
       let error: unknown;
       try {
         readLogLevel(raw);

@@ -18,7 +18,7 @@ export const refOf = (schema: Parameters<typeof v.getMetadata>[0]) => {
   return { $ref: `#/components/schemas/${ref}` };
 };
 
-export const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 
 export const nonBlank = (desc: string) =>
   v.pipe(v.string(), v.minLength(1), v.regex(/\S/), v.description(desc));
