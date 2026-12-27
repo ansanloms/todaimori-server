@@ -5,16 +5,19 @@ import type { ResponsesOf } from "./response.ts";
 import { responseGetSchedulersSchema } from "../schemas/ResponseGetSchedulers.ts";
 
 // 応答の宣言。route の describeRoute に書くものと同じ形で、handler の戻り値の型を導く。
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 型としてだけ使う。
 const getSchedulersResponses = {
   200: json("", responseGetSchedulersSchema, {}),
   500: problemResponse("", {}),
 };
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 型としてだけ使う。
 const deleteSchedulersIdResponses = {
   204: empty(""),
   400: problemResponse("", {}),
   404: problemResponse("", {}),
   500: problemResponse("", {}),
 };
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 型としてだけ使う。
 const postConversationsIdInputsResponses = {
   202: empty(""),
   400: problemResponse("", {}),
