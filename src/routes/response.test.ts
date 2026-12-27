@@ -5,17 +5,17 @@ import type { ResponsesOf } from "./response.ts";
 import { responseGetSchedulersSchema } from "../schemas/ResponseGetSchedulers.ts";
 
 // 応答の宣言。route の describeRoute に書くものと同じ形で、handler の戻り値の型を導く。
-const getSchedulersResponses = {
+const _getSchedulersResponses = {
   200: json("", responseGetSchedulersSchema, {}),
   500: problemResponse("", {}),
 };
-const deleteSchedulersIdResponses = {
+const _deleteSchedulersIdResponses = {
   204: empty(""),
   400: problemResponse("", {}),
   404: problemResponse("", {}),
   500: problemResponse("", {}),
 };
-const postConversationsIdInputsResponses = {
+const _postConversationsIdInputsResponses = {
   202: empty(""),
   400: problemResponse("", {}),
   404: problemResponse("", {}),
@@ -24,7 +24,7 @@ const postConversationsIdInputsResponses = {
 
 type Handler = (
   c: Context,
-) => Promise<ResponsesOf<typeof getSchedulersResponses>>;
+) => Promise<ResponsesOf<typeof _getSchedulersResponses>>;
 
 // 型の検査。実行時の挙動は見ず、`bun run check` が通ることで確かめる。
 test("定義にある status と body の組だけが型を通る", () => {
@@ -42,7 +42,7 @@ test("定義にある status と body の組だけが型を通る", () => {
 
 type DeleteHandler = (
   c: Context,
-) => Promise<ResponsesOf<typeof deleteSchedulersIdResponses>>;
+) => Promise<ResponsesOf<typeof _deleteSchedulersIdResponses>>;
 
 // body を持たない status は "body" の応答で受ける。
 test("body を持たない status は c.body(null, 204) だけが型を通る", () => {
@@ -59,7 +59,7 @@ test("body を持たない status は c.body(null, 204) だけが型を通る", 
 
 type InputsHandler = (
   c: Context,
-) => Promise<ResponsesOf<typeof postConversationsIdInputsResponses>>;
+) => Promise<ResponsesOf<typeof _postConversationsIdInputsResponses>>;
 
 // body が unknown の status (202 等) も "body" の応答で受ける。
 test("body が unknown の status は c.body(null, 202) だけが型を通る", () => {
