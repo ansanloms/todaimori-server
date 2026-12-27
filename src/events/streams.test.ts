@@ -8,6 +8,7 @@ import {
 } from "../testing/app.ts";
 import { recordingLogger } from "../testing/logger.ts";
 import { createEventStreams } from "./streams.ts";
+import { tick } from "../testing/tick.ts";
 
 test("EventStreams.closeAll は流したイベントを読ませてから接続を閉じ、購読を外す", async () => {
   const { app, events, streams, subscriptions } = setup();
@@ -135,13 +136,13 @@ test("EventStreams.closeAll は closeTimeoutMs を省くと、既定の 5000ms �
   );
 
   const closing = streams.closeAll();
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   jest.advanceTimersByTime(4_999);
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   expect(aborted).toBe(false);
 
   jest.advanceTimersByTime(1);
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   expect(aborted).toBe(true);
   await closing;
 });
@@ -162,13 +163,13 @@ test("EventStreams.closeAll は closeTimeoutMs の指定で、その時間が過
   );
 
   const closing = streams.closeAll();
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   jest.advanceTimersByTime(9);
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   expect(aborted).toBe(false);
 
   jest.advanceTimersByTime(1);
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   expect(aborted).toBe(true);
   await closing;
 });
@@ -229,7 +230,7 @@ test("EventStreams.closeAll は上限を超えて abort された後に close �
   expect(aborted).toBe(true);
   expect(logger.errors().length).toBe(0);
   fail(failure);
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
 
   expect(logger.errors().length).toBe(1);
   expect(logger.errors()[0]?.msg).toBe(
@@ -266,7 +267,7 @@ test("EventStreams.register は closeAll の後に来た接続の close が失�
     () => Promise.reject(failure),
     () => {},
   );
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
 
   expect(logger.errors().length).toBe(1);
   expect(logger.errors()[0]?.msg).toBe(

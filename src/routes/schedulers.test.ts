@@ -1,5 +1,4 @@
 import { test, expect } from "bun:test";
-import type { createApp } from "../app.ts";
 import { ResponseFailure_invalidQuery } from "../examples/ResponseFailure.ts";
 import type { Scheduler } from "../schemas/Scheduler.ts";
 import {
@@ -9,17 +8,10 @@ import {
   connect,
   readEvent,
   scheduler,
+  sendJson,
   setup,
   trigger,
 } from "../testing/app.ts";
-
-function put(app: ReturnType<typeof createApp>, id: string, body: unknown) {
-  return app.request(`/schedulers/${id}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: typeof body === "string" ? body : JSON.stringify(body),
-  });
-}
 
 const INVALID_SCHEDULE =
   "schedule は cron の書式 (分・時・日・月・曜日の 5 欄) で指定する。";
@@ -101,11 +93,19 @@ test("PUT /schedulers/{id} は作成で 201、置き換えで 200 を返す", as
   const { app, schedulers } = setup();
   const body = { input: scheduler.input, schedule: scheduler.schedule };
 
-  const created = await put(app, scheduler.id, body);
+  const created = await sendJson(
+    app,
+    "PUT",
+    `/schedulers/${scheduler.id}`,
+    body,
+  );
   expect(created.status).toBe(201);
   expect(await created.json()).toStrictEqual(scheduler);
 
-  const replaced = await put(app, scheduler.id, { ...body, once: true });
+  const replaced = await sendJson(app, "PUT", `/schedulers/${scheduler.id}`, {
+    ...body,
+    once: true,
+  });
   expect(replaced.status).toBe(200);
   expect(await replaced.json()).toStrictEqual({ ...scheduler, once: true });
   expect(await schedulers.get(scheduler.id)).toStrictEqual({
@@ -118,7 +118,10 @@ test("PUT /schedulers/{id} は不正な ID に 400 を返す", async () => {
   const { app } = setup();
 
   await assertProblem(
-    await put(app, "-bad", { input: "a", schedule: "0 8 * * *" }),
+    await sendJson(app, "PUT", "/schedulers/-bad", {
+      input: "a",
+      schedule: "0 8 * * *",
+    }),
     400,
     "Bad Request",
     INVALID_ID,
@@ -130,7 +133,7 @@ test("PUT /schedulers/{id} は cron として誤った schedule に 400 を返�
 
   for (const schedule of ["* * * * * *", "abc"]) {
     await assertProblem(
-      await put(app, "a", { input: "a", schedule }),
+      await sendJson(app, "PUT", "/schedulers/a", { input: "a", schedule }),
       400,
       "Bad Request",
       INVALID_SCHEDULE,
@@ -147,7 +150,7 @@ test("PUT /schedulers/{id} は schedule が無い・文字列でない・空文�
     { input: "a", schedule: "" },
   ]) {
     await assertProblem(
-      await put(app, "a", body),
+      await sendJson(app, "PUT", "/schedulers/a", body),
       400,
       "Bad Request",
       INVALID_BODY,
@@ -158,7 +161,10 @@ test("PUT /schedulers/{id} は schedule が無い・文字列でない・空文�
 test("PUT /schedulers/{id} は決して来ない式を受け付ける", async () => {
   const { app } = setup();
 
-  const res = await put(app, "a", { input: "a", schedule: "0 0 31 2 *" });
+  const res = await sendJson(app, "PUT", "/schedulers/a", {
+    input: "a",
+    schedule: "0 0 31 2 *",
+  });
 
   expect(res.status).toBe(201);
 });
@@ -168,7 +174,11 @@ test("PUT /schedulers/{id} は定義に合わない body に 400 を返す", asy
 
   // 未知の項目
   await assertProblem(
-    await put(app, "a", { input: "a", schedule: "0 8 * * *", extra: 1 }),
+    await sendJson(app, "PUT", "/schedulers/a", {
+      input: "a",
+      schedule: "0 8 * * *",
+      extra: 1,
+    }),
     400,
     "Bad Request",
     INVALID_BODY,
@@ -178,7 +188,7 @@ test("PUT /schedulers/{id} は定義に合わない body に 400 を返す", asy
 test("PUT /schedulers/{id} は壊れた JSON に detail 無しの 400 を返す", async () => {
   const { app, logger } = setup();
 
-  const res = await put(app, "a", "{");
+  const res = await sendJson(app, "PUT", "/schedulers/a", "{");
 
   expect(logger.errors().length).toBe(0);
   await assertProblem(res, 400, "Bad Request");
@@ -264,7 +274,7 @@ test("DELETE /schedulers/{id} は不正な ID に 400 を返す", async () => {
 test("PUT の後に scheduling.set、DELETE の後に scheduling.remove が呼ばれる", async () => {
   const { app, calls } = setup();
 
-  await put(app, scheduler.id, {
+  await sendJson(app, "PUT", `/schedulers/${scheduler.id}`, {
     input: scheduler.input,
     schedule: scheduler.schedule,
   });
@@ -280,8 +290,14 @@ test("PUT の後に scheduling.set、DELETE の後に scheduling.remove が呼�
 test("PUT が 400、DELETE が 404 のときは scheduling を呼ばない", async () => {
   const { app, calls } = setup();
 
-  await put(app, scheduler.id, { input: "a", schedule: "abc" });
-  await put(app, "-bad", { input: "a", schedule: "0 8 * * *" });
+  await sendJson(app, "PUT", `/schedulers/${scheduler.id}`, {
+    input: "a",
+    schedule: "abc",
+  });
+  await sendJson(app, "PUT", "/schedulers/-bad", {
+    input: "a",
+    schedule: "0 8 * * *",
+  });
   await app.request(`/schedulers/${scheduler.id}`, { method: "DELETE" });
 
   expect(calls).toStrictEqual([]);

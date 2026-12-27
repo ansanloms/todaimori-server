@@ -16,12 +16,13 @@ import {
   config,
   connect,
   jsonEvents,
-  postInput,
-  putConversation,
   setup,
   sendJson,
   itemsOf,
+  startRun,
+  until,
 } from "../testing/app.ts";
+import { aborted } from "../testing/engine.ts";
 
 const withRules: ApprovalRequest = {
   toolName: "Bash",
@@ -53,19 +54,15 @@ async function start(requests: ApprovalRequest[] = [withRules]) {
   const s = setup();
   const answers: ApprovalAnswer[] = [];
   s.script.run = async function* (call) {
-    const aborted = new Promise<never[]>((resolve) =>
-      call.signal.addEventListener("abort", () => resolve([]), { once: true }),
-    );
     answers.push(
       ...(await Promise.race([
         Promise.all(requests.map((r) => call.ask.approval(r))),
-        aborted,
+        aborted(call.signal).then(() => []),
       ])),
     );
     yield* [] as EngineEvent[];
   };
-  await putConversation(s.app, "chat:1", { config });
-  await postInput(s.app, "chat:1", { text: "go" });
+  await startRun(s.app);
   const approvals = await approvalsOf(s.app, requests.length);
   return { ...s, answers, approvals };
 }
@@ -130,9 +127,7 @@ test("POST /approvals/{id}/answer は 204 を返し、答えを実行へ返す�
     "Not Found",
     ResponseFailure_approvalNotFound.detail,
   );
-  for (let i = 0; i < 1000 && answers.length === 0; i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
+  await until(() => answers.length > 0);
   expect(answers).toStrictEqual([{ answer: "allow" }]);
   expect(await (await app.request("/approvals")).json()).toStrictEqual({
     items: [],
@@ -148,9 +143,7 @@ test("deny は comment を理由として実行へ返し、comment が無けれ�
     answer: "deny",
     comment: "だめ",
   });
-  for (let i = 0; i < 1000 && withComment.answers.length === 0; i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
+  await until(() => withComment.answers.length > 0);
   expect(withComment.answers).toStrictEqual([
     { answer: "deny", comment: "だめ" },
   ]);

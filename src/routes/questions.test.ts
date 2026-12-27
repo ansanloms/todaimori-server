@@ -15,11 +15,11 @@ import {
 import {
   assertProblem,
   config,
-  postInput,
-  putConversation,
   setup,
   sendJson,
   itemsOf,
+  startRun,
+  until,
 } from "../testing/app.ts";
 
 const item: QuestionItem = {
@@ -63,8 +63,7 @@ async function start(count = 1) {
     );
     yield* [] as EngineEvent[];
   };
-  await putConversation(s.app, "chat:1", { config });
-  await postInput(s.app, "chat:1", { text: "go" });
+  await startRun(s.app);
   const questions = await questionsOf(s.app, count);
   return { ...s, replies, questions };
 }
@@ -116,9 +115,7 @@ test("POST /questions/{id}/answer の reply は 204 を返し、答えを実行�
     "Not Found",
     ResponseFailure_questionNotFound.detail,
   );
-  for (let i = 0; i < 1000 && replies.length === 0; i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
+  await until(() => replies.length > 0);
   expect(replies).toStrictEqual([{ answer: "reply", answers }]);
 });
 
@@ -131,9 +128,7 @@ test("decline は 204 を返し、comment を実行へ返す", async () => {
   });
 
   expect(res.status).toBe(204);
-  for (let i = 0; i < 1000 && replies.length === 0; i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
+  await until(() => replies.length > 0);
   expect(replies).toStrictEqual([{ answer: "decline", comment: "不要" }]);
 });
 

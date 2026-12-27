@@ -4,6 +4,7 @@ import {
   TRIGGERED,
   config,
   connect,
+  itemsOf,
   jsonEvents,
   listenWithStalledClient,
   postInput,
@@ -14,7 +15,9 @@ import {
   trigger,
   until,
 } from "../testing/app.ts";
+import { aborted } from "../testing/engine.ts";
 import { MAX_PENDING_WRITES } from "./events.ts";
+import { tick } from "../testing/tick.ts";
 
 test("GET /events は 200 と text/event-stream を返す", async () => {
   const { app } = setup();
@@ -43,7 +46,7 @@ test("GET /events は接続で 1 行、切断で 1 行を info で出し、切�
   await until(() => logger.linesOf("info").length >= 2);
   // 二重に出ないことを、少し回してから確かめる。
   for (let i = 0; i < 5; i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
   }
 
   expect(logger.linesOf("info").length).toBe(2);
@@ -67,7 +70,7 @@ test("server を止めて閉じた切断の行には、その理由を添える"
   await until(() => logger.lines.some(isClosed));
   // 二重に出ないことを、少し回してから確かめる。
   for (let i = 0; i < 5; i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
   }
 
   const closed = logger.lines.filter(
@@ -186,7 +189,7 @@ test("HEAD /events は 200 と text/event-stream を返し、購読も timer も
   expect(res.status).toBe(200);
   expect(res.headers.get("content-type") ?? "").toMatch(/^text\/event-stream/);
   expect(await res.text()).toBe("");
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   expect(subscriptions()).toBe(0);
   expect(setIntervalMock.mock.calls.length).toBe(0);
 });
@@ -214,7 +217,7 @@ test("切断すると keep-alive の timer を止める", async () => {
 
   await reader.cancel();
   // onAbort の処理が回るのを待つ。
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
 
   expect(clearIntervalMock.mock.calls.length).toBe(1);
 });
@@ -228,7 +231,7 @@ test("切断すると購読が外れ、残った接続には発火が届く", as
 
   await a.reader.cancel();
   // onAbort の処理が回るのを待つ。
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   expect(subscriptions()).toBe(1);
 
   const receivedB = readEvent(b.reader);
@@ -238,7 +241,7 @@ test("切断すると購読が外れ、残った接続には発火が届く", as
   expect(await a.reader.read()).toStrictEqual({ done: true, value: undefined });
 
   await b.reader.cancel();
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   expect(subscriptions()).toBe(0);
 });
 
@@ -298,9 +301,6 @@ test("GET /events は接続直後の conversation.running に、実行中の入�
 test("GET /events は接続直後に、待っている承認と質問の requested を流し、答え待ちの会話の conversation.running は流さない", async () => {
   const { app, script } = setup();
   script.run = async function* (call) {
-    const aborted = new Promise((resolve) =>
-      call.signal.addEventListener("abort", resolve, { once: true }),
-    );
     if (call.text === "ask") {
       await Promise.race([
         Promise.all([
@@ -319,10 +319,10 @@ test("GET /events は接続直後に、待っている承認と質問の request
             ],
           }),
         ]),
-        aborted,
+        aborted(call.signal),
       ]);
     } else {
-      await aborted;
+      await aborted(call.signal);
     }
     yield* [] as EngineEvent[];
   };
@@ -330,28 +330,8 @@ test("GET /events は接続直後に、待っている承認と質問の request
   await putConversation(app, "chat:2", { config });
   await postInput(app, "chat:1", { text: "ask" });
   await postInput(app, "chat:2", { text: "run" });
-  const [approvals, questions] = [[], []] as unknown[][];
-  for (
-    let i = 0;
-    i < 1000 && (approvals.length < 1 || questions.length < 1);
-    i += 1
-  ) {
-    approvals.splice(
-      0,
-      1,
-      ...(
-        (await (await app.request("/approvals")).json()) as { items: unknown[] }
-      ).items,
-    );
-    questions.splice(
-      0,
-      1,
-      ...(
-        (await (await app.request("/questions")).json()) as { items: unknown[] }
-      ).items,
-    );
-    await new Promise((resolve) => setImmediate(resolve));
-  }
+  const approvals = await itemsOf(app, "/approvals", 1, "承認が揃わなかった。");
+  const questions = await itemsOf(app, "/questions", 1, "質問が揃わなかった。");
 
   const { reader } = await connect(app);
   const next = jsonEvents(reader);
@@ -387,7 +367,7 @@ test("読まない接続に上限を超えて流すと、購読が外れ、reade
       trigger: "manual",
     });
   }
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   expect(subscriptions()).toBe(0);
   const warns = logger.linesOf("warn");
   expect(warns.length).toBe(1);
@@ -474,7 +454,7 @@ test(
       }
 
       for (let i = 0; i < 5; i += 1) {
-        await new Promise((resolve) => setImmediate(resolve));
+        await tick();
       }
       // 前提として、close が上限まで掛かった (上限の経路を通った) ことを確かめる。
       const started = performance.now();
@@ -506,7 +486,7 @@ test(
           scheduler: big,
           trigger: "manual",
         });
-        await new Promise((resolve) => setImmediate(resolve));
+        await tick();
       }
       for (let i = 0; i <= MAX_PENDING_WRITES + 1; i += 1) {
         events.publish({

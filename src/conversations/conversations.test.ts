@@ -6,20 +6,19 @@ import {
 import type {
   ApprovalAnswer,
   Ask,
-  Engine,
   EngineEvent,
   QuestionReply,
 } from "../engine/engine.ts";
 import { createEventHub } from "../events/events.ts";
-import { until } from "../testing/app.ts";
+import { config, until } from "../testing/app.ts";
+import { aborted, fakeEngine } from "../testing/engine.ts";
 import { recordingLogger } from "../testing/logger.ts";
+import { tick } from "../testing/tick.ts";
 import type { ConversationConfig } from "../schemas/ConversationConfig.ts";
 import type { QuestionItem } from "../schemas/QuestionItem.ts";
 import type { ServerEvent } from "../schemas/ServerEvent.ts";
 import { createCollection } from "../store/collection.ts";
 import { openDatabase } from "../store/database.ts";
-
-const config: ConversationConfig = { model: "haiku", effort: "low" };
 
 // failure イベントの failure を取り出す。
 function failureOf(event: ServerEvent | undefined) {
@@ -36,17 +35,6 @@ type Call = {
   signal: AbortSignal;
   ask: Ask;
 };
-
-// 中断されるまで待つ。偽の Engine は中断で列を終える。
-function aborted(signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-    } else {
-      signal.addEventListener("abort", () => resolve(), { once: true });
-    }
-  });
-}
 
 // 中断した後は、列を何も出さずに終える。実際の engine は、中断 (close) の後に列が終わる。
 async function* stopAfterAbort(
@@ -95,21 +83,17 @@ function setup(
   const hub = createEventHub({ logger });
   const events: ServerEvent[] = [];
   hub.subscribe((event) => events.push(event));
-  const calls: Call[] = [];
   const forgotten: string[] = [];
   const forget = { fail: false };
-  const engine: Engine = {
-    run(input) {
-      calls.push(input);
-      return script({ ...input, ask: abortable(input.ask, input.signal) });
-    },
-    async forget(sessionId) {
+  const { engine, runs: calls } = fakeEngine(
+    (input) => script({ ...input, ask: abortable(input.ask, input.signal) }),
+    async (sessionId) => {
       forgotten.push(sessionId);
       if (forget.fail) {
         throw new Error("forget の失敗");
       }
     },
-  };
+  );
   const conversations = createConversations({
     store,
     events: hub,
@@ -649,7 +633,7 @@ test("stop は待たせた入力を捨て、実行しない", async () => {
   await until(() => calls.length === 1);
 
   await conversations.stop("chat:1");
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
 
   expect(calls.map((call) => call.text)).toStrictEqual(["1"]);
   expect(idles(events)).toBe(1);
@@ -750,7 +734,7 @@ test("stop の後の入力は実行され、sessionId を引き継ぐ", async ()
   await conversations.put("chat:1", config);
   await conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
 
   await conversations.stop("chat:1");
   await conversations.input("chat:1", "2");
@@ -792,7 +776,7 @@ test("delete は記録の sessionId と、中断した実行が受け取った s
   await store.put("chat:1", { config, sessionId: "session-1" });
   await conversations.input("chat:1", "1");
   await until(() => calls.length === 1);
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
 
   await conversations.delete("chat:1");
 
@@ -850,7 +834,7 @@ test("delete の後に同じ ID で作り直した会話は、sessionId 無し�
   await conversations.put("chat:1", config);
   await conversations.input("chat:1", "old");
   await until(() => calls.length === 1);
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
 
   const deleting = conversations.delete("chat:1");
   // 削除が記録を消して実行を中断するまで待つ。
@@ -935,7 +919,7 @@ test("実行を始める前に delete が来たら、engine を呼ばず、何�
 
   await conversations.input("chat:1", "1");
   const deleting = conversations.delete("chat:1");
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   release();
 
   expect(await deleting).toBe(true);
@@ -1230,7 +1214,7 @@ test("期限が切れると approval.rejected (expired)、idle の順に流し�
   );
 
   clock.tick(999);
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   expect(events.length).toBe(2);
 
   clock.tick(1);
@@ -1301,7 +1285,7 @@ test("答えた承認の timer は消え、期限が過ぎても何も流れな�
   const before = events.length;
 
   clock.tick(5000);
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
 
   expect(events.length).toBe(before);
 });
@@ -1514,7 +1498,7 @@ test("stop の後に engine が承認を求めても、何も流れず、答え�
   void calls[0].ask.approval(tool).then(() => {
     settled = true;
   });
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
 
   expect(settled).toBe(false);
   expect(events.length).toBe(before);
@@ -1558,8 +1542,8 @@ test("待ちが在る間に実行が失敗すると、failure、cancelled、idle
     async function* (call) {
       void call.ask.approval(tool);
       void call.ask.question({ questions: [item] });
-      await new Promise((resolve) => setImmediate(resolve));
-      await new Promise((resolve) => setImmediate(resolve));
+      await tick();
+      await tick();
       yield* [] as EngineEvent[];
       throw thrown;
     },
@@ -1731,7 +1715,7 @@ test("質問が待っている間の delete は question.rejected を cancelled 
 test("質問が待っている間に実行が失敗すると、failure、question.rejected、idle の順に流す", async () => {
   const { events, logger } = await startWaiting(async function* (call) {
     void call.ask.question({ questions: [item] });
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
     yield* [] as EngineEvent[];
     throw new Error("secret");
   });
@@ -1787,7 +1771,7 @@ test("close は待たせた入力を捨て、実行中の実行が終わって�
   const closing = conversations.close().then(() => {
     closed = true;
   });
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   expect(closed).toBe(false);
 
   open();
@@ -1808,7 +1792,7 @@ test("close の間も、承認に答えられ、実行が続いて終わる", as
   const closing = conversations.close().then(() => {
     closed = true;
   });
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   expect(closed).toBe(false);
   expect(await approvalIds(conversations)).toStrictEqual([id]);
 
